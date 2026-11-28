@@ -1,0 +1,7 @@
+Extract the zip, then double-click Play Termigate TD.command.
+Keep it in the same folder as termigate-td. Press q to quit.
+
+If macOS blocks the launcher or game and you trust your download, try opening
+the blocked file once, then go to System Settings > Privacy & Security and
+choose Open Anyway for that file. Open the launcher again.
+From an existing terminal, run ./termigate-td in the extracted folder.

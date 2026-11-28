@@ -1,0 +1,23 @@
+# TERMIGATE TD - TWIN FORDS MAP
+# See level1.txt for the tile legend and map rules.
+
+TT...b....T..........T....b...T...b..TTb
+..b.....b.......T......b.......b......T.
+.....T......b............T...b...T..b..T
+...D.D.............b..............b.....
+..D.1======...............b.~~..T....b..
+T....D....===..R.........b..~~~~.b......
+T..T.....T..=========....~.b.~~.........
+...b..b.....=.RR....=...b~~T..b..WWWWWWW
+Tb...T..T...=..RRR..=.R...b......Wxxxxxx
+T..T...b....=...R..R=............Wxxxxxx
+.b....T..T..============.....====Gxxxxxx
+T.T.R..R......R.....=..=======...Wxxxxxx
+R.b..T.b..b......R..=...T........Wxxxxxx
+..T..b...D.D=====.R.=........T...Wxxxxxx
+T...T..T.D2==T..=====....T.......WWWWWWW
+...T.b.TbTDDTDbbTT...........T..........
+.b...T..T.TT.b.T.b..R..R..T.....T....TT.
+T.T.T..b.b..T.b..T...R.......T....R.~~~~
+TT.Tb.T.R..T...T..b.....T......R.~~~~~~~
+TTTT.b..T.TRT.T..b..R..T..R...Tb~~~~~~~~

@@ -1,0 +1,3 @@
+Extract the archive and double-click termigate-td. Press q to quit.
+If your file manager does not launch executables, open a terminal in the
+extracted folder and run ./termigate-td. Use a truecolor terminal for best results.

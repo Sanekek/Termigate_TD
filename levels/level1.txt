@@ -1,0 +1,58 @@
+# TERMIGATE TD - LEVEL 1 MAP
+#
+# One character = one tile. 40 columns per row, 20 rows. Row 0 is the top
+# edge of the map, column 0 is the left edge.
+#
+# TILE LEGEND
+#   .   open grass        buildable ground
+#   =   road              enemies walk here; towers cannot be built
+#   ~   water             pond; cannot be built
+#   T   tree              scenery; cannot be built
+#   D   dead tree         leafless tree or low stump; cannot be built
+#   R   rock              scenery; cannot be built
+#   b   bush              scenery; cannot be built
+#   W   castle wall       courtyard wall; cannot be built
+#   G   castle gate       enemies' goal; cannot be built
+#   1-6 enemy spawn       numbered spawn point; roads may branch and rejoin
+#   x   courtyard         Gate Ward may place 2 towers here
+#
+# RULES
+#   * Every '.' tile is buildable, including tiles near the map edge.
+#     Mark ground behind the gate with 'x'; Gate Ward turns it into tower
+#     perches, so keep decorative borders to 'T', 'D', 'R' or 'b'.
+#   * Every map needs exactly one G and at least one numbered spawn.
+#     Spawn ids must run 1..N without gaps, and every spawn must reach the
+#     gate through road tiles.
+#   * Roads may branch and rejoin. The shortest route is path=1 in the wave
+#     file; later alternatives are path=2, path=3 and so on.
+#   * T/D/R/b only mark blocked scenery. The game picks the exact tree, rock or
+#     bush sprite (and small tree clusters) automatically.
+#   * Enemy waves live in levels/level1.waves, next to this map.
+#
+# After editing, run the game again (`cargo run --release`). The file is
+# embedded at build time, so a rebuild is required after every change.
+#
+# COLUMN RULER
+#   0         1         2         3
+#   0123456789012345678901234567890123456789
+#
+TT.Rb.T.T.TT..T.TTRT..TRT..T.RRT..RT.RRT
+T.T.TT..R.TTT.TTR.bTTT..RR.Tb.TTT.R.R.RR
+.TRT..T..T.b.T..TT.b.T.TT.R..T..Rb.RT.R.
+T.DD.b.D...TR.T...T.........R.....R.bRTR
+T.D.1======....TR....=========.R..bR.T..
+.TT.D.....=.R........=.......=......RR..
+TT.T......=....=======..T....=...T......
+......=====....=.............=.T......T.
+T.....=........=.........=====.....b.T.T
+T.....=....T...=...R.....=.........Tb.TT
+......=........=.........=..R.......bTTR
+~~....==========......T..=.....T...T....
+~~~......................=...........T.T
+~~~......................==========.....
+~~T..T..........~~~~~T............=.....
+~...R..T.b..T.b~~~~~~~..T.T....WWWGWWWWW
+TR............~~~~~~~~~T.b.....Wxxxxxxxx
+....T..b...R..~~~~~~~~T.R......Wxxxxxxxx
+Tb...T......b..T~~~~~......T...Wxxxxxxxx
+TTT.TT..T.....b..T..R....R.....Wxxxxxxxx

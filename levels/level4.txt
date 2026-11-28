@@ -1,0 +1,23 @@
+# TERMIGATE TD - BARROW ROAD MAP
+# See level1.txt for the tile legend and map rules.
+
+TTT..TTbTTTbTT.....TTbbTT....TTbTbTT..bT
+TT.TTTTT....b...TTTbTbTT...b....TTTbTT.T
+T.b.b....TbbTTT.b..b.....TTTTbT...b...b.
+....b..TT..b......TbTbTT........T.TTT...
+...T..TT....T...T....1....TT.........R..
+........TT.....T...T.=..T...T.TT..RRbR.R
+...TT....=============...========.bR.RR.
+R..R.....=.T......R..T...=.TT...=..R~~~~
+.R..T....=.....T.........=......=..~~~~~
+.RR.R....==========...====T...T.=.R~~~~~
+RR...T......=.....=...=.....T...=..~~~~~
+..R.....T...=.T...=...=..T......2.T~~~~~
+..T...3======.....=====......T.......~~~
+......T....T....T...=....T.....TT....TT.
+.......RR...........=.......R.R...T....T
+TT......RR..........=.......RR......TT.T
+.....T.......WWWWWWWGWWWWWW.......TT....
+RRR......TT..WxxxxxxxxxxxxW.TT...b....b.
+.R.R..T......WxxxxxxxxxxxxW...b..TTT...T
+RRRR..R..T...WxxxxxxxxxxxxW.TTT......TTT

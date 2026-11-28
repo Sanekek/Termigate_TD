@@ -1,0 +1,46 @@
+# TERMIGATE TD - LEVEL 5 WAVES
+#
+# Format and enemy ids are documented in level1.waves.
+# Three spawn points push across the drowned causeway, each with a short and
+# a long route. The Lernaean Hydra rises in the final wave.
+
+prep=30
+intermission=25
+
+wave "Drowned Road"
+  kikimora count=8 interval=0.2 delay=0 spawn=3 path=2
+  boar count=4 interval=1.2 delay=0 spawn=2 path=1
+  wolf count=5 interval=0.9 delay=2 spawn=3 path=2
+  harpy count=2 interval=3 delay=4 spawn=1 path=2
+
+wave "The Causeway Sinks"
+  banshee count=2 interval=4 delay=0 spawn=2 path=2
+  draugr count=2 interval=5 delay=2 spawn=3 path=1
+  harpy count=4 interval=2 delay=1 spawn=1 path=2
+  boar count=5 interval=1.0 delay=4 spawn=1 path=1
+
+wave "Many Waters"
+  werewolf count=4 interval=2 delay=0 spawn=1 path=1
+  brown_bear count=2 interval=5 delay=2 spawn=2 path=2
+  banshee count=3 interval=3 delay=4 spawn=3 path=2
+  draugr count=3 interval=4 delay=8 spawn=3 path=1
+
+wave "Troll Tide"
+  troll count=2 interval=6 delay=2 spawn=3 path=2
+  harpy count=5 interval=1.8 delay=0 spawn=1 path=2
+  werewolf count=4 interval=2 delay=3 spawn=2 path=1
+  boar count=8 interval=0.8 delay=8 spawn=1 path=1
+
+wave "The Deep Takes All"
+  drake count=2 interval=7 delay=3 spawn=1 path=1
+  banshee count=4 interval=2.5 delay=0 spawn=3 path=2
+  brown_bear count=3 interval=4 delay=2 spawn=2 path=1
+  draugr count=4 interval=3 delay=10 spawn=2 path=2
+  troll count=1 interval=0 delay=14 spawn=3 path=1
+
+wave "Heads Above the Water"
+  hydra count=1 interval=0 delay=6 spawn=2 path=1
+  harpy count=5 interval=1.8 delay=0 spawn=1 path=2
+  werewolf count=5 interval=1.6 delay=3 spawn=3 path=2
+  erymanthian_boar count=2 interval=2 delay=8 spawn=2 path=2
+  drake count=1 interval=0 delay=12 spawn=3 path=1

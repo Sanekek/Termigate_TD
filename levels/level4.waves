@@ -1,0 +1,53 @@
+# TERMIGATE TD - LEVEL 4 WAVES
+#
+# Format and enemy ids are documented in level1.waves.
+# Three spawn points and many route variants make the barrow road a maze.
+# The dead hold the middle; the final wave is a pair of drakes.
+
+prep=28
+intermission=24
+wave "Barrow Scouts"
+  boar count=5 interval=2 delay=0 spawn=1 path=1
+  wolf count=2 interval=2 delay=4 spawn=3 path=1
+  kikimora count=4 interval=0.25 delay=0 spawn=2 path=1
+
+wave "Barrow Lights"
+  draugr count=2 interval=5 delay=0 spawn=1 path=1
+  wolf count=4 interval=0.9 delay=1 spawn=3 path=1
+  kikimora count=6 interval=0.25 delay=0 spawn=2 path=1
+
+wave "The Long Way Round"
+  kikimora count=8 interval=0.22 delay=0 spawn=2 path=1
+  draugr count=2 interval=4 delay=2 spawn=2 path=1
+  harpy count=3 interval=2.5 delay=4 spawn=3 path=1
+  troll count=1 interval=0 delay=4 spawn=1 path=1
+
+wave "Hollow Hills"
+  kikimora count=12 interval=0.2 delay=0 spawn=2 path=1
+  werewolf count=4 interval=2 delay=3 spawn=1 path=1
+  wolf count=8 interval=0.7 delay=1 spawn=1 path=1
+  erymanthian_boar count=1 interval=0 delay=6 spawn=3 path=1
+
+wave "Moon over the Barrows"
+  drake count=1 interval=0 delay=0 spawn=1 path=1
+  drake count=1 interval=0 delay=0.5 spawn=2 path=1
+  drake count=1 interval=0 delay=1 spawn=3 path=1
+  kikimora count=15 interval=0.2 delay=2 spawn=2 path=1
+  werewolf count=3 interval=2 delay=2.5 spawn=1 path=1
+  wolf count=6 interval=2 delay=3.5 spawn=1 path=1
+  erymanthian_boar count=1 interval=0 delay=6 spawn=3 path=1
+
+wave "Trolls at the Mound"
+  troll count=2 interval=6 delay=3 spawn=2 path=1
+  harpy count=4 interval=2 delay=0 spawn=3 path=1
+  werewolf count=4 interval=2 delay=2 spawn=1 path=1
+  boar count=8 interval=0.8 delay=8 spawn=3 path=1
+  draugr count=3 interval=4 delay=12 spawn=2 path=1
+
+wave "Warden of the Barrow"
+  drake count=2 interval=7 delay=4 spawn=1 path=1
+  troll count=1 interval=0 delay=8 spawn=2 path=1
+  banshee count=4 interval=2.5 delay=0 spawn=3 path=1
+  werewolf count=5 interval=1.5 delay=6 spawn=1 path=1
+  brown_bear count=3 interval=4 delay=8 spawn=2 path=1
+  troll count=2 interval=2 delay=10 spawn=3 path=1

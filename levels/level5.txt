@@ -1,0 +1,23 @@
+# TERMIGATE TD - THE DROWNED CAUSEWAY MAP
+# See level1.txt for the tile legend and map rules.
+
+TTTbTT..TbTT...TTT..TTTTTT...TTT..TTbTTT
+TT..TT...T..bTT.b....TT.b.T..T.....T.TTT
+.TT.T...Tb..T..b..D.D..T..TTT..TT.b..TTT
+T....T.......=======1DD..b.TTT.T.D.D..TT
+TT.....R.R...=.....D.D.TT..T..====2D...T
+T....RR.R.R..=...T......TT....=..DD...TT
+....==============...TT..TTT..=TT..TT.bT
+RR..=.RR.R.......==============..T...T.T
+R...=........T...=....b.=......T..TTTT.T
+....=.......======......=.b.T......TT..T
+R...=.......=........b..=.~~..T..TT..T..
+RR..=========.....T.....====..~......b..
+R......=...........~~...b..=..~~~..b..TT
+..R....=......T....~~~.....=D..~...T.T..
+.......=.........T...b..~..===3.D.....TT
+WWWWWWWGWWWW.......b...~~b...DbD....T..T
+xxxxxxxxxxxW..................~~~..TT..T
+xxxxxxxxxxxW....TT.....TT...TT~~..T...TT
+xxxxxxxxxxxW......TTT.....T....T....TTTT
+xxxxxxxxxxxW...TTT.....TT.TTTT.....TTTTT

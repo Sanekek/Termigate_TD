@@ -1,0 +1,34 @@
+# TERMIGATE TD - LEVEL 2 WAVES
+#
+# Format and enemy ids are documented in level1.waves.
+# Two spawn points feed the twin fords; path= picks the route for a whole
+# group. Spawn 1 has two route variants; spawn 2 has one.
+
+prep=25
+intermission=20
+
+wave "Two Roads Diverged"
+  wolf count=2 interval=3 delay=0 spawn=1 path=1
+  boar count=2 interval=4 delay=3 spawn=2 path=1
+
+wave "Ford Runners"
+  rat count=5 interval=0.4 delay=0 spawn=1 path=2
+  rat count=5 interval=0.4 delay=0.2 spawn=1 path=1
+  boar count=2 interval=1.5 delay=7 spawn=2 path=1
+  wolf count=1 interval=1.5 delay=8 spawn=2 path=1
+
+wave "Tusks and Howls"
+  boar count=4 interval=1.4 delay=0 spawn=1 path=2
+  wolf count=3 interval=1.2 delay=2 spawn=2 path=1
+  harpy count=2 interval=2 delay=1 spawn=2 path=1
+
+wave "The Ford Boils"
+  rat count=16 interval=0.18 delay=0 spawn=2 path=1
+  boar count=5 interval=1.0 delay=2 spawn=1 path=1
+  brown_bear count=1 interval=0 delay=10 spawn=2 path=1
+
+wave "Grey Tide"
+  wolf count=6 interval=0.8 delay=0 spawn=1 path=2
+  werewolf count=1 interval=0 delay=6 spawn=1 path=1
+  boar count=6 interval=1.0 delay=3 spawn=2 path=1
+  harpy count=2 interval=3 delay=8 spawn=2 path=1

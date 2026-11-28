@@ -1,0 +1,74 @@
+# Termigate TD player guide
+
+## Opening the game
+
+Choose the download for your computer in the [README](../README.md#download-and-play). Open the extracted folder and keep its files together.
+
+- **Mac** — Double-click **Play Termigate TD.command**. If macOS blocks it and you trust the download, open **System Settings → Privacy & Security**, find the message about the blocked file, and choose **Open Anyway**. Then open the launcher again.
+- **Linux** — Double-click **termigate-td**. If your file manager cannot launch it, open a terminal in the extracted folder, type `./termigate-td`, and press **Enter**.
+
+Use a terminal with true color support for the intended colors. If the game asks for more space, enlarge the window or reduce the terminal font size.
+
+## Your first battle
+
+1. From the courtyard, press **M** to open the War Map. Select **The Green Road** and choose **Defend**.
+2. You start with 200 gold and can build before the first wave. Click a tower card at the bottom of the screen, then click an open tile next to the road. An Archer Tower and a Barracks cost 175 gold together. Place them close enough that the archer can shoot enemies stopped by the defender.
+3. Press **E** or click the wave bar when you're ready. Survive every wave with at least one gate life to win. In Campaign, you can call the next wave early for extra gold.
+4. To inspect a built tower, right-click to clear your current selection, then click the tower. Its menu lets you upgrade or sell it. Ranged towers also let you choose which enemies to target.
+
+## Towers
+
+| Tower | What it does |
+| --- | --- |
+| Archer Tower | Shoots ground and flying enemies. A bend in the road can keep enemies in range longer. |
+| Catapult | Damages groups of ground enemies with each shot. |
+| Barracks | Sends a defender onto the road to hold enemies in place. A fallen defender returns after a delay. |
+| Holy Chapel | Prioritizes flying enemies and ignores half of a target's armor. |
+
+Press **Tab** during battle to cycle through views, including the Bestiary and Armory.
+
+## Campaign progress and Endless
+
+Clear each campaign level for the first time to earn 30 peasants. Spend them on permanent upgrades at the four courtyard buildings. Each building offers tower upgrades and upgrades that benefit the kingdom. Gold is used for the current battle. Returning to the courtyard during a battle ends that run.
+
+To play Endless, open the War Map and switch to the **Endless** tab. Once you start the first wave, new waves begin ten seconds after the last enemy from the previous wave appears, so waves can overlap. Cleared waves earn peasants when the run ends.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Open the War Map in the courtyard | **M** or click the gate |
+| Move the cursor | Arrow keys or **h**, **j**, **k**, **l** |
+| Select a tower and build | **1**–**4**, then **Space** or **Enter** |
+| Cancel tower selection | Right-click |
+| Pan the camera | **Shift** + arrow keys, right-drag, or scroll |
+| Start the first wave or call a campaign wave early | **E** or click the wave bar |
+| Toggle automatic waves in Campaign | **a** |
+| Pause or resume | **p** |
+| Switch between day and night | **n** |
+| Open the menu or back out | **Esc** |
+| Quit | **q** |
+
+## Saves and settings
+
+Open **Settings** from the in-game menu to change the frame-rate limit or reset campaign progress. Progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
+
+## Build from source
+
+With Rust and Cargo installed, run this from the repository root in a terminal.
+
+```sh
+cargo run --release
+```
+
+To build the downloadable archives, run **Package Termigate TD** from the repository's GitHub Actions tab. Each workflow artifact contains the archive for its platform.
+
+### Edit a battlefield
+
+Campaign maps and waves are plain text files included when the game builds. The first level shows the [map tile legend](../levels/level1.txt) and [wave format](../levels/level1.waves). Enemy groups can follow different routes from the same spawn point.
+
+After editing a level, run it directly to try your changes. This command opens Broken Crossroads before its first wave.
+
+```sh
+cargo run --release -- --level 3
+```

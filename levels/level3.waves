@@ -1,0 +1,43 @@
+# TERMIGATE TD - LEVEL 3 WAVES
+#
+# Format and enemy ids are documented in level1.waves.
+# Two spawn points converge on the broken crossroads. The final wave is
+# led by the Minotaur.
+
+prep=25
+intermission=22
+
+wave "Crossroads Watch"
+  kikimora count=5 interval=0.3 delay=0 spawn=1 path=1
+  wolf count=3 interval=1.6 delay=2 spawn=2 path=1
+  boar count=2 interval=3 delay=4 spawn=2 path=1
+
+wave "Three Banners"
+  boar count=4 interval=1.2 delay=0 spawn=1 path=1
+  wolf count=5 interval=1.0 delay=1 spawn=2 path=1
+  rat count=14 interval=0.2 delay=0 spawn=2 path=1
+  harpy count=2 interval=3 delay=8 spawn=2 path=1
+
+wave "The Broken Mile"
+  brown_bear count=2 interval=5 delay=0 spawn=2 path=1
+  boar count=5 interval=1.0 delay=2 spawn=1 path=1
+  werewolf count=2 interval=4 delay=4 spawn=2 path=1
+  kikimora count=8 interval=0.25 delay=6 spawn=1 path=1
+
+wave "Troll on the Road"
+  troll count=1 interval=0 delay=2 spawn=2 path=1
+  wolf count=6 interval=0.8 delay=0 spawn=1 path=1
+  boar count=6 interval=0.9 delay=3 spawn=2 path=1
+  harpy count=3 interval=2.5 delay=10 spawn=1 path=1
+
+wave "Barrow Breach"
+  draugr count=2 interval=5 delay=0 spawn=2 path=1
+  werewolf count=3 interval=2 delay=2 spawn=1 path=1
+  brown_bear count=2 interval=5 delay=4 spawn=2 path=1
+  erymanthian_boar count=2 interval=4 delay=10 spawn=1 path=1
+
+wave "The Labyrinth Opens"
+  minotaur count=1 interval=0 delay=6 spawn=2 path=1
+  boar count=8 interval=0.8 delay=0 spawn=1 path=1
+  erymanthian_boar count=2 interval=0.9 delay=3 spawn=2 path=1
+  harpy count=4 interval=2.5 delay=12 spawn=1 path=1

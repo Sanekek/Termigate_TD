@@ -1,0 +1,51 @@
+# TERMIGATE TD - LEVEL 1 WAVES
+#
+# One line per spawn group. Fields are optional key=value pairs.
+#
+#   wave "Name"             starts a wave
+#   <enemy> count=N interval=S delay=S spawn=N path=N hp=M
+#
+#     count     enemies in the group (default 1)
+#     interval  seconds between spawns in the group (default 0)
+#     delay     seconds after the wave starts before the first spawn (default 0)
+#     spawn     map spawn point number, 1-based (default 1)
+#     path      route variant used by this whole group, 1 = shortest (default 1)
+#     hp        health multiplier, useful for elite variants (default 1.0)
+#
+# Enemy ids are the sprite ids: rat, wolf, boar, erymanthian_boar,
+# brown_bear, werewolf, draugr, troll, harpy, banshee, drake, minotaur,
+# hydra, lich.
+#
+# prep/intermission set the level-wide countdowns in seconds.
+#
+# After editing, rebuild with `cargo run --release`. The file is embedded at
+# build time.
+
+prep=20
+intermission=20
+
+wave "Tusks at the Treeline"
+  boar count=2 interval=4.5 delay=0 spawn=1
+
+wave "A Swarm of Teeth"
+  rat count=14 interval=0.16 delay=0 spawn=1
+  boar count=3 interval=1.6 delay=2.2 spawn=1
+
+wave "The Grey Hunter"
+  wolf count=1 interval=0 delay=0 spawn=1
+  rat count=8 interval=0.22 delay=4 spawn=1
+  boar count=4 interval=1.0 delay=5 spawn=1
+  wolf count=2 interval=1.4 delay=9 spawn=1
+
+wave "Wings over the Chapel"
+  drake count=1 interval=0 delay=0 spawn=1
+  boar count=2 interval=1.5 delay=10 spawn=1
+  wolf count=2 interval=1.2 delay=12.5 spawn=1
+
+wave "The Erymanthian Hunt"
+  rat count=10 interval=0.18 delay=0 spawn=1
+  boar count=4 interval=0.8 delay=3 spawn=1
+  wolf count=4 interval=0.5 delay=6 spawn=1
+  drake count=2 interval=6.0 delay=9 spawn=1
+  erymanthian_boar count=1 interval=0 delay=17 spawn=1
+  boar count=3 interval=1.2 delay=20 spawn=1

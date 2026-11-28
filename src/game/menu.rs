@@ -1,0 +1,417 @@
+//! In-game menu, settings overlay, and the mouse/keyboard bindings that drive it.
+
+use crate::data::*;
+use crate::gfx::*;
+
+use super::ui::MENU_ICON;
+use super::{CellRect, Game, Scene};
+
+pub const MAIN_MENU_ITEMS: [&str; 5] = ["Continue", "Restart", "Kingdom Hub", "Settings", "Quit"];
+pub const HUB_MENU_ITEMS: [&str; 5] = ["War Map", "Bestiary", "Armory", "Settings", "Quit"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuPage {
+    Main,
+    Hub,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MenuState {
+    pub page: MenuPage,
+    pub sel: usize,
+    /// Settings only: the reset item asks for a second Enter before wiping a
+    /// save, so a stray keypress cannot destroy progress.
+    pub confirm_reset: bool,
+}
+
+impl MenuState {
+    pub fn new() -> Self {
+        Self {
+            page: MenuPage::Main,
+            sel: 0,
+            confirm_reset: false,
+        }
+    }
+}
+
+impl Game {
+    pub fn menu_open(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    pub fn open_menu(&mut self) {
+        self.close_tower_menu();
+        let page = if self.scene == Scene::Hub {
+            MenuPage::Hub
+        } else {
+            MenuPage::Main
+        };
+        let mut menu = MenuState::new();
+        menu.page = page;
+        self.menu = Some(menu);
+    }
+
+    pub fn close_menu(&mut self) {
+        self.menu = None;
+    }
+
+    pub fn menu_page(&self) -> MenuPage {
+        self.menu.map_or(MenuPage::Main, |menu| menu.page)
+    }
+
+    pub fn menu_selected(&self) -> usize {
+        self.menu.map_or(0, |menu| menu.sel)
+    }
+
+    /// Labels for the current menu page. Settings labels include their state.
+    pub fn menu_item_labels(&self) -> Vec<String> {
+        match self.menu_page() {
+            MenuPage::Main => MAIN_MENU_ITEMS
+                .iter()
+                .map(|label| label.to_string())
+                .collect(),
+            MenuPage::Hub => HUB_MENU_ITEMS
+                .iter()
+                .map(|label| label.to_string())
+                .collect(),
+            MenuPage::Settings => vec![
+                format!("Unit HP text: {}", on_off(self.show_enemy_hp)),
+                format!("Day / night: {}", if self.night { "Night" } else { "Day" }),
+                format!("Auto-wave: {}", on_off(self.auto)),
+                format!("Pause game: {}", on_off(self.paused)),
+                format!(
+                    "Camera scroll: {}",
+                    if self.invert_scroll {
+                        "Inverted"
+                    } else {
+                        "Normal"
+                    }
+                ),
+                if self.menu.is_some_and(|menu| menu.confirm_reset) {
+                    "Confirm: erase all progress".to_string()
+                } else {
+                    "Reset all progress…".to_string()
+                },
+                format!(
+                    "FPS limit: {}",
+                    match self.fps_override.unwrap_or(f64::from(self.fps_limit)) {
+                        0.0 => "Unlimited".to_string(),
+                        fps => format!("{fps} FPS"),
+                    }
+                ),
+                "Back".to_string(),
+            ],
+        }
+    }
+
+    pub fn menu_item_count(&self) -> usize {
+        match self.menu_page() {
+            MenuPage::Main => MAIN_MENU_ITEMS.len(),
+            MenuPage::Hub => HUB_MENU_ITEMS.len(),
+            MenuPage::Settings => 8,
+        }
+    }
+
+    /// Panel geometry in terminal cells.
+    pub fn menu_panel_rect(&self, cols: usize, rows: usize) -> CellRect {
+        let width = cols.saturating_sub(4).min(46).max(20);
+        let height = (self.menu_item_count() + 6)
+            .min(rows.saturating_sub(2))
+            .max(3);
+        let x0 = cols.saturating_sub(width) / 2;
+        let y0 = rows.saturating_sub(height) / 2;
+        CellRect {
+            x0,
+            y0,
+            x1: (x0 + width).min(cols),
+            y1: (y0 + height).min(rows),
+        }
+    }
+
+    pub fn menu_item_rect(&self, index: usize, cols: usize, rows: usize) -> CellRect {
+        let panel = self.menu_panel_rect(cols, rows);
+        let y = panel.y0 + 3 + index;
+        CellRect {
+            x0: panel.x0.saturating_add(2),
+            y0: y,
+            x1: panel.x1.saturating_sub(2),
+            y1: (y + 1).min(panel.y1),
+        }
+    }
+
+    /// Which menu row is under a terminal cell, if any.
+    pub fn menu_item_at(&self, col: usize, row: usize) -> Option<usize> {
+        (0..self.menu_item_count()).find(|&index| {
+            self.menu_item_rect(index, self.viewport_cols, self.viewport_rows)
+                .contains(col, row)
+        })
+    }
+
+    pub fn menu_move(&mut self, delta: i32) {
+        let count = self.menu_item_count() as i32;
+        if count == 0 {
+            return;
+        }
+        if let Some(menu) = &mut self.menu {
+            let next = (menu.sel as i32 + delta).rem_euclid(count) as usize;
+            if next != menu.sel {
+                menu.confirm_reset = false;
+            }
+            menu.sel = next;
+        }
+    }
+
+    /// Activate the item at `index`. Returns false when the game should quit.
+    pub fn activate_menu_item(&mut self, index: usize) -> bool {
+        match self.menu_page() {
+            MenuPage::Main => match index {
+                0 => {
+                    self.close_menu();
+                    true
+                }
+                1 => {
+                    self.restart_level();
+                    self.close_menu();
+                    true
+                }
+                2 => {
+                    self.close_menu();
+                    self.open_kingdom();
+                    true
+                }
+                3 => {
+                    if let Some(menu) = &mut self.menu {
+                        menu.page = MenuPage::Settings;
+                        menu.sel = 0;
+                        menu.confirm_reset = false;
+                    }
+                    true
+                }
+                4 => false,
+                _ => true,
+            },
+            MenuPage::Hub => match index {
+                0 => {
+                    self.close_menu();
+                    self.open_war_table();
+                    true
+                }
+                1 => {
+                    self.close_menu();
+                    self.open_gallery(Scene::Bestiary);
+                    true
+                }
+                2 => {
+                    self.close_menu();
+                    self.open_gallery(Scene::Armory);
+                    true
+                }
+                3 => {
+                    if let Some(menu) = &mut self.menu {
+                        menu.page = MenuPage::Settings;
+                        menu.sel = 0;
+                        menu.confirm_reset = false;
+                    }
+                    true
+                }
+                4 => false,
+                _ => true,
+            },
+            MenuPage::Settings => match index {
+                0 => {
+                    self.show_enemy_hp = !self.show_enemy_hp;
+                    self.save_progress();
+                    true
+                }
+                1 => {
+                    self.night = !self.night;
+                    true
+                }
+                2 => {
+                    self.auto = !self.auto;
+                    self.save_progress();
+                    true
+                }
+                3 => {
+                    self.paused = !self.paused;
+                    true
+                }
+                4 => {
+                    self.invert_scroll = !self.invert_scroll;
+                    self.save_progress();
+                    true
+                }
+                5 => {
+                    let confirming = self.menu.is_some_and(|menu| menu.confirm_reset);
+                    if !confirming {
+                        if let Some(menu) = &mut self.menu {
+                            menu.confirm_reset = true;
+                        }
+                        self.say("Press Enter again to erase all campaign progress");
+                    } else {
+                        self.reset_progress();
+                    }
+                    true
+                }
+                6 => {
+                    let current = self
+                        .fps_override
+                        .take()
+                        .unwrap_or(f64::from(self.fps_limit));
+                    let next = super::FPS_LIMITS
+                        .iter()
+                        .position(|&limit| f64::from(limit) == current)
+                        .map_or(0, |index| (index + 1) % super::FPS_LIMITS.len());
+                    self.fps_limit = super::FPS_LIMITS[next];
+                    self.save_progress();
+                    true
+                }
+                7 => {
+                    let page = if self.scene == Scene::Hub {
+                        MenuPage::Hub
+                    } else {
+                        MenuPage::Main
+                    };
+                    if let Some(menu) = &mut self.menu {
+                        menu.page = page;
+                        menu.sel = 3;
+                        menu.confirm_reset = false;
+                    }
+                    true
+                }
+                _ => true,
+            },
+        }
+    }
+
+    /// Keyboard handling while the menu is open. Returns false to quit.
+    pub fn handle_menu_key(&mut self, key: &str) -> bool {
+        match key {
+            "up" | "k" | "w" | "left" | "h" => {
+                self.menu_move(-1);
+                true
+            }
+            "down" | "j" | "s" | "right" | "l" => {
+                self.menu_move(1);
+                true
+            }
+            "enter" | "space" => self.activate_menu_item(self.menu_selected()),
+            "esc" => {
+                self.close_menu();
+                true
+            }
+            _ => true,
+        }
+    }
+
+    /// Draw the modal menu over whatever is currently on screen.
+    pub fn draw_menu(&self, fb: &mut Screen) {
+        if self.menu.is_none() {
+            return;
+        }
+
+        // Dim the world behind the menu.
+        for pixel in &mut fb.cur {
+            *pixel = shade_color(*pixel, 0.35);
+        }
+
+        let panel = self.menu_panel_rect(fb.cols, fb.rows);
+        if panel.x1 <= panel.x0 || panel.y1 <= panel.y0 {
+            return;
+        }
+        let clip = Clip::full(fb.pw, fb.ph);
+        rect_fill(
+            fb,
+            panel.x0 as i32,
+            (panel.y0 * 2) as i32,
+            panel.x1 as i32,
+            (panel.y1 * 2) as i32,
+            UI_PANEL,
+            clip,
+        );
+        rect_outline(
+            fb,
+            panel.x0 as i32,
+            (panel.y0 * 2) as i32,
+            panel.x1 as i32,
+            (panel.y1 * 2) as i32,
+            UI_GOLD,
+            clip,
+        );
+
+        // The menu is modal: hide the HUD/gallery text underneath it.
+        fb.tx.clear();
+
+        // Keep the bottom-left menu button visible so a mouse can close the menu.
+        let nav_row = fb.rows.saturating_sub(1);
+        if nav_row < panel.y0 || nav_row >= panel.y1 || panel.x0 > 0 {
+            fb.text(nav_row, 0, MENU_ICON, UI_BG, UI_GOLD);
+        }
+
+        let title = match self.menu_page() {
+            MenuPage::Main => "GAME MENU",
+            MenuPage::Hub => "KINGDOM MENU",
+            MenuPage::Settings => "SETTINGS",
+        };
+        let subtitle = match self.menu_page() {
+            MenuPage::Main => "the battle is paused",
+            MenuPage::Hub => "the kingdom awaits",
+            MenuPage::Settings => "changes apply immediately",
+        };
+        let centered = |text: &str| {
+            panel.x0
+                + panel
+                    .x1
+                    .saturating_sub(panel.x0)
+                    .saturating_sub(text.chars().count())
+                    / 2
+        };
+        fb.text(panel.y0 + 1, centered(title), title, UI_GOLD, UI_PANEL);
+        fb.text(panel.y0 + 2, centered(subtitle), subtitle, UI_DIM, UI_PANEL);
+
+        let labels = self.menu_item_labels();
+        let selected = self.menu_selected();
+        for (index, label) in labels.iter().enumerate() {
+            let rect = self.menu_item_rect(index, fb.cols, fb.rows);
+            if rect.y1 <= rect.y0 || rect.x1 <= rect.x0 {
+                continue;
+            }
+            let inner = rect.x1 - rect.x0;
+            let (fg, bg) = if index == selected {
+                (UI_BG, UI_GOLD)
+            } else {
+                (UI_FG, UI_PANEL)
+            };
+            let marker = if index == selected { '▶' } else { ' ' };
+            let text = format!(
+                "{} {:<width$}",
+                marker,
+                fit(label, inner.saturating_sub(2)),
+                width = inner.saturating_sub(2)
+            );
+            fb.text(rect.y0, rect.x0, &text, fg, bg);
+        }
+
+        let hint = match self.menu_page() {
+            MenuPage::Main | MenuPage::Hub => "↑/↓ or mouse  •  Enter select  •  Esc close",
+            MenuPage::Settings => "↑/↓ or mouse  •  Enter change  •  Esc close",
+        };
+        let hint_row = panel.y1.saturating_sub(2);
+        if hint_row >= panel.y0 + 3 + self.menu_item_count() {
+            fb.text(hint_row, centered(hint), hint, UI_DIM, UI_PANEL);
+        }
+    }
+}
+
+fn on_off(value: bool) -> &'static str {
+    if value {
+        "On"
+    } else {
+        "Off"
+    }
+}
+
+fn fit(text: &str, width: usize) -> String {
+    text.chars().take(width).collect()
+}

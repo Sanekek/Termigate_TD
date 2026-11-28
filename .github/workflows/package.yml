@@ -1,0 +1,69 @@
+name: Package Termigate TD
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            platform: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            platform: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          export CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s' "--remap-path-prefix=$HOME=/build" "--remap-path-prefix=$GITHUB_WORKSPACE=.")"
+          rustup target add "$TARGET"
+          cargo build --release --locked --target "$TARGET"
+          binary="target/$TARGET/release/termigate-td"
+          readelf -l "$binary" > "$RUNNER_TEMP/headers.txt"
+          if grep -q INTERP "$RUNNER_TEMP/headers.txt"; then exit 1; fi
+          packaging/archive.sh "$PLATFORM" "$binary"
+          extract="$RUNNER_TEMP/Termigate TD"
+          mkdir -p "$extract"
+          tar -C "$extract" -xf "target/dist/Termigate-TD-$PLATFORM.tar.gz"
+          python3 packaging/smoke.py "$extract/termigate-td"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Termigate-TD-${{ matrix.platform }}
+          path: target/dist/*.tar.gz
+
+      - run: cargo test --locked
+
+  macos:
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the universal executable
+        run: |
+          export CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s' "--remap-path-prefix=$HOME=/build" "--remap-path-prefix=$GITHUB_WORKSPACE=.")"
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin --target aarch64-apple-darwin
+          lipo -create target/*-apple-darwin/release/termigate-td -output "$RUNNER_TEMP/termigate-td"
+          codesign --force --sign - "$RUNNER_TEMP/termigate-td"
+          packaging/archive.sh macOS "$RUNNER_TEMP/termigate-td"
+          extract="$RUNNER_TEMP/Termigate TD"
+          mkdir -p "$extract"
+          unzip -q target/dist/Termigate-TD-macOS.zip -d "$extract"
+          binary="$extract/termigate-td"
+          lipo "$binary" -verify_arch x86_64 arm64
+          codesign --verify --all-architectures "$binary"
+          python3 packaging/smoke.py "$extract/Play Termigate TD.command"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Termigate-TD-macOS
+          path: target/dist/*.zip
+      - run: cargo test --locked

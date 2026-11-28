@@ -1,0 +1,46 @@
+# Build and packaging output
+/target/
+/dist/
+__pycache__/
+
+# Local editor settings
+/.vscode/
+/.idea/
+*.swp
+*.swo
+*~
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+
+# Local credentials
+.env
+.env.*
+!.env.example
+.envrc
+.git-credentials
+.cargo/credentials
+.cargo/credentials.toml
+.aws/
+.ssh/
+.netrc
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Personal development files
+/.agents/
+/.codex/
+/.claude/
+/.direnv/
+/DEVELOPMENT.md
+
+# Local game saves and diagnostics
+/progress.txt
+/progress.bad
+/progress.tmp
+*.log
+/core
+/core.[0-9]*

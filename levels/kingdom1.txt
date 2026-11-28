@@ -1,0 +1,70 @@
+# KINGDOM HUB MAP
+#
+# One character = one tile. 64 columns per row, 40 rows.
+# The walled courtyard is a 21x13 ring centered at (32, 20): walls span
+# columns 22-42 and rows 14-26. On a 180x60 terminal the whole courtyard fits
+# with some of the surrounding wilds; on smaller terminals the gate and plots stay framed while
+# focus navigation pans the rest of the courtyard into view.
+# The wild reserve darkens with distance from the walls and has no roads,
+# farms, or buildings.
+#
+# LEGEND
+#   .   grass / wild ground       open land
+#   =   packed dirt path          rough courtyard road
+#   p   weathered stone           courtyard plaza and gate forecourt
+#   ~   water                     wild lakes
+#   T   tree                      scenery; cannot be built
+#   D   dead tree         leafless tree or low stump; cannot be built
+#   R   rock                      scenery; cannot be built
+#   b   bush                      scenery; cannot be built
+#   W   castle wall               courtyard wall and gatehouse
+#   G   castle gate               hub exit toward the battle
+#   1   archery range             2 catapult workshop
+#   3   barracks training camp    4 church
+#
+# COURTYARD LAYOUT
+#   The wall ring spans columns 22-42 and rows 14-26. The four buildings
+#   occupy the corners around a widened central fountain plaza, and the gate
+#   sits at (32, 26) in the bottom wall. Paths join every building front door
+#   to the central plaza.
+
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTT...TTTTT......TTTTT....TTTTT.b..TTTTTT..b..TTTTT.~~..TTTT.TTT
+T...TT......TTT......TT....TTTT....TT.....TT...b...~~~T...TT..TT
+TT.R..T..T......T....b..T..T..TT.T..b..T..T..T..T..T.b.T.~~~T..T
+T...RR................................TT.........b..~~~...~~~TTT
+TT.b.........T.........b..........TT............b~..b.~..b.b.b.~
+T...T...........b..T.......T..T..............T...~~.T..T.~~Tb.~~
+TT.......T............T...............T...T.....T.b...b.~~.b.T~~
+T..............T.......T.........T............b....b....b......T
+T..T..........b...........TT...........T..TT........T......T..TT
+TT....T....T.......TT..........TT...T......b....T....T...T...TTT
+T..T.......T...T..T.b.TT...........................b....T.....TT
+TT...T...........T.TT........................RR.R.........T...bT
+T........T.......TT...WWWWWWWWWWWWWWWWWWWWW...RR.RR.RT......TbbT
+.....T.......T........W...................W..RR..R.R...T.......T
+~~.T...b..T...RR.b.R..W..2222.......4444..W...R.R.T.......T...TT
+~~~..T...b..RT.R......W..2222.ppppp.4444..W............T....T.bT
+~~~~...T...b..R..RR...W.T2222.ppppp.4444..W.b........T.....T.TTT
+~~~~~..............Rb.W...=...pppppb.pp...W......TT......T.....T
+T~~~~...T........RRRR.W...====ppppppppp...W..T.......T....T...TT
+T.~~~~......T....TRRb.W..3333.ppppp....TT.W.b.T..TT.T...T......T
+T..~~~~.........R.T...W..3333..ppp.11111..W..T.T...TT.......T.bT
+TT.~~~~....T......RR..W..3333..ppp.11111..W.T.b..........T.....T
+R...~~~~.....b........W...=====ppp.11111..W.b..........T......TT
+TT.T~~~~~...T.........W.T......ppp====....W...............T...bT
+T....~~~~~...T..b.....WWWWWWWWWWGWWWWWWWWWW...bT.....T.....T..TT
+TT.T..~~~~~.......TT............=........................T.....T
+RR....~~~~~..T..T...............=...................T......T..TT
+T..T...~~~~..........RR.........=................T.............T
+TT.R...~~~~........R..R...b....==......T...b...........T.....TTT
+RR....T~~~~~.R.T.....T..R...R..=..............T............T...T
+b..TR..b~~~~~..................==.................T...........bT
+T..R.....~~~~.....T......T...T..=.............................TT
+RR...RR..~~~~........R.........===..T...T...b.........bb....T..T
+R..RR....~~~~~.T.....T.........=.b..........T....RbbT.RT....b.TT
+TT..RR.R..~~~~~~..............T..T...............T.R.R.T....TT.T
+TTRR..RR..~~~~~~........T..b...T=.T..T.T...T..T...........T...TT
+R.T..RR.RR.~~~~~~..RR........T.==.T..T..T....T..T....T..b.b.TTTT
+R.RR..b.T.R.~~~~~..T...T.T.TT.T=TT.T.TT..TTT.....T.....TTTb..TTT
+RRTbRRTTTTRT~~~~~~TTRRTTbTRRTTb=TTTTTTbbTTTTTTTTTbTTTTTTTTbTTbTT
