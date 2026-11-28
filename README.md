@@ -6,13 +6,15 @@ Termigate TD is a tower defense game you play in a terminal, with mouse or keybo
 
 ## Download and play
 
-Check **Releases** on the GitHub project page for prebuilt downloads. Choose the file for your computer and extract it before opening the game.
+[**Open the downloads page**](https://github.com/Sanekek/Termigate_TD/releases) to find prebuilt versions. When a release is available, open its **Assets** list, download the file for your computer, and extract it.
 
 | Computer | Download | Open |
 | --- | --- | --- |
-| Mac with macOS 11 or later (Intel or Apple silicon) | `Termigate-TD-macOS.zip` | **Play Termigate TD.command** |
-| 64-bit Linux PC (Intel or AMD) | `Termigate-TD-linux-x86_64.tar.gz` | **termigate-td** |
-| ARM64 Linux | `Termigate-TD-linux-arm64.tar.gz` | **termigate-td** |
+| Mac with macOS 11 or later (Intel or Apple silicon) | [`Termigate-TD-macOS.zip`](https://github.com/Sanekek/Termigate_TD/releases) | **Play Termigate TD.command** |
+| 64-bit Linux PC (Intel or AMD) | [`Termigate-TD-linux-x86_64.tar.gz`](https://github.com/Sanekek/Termigate_TD/releases) | **termigate-td** |
+| ARM64 Linux | [`Termigate-TD-linux-arm64.tar.gz`](https://github.com/Sanekek/Termigate_TD/releases) | **termigate-td** |
+
+You can also [build the game from source](docs/guide.md#build-from-source).
 
 Press **q** to quit. The game saves campaign progress and settings automatically.
 
