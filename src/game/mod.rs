@@ -7,6 +7,7 @@ mod draw;
 mod endless;
 mod entities;
 mod entrance;
+mod fireflies;
 mod fx;
 mod hub;
 mod menu;
@@ -20,7 +21,6 @@ mod war_table;
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::f32::consts::TAU;
 
 use crate::campaign::CampaignState;
 use crate::data::*;
@@ -286,6 +286,7 @@ pub struct Game {
     pub fps_limit: u16,
     pub fps_override: Option<f64>,
     pub(crate) menu: Option<menu::MenuState>,
+    menu_before_quit: Option<menu::MenuState>,
     pub(crate) tower_menu: Option<tower_menu::TowerMenuState>,
     pub(crate) hub_upgrade_menu: Option<hub::HubUpgradeMenuState>,
     pub(crate) endless_map: usize,
@@ -309,7 +310,7 @@ pub struct Game {
     tower_keys: Vec<(i32, i32)>,
     pub floats: Vec<FloatLabel>,
     pub fx: Vec<Fx>,
-    pub flies: Vec<[f32; 3]>, // [x, y, phase]
+    fireflies: fireflies::Fireflies,
     pub cloud: Vec<(f32, f32, f32)>,
     pub organs: Vec<Organ>,
     pub blood_splats: Vec<BloodSplat>,
@@ -347,6 +348,7 @@ impl Game {
     pub fn new(cols: usize, rows: usize) -> Self {
         let (world, waves) = load_level_data(0);
         let prep = waves.prep;
+        let (width, height) = (world.pw as f32, world.ph as f32);
         let mut g = Game {
             t: 0.0,
             night: false,
@@ -393,6 +395,7 @@ impl Game {
             fps_limit: DEFAULT_FPS_LIMIT,
             fps_override: None,
             menu: None,
+            menu_before_quit: None,
             tower_menu: None,
             hub_upgrade_menu: None,
             endless_map: 0,
@@ -410,8 +413,15 @@ impl Game {
             tower_keys: Vec::new(),
             floats: Vec::with_capacity(32),
             fx: Vec::with_capacity(8),
-            flies: Vec::new(),
-            cloud: Vec::new(),
+            fireflies: fireflies::Fireflies::new(),
+            cloud: vec![
+                (-30.0, height * 0.3, 1.0),
+                (width * 0.2, height * 0.68, 0.75),
+                (width * 0.4, height * 0.23, 0.85),
+                (width * 0.55, height * 0.75, 0.7),
+                (width * 0.78, height * 0.42, 0.9),
+                (width, height * 0.58, 0.75),
+            ],
             organs: Vec::with_capacity(64),
             blood_splats: Vec::with_capacity(512),
             ox: 0,
@@ -875,27 +885,6 @@ impl Game {
             x1: (self.ox + w.pw).min(render_cols),
             y1: (self.oy + w.ph).min(4 + avail_h),
         };
-        if self.flies.is_empty() {
-            let mut rng = Rng::new(31337);
-            self.flies = (0..14)
-                .map(|_| {
-                    [
-                        rng.next_f32() * w.pw as f32,
-                        rng.next_f32() * w.ph as f32,
-                        rng.next_f32() * TAU,
-                    ]
-                })
-                .collect();
-            self.cloud = vec![
-                (-30.0, w.ph as f32 * 0.3, 1.0),
-                (w.pw as f32 * 0.2, w.ph as f32 * 0.68, 0.75),
-                (w.pw as f32 * 0.4, w.ph as f32 * 0.23, 0.85),
-                (w.pw as f32 * 0.55, w.ph as f32 * 0.75, 0.7),
-                (w.pw as f32 * 0.78, w.ph as f32 * 0.42, 0.9),
-                (w.pw as f32, w.ph as f32 * 0.58, 0.75),
-            ];
-        }
-
         self.background_dirty |= previous != (self.ox, self.oy, cols, rows);
         self.clamp_cursor_to_viewport();
     }

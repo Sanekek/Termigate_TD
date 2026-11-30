@@ -587,6 +587,7 @@ impl Game {
                         emis: false,
                         vertical_bounds: None,
                         ground_y: sy + 7.0,
+                        in_front_at_equal_depth: false,
                     });
                 }
             }
@@ -632,6 +633,7 @@ impl Game {
                         emis: true,
                         vertical_bounds: None,
                         ground_y: ey + 7.0,
+                        in_front_at_equal_depth: false,
                     });
                 }
                 if slow_pct > 0.0 && slow_secs > 0.0 {
@@ -843,6 +845,7 @@ impl Game {
                             emis: false,
                             vertical_bounds: None,
                             ground_y: ty + 7.0,
+                            in_front_at_equal_depth: false,
                         });
                     }
                     self.projs.swap_remove(i);
@@ -904,6 +907,7 @@ impl Game {
                             emis: false,
                             vertical_bounds: None,
                             ground_y: ly + 7.0,
+                            in_front_at_equal_depth: false,
                         });
                     }
                     for _ in 0..8 {
@@ -922,6 +926,7 @@ impl Game {
                             emis: false,
                             vertical_bounds: None,
                             ground_y: ly + 7.0,
+                            in_front_at_equal_depth: false,
                         });
                     }
                     self.fx.push(Fx::Ring {

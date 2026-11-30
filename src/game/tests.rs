@@ -579,7 +579,7 @@ fn wall_moss_appears_on_horizontal_walls_and_skips_vertical_walls() {
         game.camera = (tx * TILE - cols as i32 + 1, ty * TILE - rows as i32 * 2 + 1);
         game.layout(cols, rows);
         game.cloud.clear();
-        game.flies.clear();
+        game.fireflies.clear();
         for night in [false, true] {
             game.night = night;
             game.draw_battle(&mut frame, &mut sprites);
@@ -3697,6 +3697,92 @@ fn drake_sprite_is_drawn_into_the_final_size_framebuffer() {
 }
 
 #[test]
+fn drake_breath_emits_two_full_bursts_at_different_frame_rates() {
+    for steps in [
+        &[1.0 / 30.0][..],
+        &[1.0 / 60.0],
+        &[1.0 / 120.0],
+        &[1.0 / 1000.0],
+        &[0.007, 0.096, 0.019],
+    ] {
+        let mut game = game_with_origin_camera(128, 43);
+        game.wave = 4;
+        game.start_next_wave();
+        let mut elapsed = 0.0;
+        let mut bursts = [0, 0];
+        for &dt in steps.iter().cycle() {
+            game.update(dt);
+            elapsed += f64::from(dt);
+            game.parts.retain(|particle| {
+                if !particle.in_front_at_equal_depth {
+                    return true;
+                }
+                let age = particle.maxlife - particle.life;
+                assert!((0.0..=dt + f32::EPSILON).contains(&age));
+                if (0.9..1.5).contains(&elapsed) {
+                    bursts[0] += 1;
+                } else if (2.299..2.9).contains(&elapsed) {
+                    bursts[1] += 1;
+                } else {
+                    panic!("unexpected fire at {elapsed:.4} seconds with steps {steps:?}");
+                }
+                false
+            });
+            if elapsed >= 3.0 {
+                break;
+            }
+        }
+        assert_eq!(bursts, [180, 180], "steps {steps:?}");
+    }
+}
+
+#[test]
+fn drake_breath_covers_the_mouth_in_both_directions_and_respects_scenery_depth() {
+    const FLAME: u32 = 0xfff0a0;
+    let (cols, rows) = (128, 43);
+    let mut sprites = load_all();
+    for flip in [false, true] {
+        let mut game = game_with_origin_camera(cols, rows);
+        game.world.decor.clear();
+        game.world.ponds.clear();
+        game.world.towers.clear();
+        game.world.path_distance.fill(0);
+        game.spawn(Some(EnemyKind::Drake));
+        let drake = &mut game.enemies[0];
+        // Hold the wyvern on the first vertical segment so it retains its facing.
+        drake.s = 108.0;
+        drake.path_lateral = 0.0;
+        drake.speed_scale = 0.0;
+        drake.flip = flip;
+        drake.phase = -std::f32::consts::FRAC_PI_2;
+        drake.breath_elapsed = 0.896;
+        game.update(0.01);
+        let drake = &game.enemies[0];
+        assert_eq!(drake.flip, flip);
+        let mouth_x = drake.x as i32 + if flip { -12 } else { 10 };
+        let mouth_y = drake.y as i32 - drake.lift.round() as i32 - 2;
+
+        let mut frame = Screen::new_scaled(cols, rows, 2);
+        let x = (game.ox + mouth_x).div_euclid(frame.coord_scale) as usize;
+        let y = (game.oy + mouth_y).div_euclid(frame.coord_scale) as usize;
+        let index = y * frame.pw + x;
+        game.draw_battle(&mut frame, &mut sprites);
+        assert_eq!(frame.cur[index], FLAME, "mouth glow with flip={flip}");
+
+        // Position the pine's top pixel over the flame with its base closer
+        // to the viewer than the wyvern.
+        game.world.decor.push(crate::world::Decor {
+            name: "pine",
+            xcenter: mouth_x,
+            ybase: mouth_y + 19,
+        });
+        let pine_tip = sprites.get_mut("pine").unwrap().get(0, false, false, false)[0].c;
+        game.draw_battle(&mut frame, &mut sprites);
+        assert_eq!(frame.cur[index], pine_tip, "occlusion with flip={flip}");
+    }
+}
+
+#[test]
 fn gold_floaters_use_regular_terminal_text() {
     let (cols, rows) = (128, 43);
     let mut game = game_with_origin_camera(cols, rows);
@@ -4087,6 +4173,7 @@ fn closer_decor_and_towers_render_on_top_of_gore_particles_and_organs() {
         emis: false,
         vertical_bounds: None,
         ground_y: 76.0,
+        in_front_at_equal_depth: false,
     });
 
     let mut screen = Screen::new_scaled(cols, rows, 2);

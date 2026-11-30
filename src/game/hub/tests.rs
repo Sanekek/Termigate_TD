@@ -7,8 +7,11 @@ use std::collections::HashSet;
 use crate::campaign::{upgrade_tree_kind, CampaignBuilding, UpgradeTreeKind};
 use crate::game::Game;
 use crate::gfx::Screen;
+use crate::sprites::night_tint;
 
-use super::art::{facade_runs, reference_pixel, texture_height, texture_width, validate_all};
+use super::art::{
+    castle_runs, facade_runs, reference_pixel, texture_height, texture_width, validate_all, Run,
+};
 use super::geometry::{fingerprint, HubGeometry};
 use super::menu_layout::{
     nearest_visible_node, node_slot, slot_kind, slot_node, tree_cache, HubTreeRow,
@@ -45,6 +48,42 @@ fn baked_runs_match_the_per_pixel_reference() {
             }
         }
     }
+}
+
+#[test]
+fn hub_facades_are_tinted_at_night_while_windows_and_fire_glow() {
+    use CampaignBuilding::{ArcheryRange, Chapel, TrainingCamp, Workshop};
+
+    let color_at = |runs: &[Run], x, y| {
+        runs.iter()
+            .find(|run| run.y == y && (run.x..run.x + run.len).contains(&x))
+            .expect("sample should be inside the facade")
+            .color
+    };
+
+    // Sample the walls of each building and the keep's roof.
+    for (building, x, y) in [
+        (Chapel, 5, 10),
+        (ArcheryRange, 5, 9),
+        (TrainingCamp, 13, 9),
+        (Workshop, 20, 16),
+    ] {
+        let day = color_at(facade_runs(building, false), x, y);
+        assert_eq!(
+            color_at(facade_runs(building, true), x, y),
+            night_tint(day),
+            "{building:?}"
+        );
+    }
+    assert_eq!(
+        color_at(castle_runs(true), 21, 11),
+        night_tint(color_at(castle_runs(false), 21, 11))
+    );
+
+    assert_eq!(color_at(facade_runs(Chapel, true), 8, 17), 0xf2c66a);
+    assert_eq!(color_at(castle_runs(true), 22, 12), 0xf2c66a);
+    assert_eq!(color_at(facade_runs(Workshop, true), 24, 19), 0xf08c2c);
+    assert_eq!(color_at(facade_runs(Workshop, true), 24, 20), 0xffd36a);
 }
 
 #[test]

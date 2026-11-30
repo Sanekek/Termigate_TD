@@ -1,5 +1,5 @@
 Extract the zip, then double-click Play Termigate TD.command.
-Keep it in the same folder as termigate-td. Press q to quit.
+Keep it in the same folder as termigate-td. Press Q, then Y to quit, or press Ctrl+C to exit immediately.
 
 If macOS blocks the launcher or game and you trust your download, try opening
 the blocked file once, then go to System Settings > Privacy & Security and

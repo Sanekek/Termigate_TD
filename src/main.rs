@@ -270,9 +270,9 @@ fn run_terminal(level: Option<usize>) -> i32 {
         };
         ibuf = leftover;
         for ev in &evs {
-            if intro_elapsed.is_some() {
+            if intro_elapsed.is_some() && !game.menu_open() {
                 match ev {
-                    input::Event::Key(key) if key.eq_ignore_ascii_case("q") => {}
+                    input::Event::Key(key) if key.eq_ignore_ascii_case("q") || key == "ctrl+c" => {}
                     input::Event::Key(_) => {
                         intro_speed = 2.5;
                         continue;
@@ -282,6 +282,7 @@ fn run_terminal(level: Option<usize>) -> i32 {
             }
             if !handle_event(&mut game, ev) {
                 running = false;
+                break;
             }
         }
 
@@ -313,6 +314,7 @@ fn run_terminal(level: Option<usize>) -> i32 {
                 &mut sprites,
                 elapsed.as_secs_f32(),
             );
+            game.draw_menu(&mut screen);
         } else {
             game.draw(&mut screen, &mut scene_screen, &mut sprites);
         }
@@ -395,21 +397,21 @@ fn main() {
                 println!("A new run starts in the Prepare phase; wave 1 arrives only when you");
                 println!("press e / click the wave bar, so you can build and upgrade first.");
                 println!("Hub keys: 1-4 plots, G gate, M War Map, Tab next affordable upgrade,");
-                println!("Enter open the focused plot, arrows/hjkl move, Esc menu.");
+                println!("Enter opens the focused plot, arrow keys move, Esc opens the menu.");
                 println!("Tree keys: arrows move (left/right = parent/child), Enter unlocks, Tab");
                 println!(
                     "or U jumps to the next affordable node (tower and kingdom share one list)."
                 );
                 println!("The first click selects a node, the second click or [Unlock] buys it.");
-                println!(
-                    "Battle keys: arrows/hjkl move, Shift+arrows camera, Space/enter build, 1-4"
-                );
-                println!("tower (press the current one again to inspect; Enter opens its menu),");
-                println!(
-                    "e ready or summon (Campaign), a Campaign auto-wave, d unit HP text, n day/night, p pause, Tab views,"
-                );
-                println!("r restart, q quit. On results, arrows or Tab select, Enter confirms, M");
-                println!("opens the War Map, and R replays the level.");
+                println!("Battle keys: arrow keys move, Shift+arrows pan, Space/Enter build.");
+                println!("W/A/S/D work like Up/Left/Down/Right everywhere, including with Shift.");
+                println!("1-4 select a tower. Press its number again to switch to inspection,");
+                println!("then press Enter on a built tower to open its menu.");
+                println!("E starts the first wave or calls the next Campaign wave.");
+                println!("n switches day/night, p pauses, and Tab cycles through views.");
+                println!("On results, Up/Down or Tab select, Enter confirms, M opens the War Map,");
+                println!("and R replays the level.");
+                println!("Q opens the quit confirmation. Ctrl+C exits immediately.");
                 println!(
                     "Start with 200 gold, defend the gate, and clear the level's waves to win."
                 );

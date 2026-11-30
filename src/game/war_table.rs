@@ -273,8 +273,8 @@ impl Game {
 
     pub fn handle_war_table_key(&mut self, key: &str) -> bool {
         match key {
-            "up" | "k" | "w" | "h" | "a" => self.war_table_move(-1),
-            "down" | "j" | "s" | "l" | "d" => self.war_table_move(1),
+            "up" => self.war_table_move(-1),
+            "down" => self.war_table_move(1),
             "left" => self.war_activate_button(WarButton::Tab(WarView::Campaign)),
             "right" => self.war_activate_button(WarButton::Tab(WarView::Endless)),
             "home" => self.war_table_set_selected(0),

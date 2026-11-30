@@ -495,10 +495,11 @@ impl Game {
             UI_GOLD,
             UI_BG,
         );
+        let hint = "Resize the window or press Ctrl+C to quit";
         fb.text(
             fb.rows / 2 + 1,
-            (fb.cols.saturating_sub(37)) / 2,
-            "Make the window bigger, or  q to quit",
+            fb.cols.saturating_sub(hint.len()) / 2,
+            hint,
             UI_DIM,
             UI_BG,
         );
@@ -667,7 +668,8 @@ impl Game {
         }
 
         // Y-sorted items
-        // 0=decor 1=tower 2=gate 3=enemy 4=defender
+        // 0=decor 1=tower 2=gate 3=enemy 4=defender 5=organ 6=particle
+        // 7=wall 8=hub building 9=particle drawn in front at equal depth
         let mut items = std::mem::take(&mut self.draw_items);
         items.clear();
         let mut n = 0u32;
@@ -711,14 +713,20 @@ impl Game {
                 items.push((self.organs[i].ground_y as i32 + 7, n, 5, i));
                 n += 1;
             }
-            for i in 0..self.parts.len() {
-                items.push((self.parts[i].ground_y as i32, n, 6, i));
+            for (i, particle) in self.parts.iter().enumerate() {
+                let kind = if particle.in_front_at_equal_depth {
+                    9
+                } else {
+                    6
+                };
+                items.push((particle.ground_y as i32, n, kind, i));
                 n += 1;
             }
         }
         items.sort_unstable_by_key(|&(y, seq, kind, _)| {
             let layer_priority = match kind {
                 5 | 6 => 0,
+                9 => 2,
                 _ => 1,
             };
             (y, layer_priority, seq)
@@ -813,7 +821,7 @@ impl Game {
                         dissolve,
                     );
                 }
-                6 => {
+                6 | 9 => {
                     let p = &self.parts[*idx];
                     let idx =
                         ((1.0 - p.life / p.maxlife) * (p.cols.len() - 1) as f32 + 0.5) as usize;
@@ -890,19 +898,7 @@ impl Game {
                     .or_insert_with(|| GlowMask::new(light.r, light.it));
                 apply_light(fb, clip, light.x, light.y, mask, light.gid);
             }
-            for f in &self.flies {
-                let x = ox + f[0] as i32;
-                let y = oy + f[1] as i32;
-                let a = 0.5 + 0.5 * (f[2] * 2.2).sin();
-                if a > 0.25 {
-                    let mask = self
-                        .glow_cache
-                        .entry((4, 6))
-                        .or_insert_with(|| GlowMask::new(4, 6));
-                    apply_light(fb, clip, x, y, mask, 4);
-                    put(fb, x, y, 0xe8ff90, clip);
-                }
-            }
+            self.draw_fireflies(fb, clip);
         }
         self.draw_lights = lights;
 

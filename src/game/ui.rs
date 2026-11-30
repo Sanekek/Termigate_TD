@@ -270,10 +270,12 @@ impl Game {
             let trunc = &txt[..txt.len().min(cols.saturating_sub(x + 3))];
             fb.text(r_bot, x + 2, trunc, UI_DIM, UI_BG);
         }
-        let help = if self.endless.is_some() {
-            "arrows/mouse move  Space/click build  Enter tower menu  ↑/↓ Enter choose  Esc close  drag/alt-scroll camera  esc menu"
+        let help = if self.tower_menu_open() {
+            "Esc back  •  Up/Down select  •  Enter confirm"
+        } else if self.observing {
+            "Esc menu  •  Arrows move  •  Enter inspect  •  1–4 select tower  •  Shift+arrows pan"
         } else {
-            "arrows/mouse move  Space/click build  Enter tower menu  ↑/↓ Enter choose  Esc close  drag/alt-scroll camera  e summon  esc menu"
+            "Esc menu  •  Arrows move  •  Enter build  •  1–4 select tower  •  Shift+arrows pan"
         };
         self.draw_nav_bar(fb, Some(help));
     }
@@ -690,14 +692,6 @@ impl Game {
             "ARMORY  -  the kingdom's defenders"
         };
         fb.text(0, 2, &format!(" {} ", title), UI_BG, UI_GOLD);
-        fb.text(
-            0,
-            cols.saturating_sub(36),
-            "Tab: next view   Esc: menu   q: quit",
-            UI_DIM,
-            UI_BG,
-        );
-
         let n = entries.len();
         let maxw = entries.iter().map(|e| sprites[e.key].w).max().unwrap_or(16);
         let maxh = entries.iter().map(|e| sprites[e.key].h).max().unwrap_or(16);
@@ -867,7 +861,10 @@ impl Game {
             );
             fb.text((r + 4) as usize, cx as usize, &stats_ln, UI_CYAN, UI_PANEL);
         }
-        self.draw_nav_bar(fb, Some("scroll: wheel or ↑/↓"));
+        self.draw_nav_bar(
+            fb,
+            Some("↑/↓ or wheel scroll  •  Tab next view  •  Esc menu"),
+        );
     }
 }
 

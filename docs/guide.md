@@ -35,23 +35,27 @@ To play Endless, open the War Map and switch to the **Endless** tab. Once you st
 
 ## Controls
 
+**W/A/S/D** work anywhere the **Up/Left/Down/Right** arrows do, including with **Shift** to pan the camera.
+
 | Action | Input |
 | --- | --- |
 | Open the War Map in the courtyard | **M** or click the gate |
-| Move the cursor | Arrow keys or **h**, **j**, **k**, **l** |
+| Move the battle cursor or focus a courtyard building | Arrow keys |
 | Select a tower and build | **1**–**4**, then **Space** or **Enter** |
-| Cancel tower selection | Right-click |
+| Inspect a built tower | Press the selected tower's number again, move to the built tower, and press **Enter**. With the mouse, right-click to clear the selection, then click the tower. |
 | Pan the camera | **Shift** + arrow keys, right-drag, or scroll |
 | Start the first wave or call a campaign wave early | **E** or click the wave bar |
-| Toggle automatic waves in Campaign | **a** |
+| Toggle automatic waves in Campaign | **Esc → Settings → Auto-wave** |
 | Pause or resume | **p** |
 | Switch between day and night | **n** |
 | Open the menu or back out | **Esc** |
-| Quit | **q** |
+| Return to the courtyard from battle | **Esc**, then choose **Kingdom Hub** |
+| Quit with confirmation | **Q**, then **Y** to quit or **Esc** to cancel |
+| Quit immediately | **Ctrl+C** |
 
 ## Saves and settings
 
-Open **Settings** from the in-game menu to change the frame-rate limit or reset campaign progress. Progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
+Open **Settings** from the in-game menu to toggle unit HP text, change the frame-rate limit, or reset campaign progress. Progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
 
 ## Build from source
 

@@ -331,10 +331,10 @@ impl Game {
 
     pub fn handle_hub_upgrade_menu_key(&mut self, key: &str) -> bool {
         match key {
-            "up" | "k" | "w" => self.hub_upgrade_menu_move(-1),
-            "down" | "j" | "s" => self.hub_upgrade_menu_move(1),
-            "left" | "h" | "a" => self.hub_upgrade_menu_parent(),
-            "right" | "l" | "d" => self.hub_upgrade_menu_child(),
+            "up" => self.hub_upgrade_menu_move(-1),
+            "down" => self.hub_upgrade_menu_move(1),
+            "left" => self.hub_upgrade_menu_parent(),
+            "right" => self.hub_upgrade_menu_child(),
             "home" => self.hub_upgrade_menu_first(),
             "end" => self.hub_upgrade_menu_last(),
             "tab" | "backtab" | "u" => self.hub_upgrade_menu_next_ready(),

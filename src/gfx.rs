@@ -577,9 +577,9 @@ static LIGHT_COLS: [(u32, u32, u32); 6] = [
     (120, 220, 255), // 5 ghost
 ];
 
-fn lit_color(c: u32, k: u32, gid: usize) -> u32 {
+fn lit_color(c: u32, k: u32, gid: usize, opacity: f32) -> u32 {
     let (lr, lg, lb) = LIGHT_COLS[gid];
-    let f = k as f32 * 0.07;
+    let f = k as f32 * 0.07 * opacity;
     let r = (((c >> 16) & 0xff) + (lr as f32 * f) as u32).min(255);
     let g = (((c >> 8) & 0xff) + (lg as f32 * f) as u32).min(255);
     let b = ((c & 0xff) + (lb as f32 * f) as u32).min(255);
@@ -611,6 +611,18 @@ impl GlowMask {
 }
 
 pub fn apply_light(fb: &mut Screen, clip: Clip, lx: i32, ly: i32, mask: &GlowMask, gid: usize) {
+    apply_light_with_opacity(fb, clip, lx, ly, mask, gid, 1.0);
+}
+
+pub fn apply_light_with_opacity(
+    fb: &mut Screen,
+    clip: Clip,
+    lx: i32,
+    ly: i32,
+    mask: &GlowMask,
+    gid: usize,
+    opacity: f32,
+) {
     let (cx0, cy0, cx1, cy1) = (clip.x0, clip.y0, clip.x1, clip.y1);
     let scale = fb.coord_scale;
     for &(dx, dy, k) in &mask.0 {
@@ -620,7 +632,7 @@ pub fn apply_light(fb: &mut Screen, clip: Clip, lx: i32, ly: i32, mask: &GlowMas
             continue;
         }
         let idx = (y / scale) as usize * fb.pw + (x / scale) as usize;
-        fb.cur[idx] = lit_color(fb.cur[idx], k, gid);
+        fb.cur[idx] = lit_color(fb.cur[idx], k, gid, opacity);
     }
 }
 

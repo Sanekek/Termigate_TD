@@ -49,6 +49,28 @@ pub struct Particle {
     pub emis: bool,
     pub vertical_bounds: Option<(f32, f32)>,
     pub ground_y: f32,
+    pub in_front_at_equal_depth: bool,
+}
+
+impl Particle {
+    /// Advance the particle and report whether it is still alive.
+    pub(super) fn advance(&mut self, dt: f32) -> bool {
+        self.life -= dt;
+        if self.life <= 0.0 {
+            return false;
+        }
+        self.vy += self.grav * dt;
+        self.x += self.vx * dt;
+        self.y += self.vy * dt;
+        if let Some((min_y, max_y)) = self.vertical_bounds {
+            if self.y < min_y || self.y > max_y {
+                self.y = self.y.clamp(min_y, max_y);
+                self.vy = 0.0;
+                self.grav = 0.0;
+            }
+        }
+        true
+    }
 }
 
 // Gore & Viscera

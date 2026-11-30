@@ -286,8 +286,8 @@ impl Game {
     /// the game should quit, which the tower menu never does.
     pub fn handle_tower_menu_key(&mut self, key: &str) -> bool {
         match key {
-            "up" | "k" | "w" | "h" => self.tower_menu_move(-1),
-            "down" | "j" | "s" | "l" => self.tower_menu_move(1),
+            "up" => self.tower_menu_move(-1),
+            "down" => self.tower_menu_move(1),
             "left" => self.tower_menu_back(),
             "right" => self.tower_menu_confirm(),
             "enter" | "space" => self.tower_menu_confirm(),

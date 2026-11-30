@@ -122,6 +122,7 @@ fn parse_input_mode(buf: &[u8], flush_lone_esc: bool) -> (Vec<Event>, Vec<u8>) {
             i += 1;
         } else {
             let name = match ch {
+                b'\x03' => "ctrl+c",
                 b'\t' => "tab",
                 b'\r' | b'\n' => "enter",
                 b' ' => "space",
@@ -210,8 +211,25 @@ pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
 fn handle_key(game: &mut Game, key: &str) -> bool {
     use crate::data::TILE;
 
-    if key == "q" || key == "Q" {
+    // The terminal sends shifted letters as uppercase in its default key mode.
+    let key = match key {
+        "w" => "up",
+        "a" => "left",
+        "s" => "down",
+        "d" => "right",
+        "W" => "shift+up",
+        "A" => "shift+left",
+        "S" => "shift+down",
+        "D" => "shift+right",
+        _ => key,
+    };
+
+    if key == "ctrl+c" {
         return false;
+    }
+    if key == "q" || key == "Q" {
+        game.open_quit_confirmation();
+        return true;
     }
     if game.menu_open() {
         return game.handle_menu_key(key);
@@ -236,40 +254,29 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
     }
     if game.tower_menu_open() {
         match key {
-            "up" | "k" | "w" | "left" | "h" | "down" | "j" | "s" | "right" | "l" | "enter"
-            | "space" | "esc" | "y" | "Y" | "n" | "N" => {
+            "up" | "left" | "down" | "right" | "enter" | "space" | "esc" | "y" | "Y" | "n"
+            | "N" => {
                 return game.handle_tower_menu_key(key);
             }
-            // Any other key closes the popup and keeps its normal meaning.
-            _ => game.close_tower_menu(),
+            // Gameplay shortcuts close the popup before taking effect.
+            "tab" | "backtab" | "p" | "shift+left" | "shift+right" | "shift+up" | "shift+down"
+            | "1" | "2" | "3" | "4" | "e" | "E" => game.close_tower_menu(),
+            _ => return true,
         }
     }
     if game.hub_upgrade_menu_open() {
-        match key {
-            "up" | "k" | "w" | "down" | "j" | "s" | "left" | "h" | "a" | "right" | "l" | "d"
-            | "enter" | "space" | "esc" | "backspace" | "home" | "end" | "tab" | "backtab"
-            | "u" | "pageup" | "pagedown" => return game.handle_hub_upgrade_menu_key(key),
-            // The upgrade tree is modal: only Esc/Backspace close it. Every
-            // other key is consumed so gameplay shortcuts cannot fire behind it.
-            _ => return true,
-        }
+        return game.handle_hub_upgrade_menu_key(key);
     }
     if key == "esc" {
         game.open_menu();
         return true;
     }
-    // From battle, H is the safe way back to the keep. In the keep it is not a
-    // launch button; lowercase h remains vim-left below.
-    if key == "H" && game.scene != Scene::Hub {
-        game.open_kingdom();
-        return true;
-    }
     if game.scene == Scene::Hub {
         match key {
-            "left" | "a" | "h" => game.navigate_hub(-1, 0),
-            "right" | "d" | "l" => game.navigate_hub(1, 0),
-            "up" | "w" | "k" => game.navigate_hub(0, -1),
-            "down" | "s" | "j" => game.navigate_hub(0, 1),
+            "left" => game.navigate_hub(-1, 0),
+            "right" => game.navigate_hub(1, 0),
+            "up" => game.navigate_hub(0, -1),
+            "down" => game.navigate_hub(0, 1),
             "shift+left" if !game.too_small => game.pan_camera(-TILE, 0),
             "shift+right" if !game.too_small => game.pan_camera(TILE, 0),
             "shift+up" if !game.too_small => game.pan_camera(0, -TILE),
@@ -302,31 +309,23 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
         "r" | "R" if game.level_state != crate::game::LevelState::Playing => {
             game.restart_level();
         }
-        "up" | "k" if game.scene.is_gallery() => {
+        "up" if game.scene.is_gallery() => {
             game.gallery_scroll = (game.gallery_scroll - 1).max(0);
         }
-        "down" | "j" if game.scene.is_gallery() => {
+        "down" if game.scene.is_gallery() => {
             game.gallery_scroll = game.gallery_scroll.saturating_add(1);
         }
         "shift+left" if game.scene == Scene::Battle && !game.too_small => game.pan_camera(-TILE, 0),
         "shift+right" if game.scene == Scene::Battle && !game.too_small => game.pan_camera(TILE, 0),
         "shift+up" if game.scene == Scene::Battle && !game.too_small => game.pan_camera(0, -TILE),
         "shift+down" if game.scene == Scene::Battle && !game.too_small => game.pan_camera(0, TILE),
-        "d" | "D" => {
-            game.show_enemy_hp = !game.show_enemy_hp;
-            game.say(if game.show_enemy_hp {
-                "Unit HP text on"
-            } else {
-                "Unit HP text off"
-            });
-        }
         _ if game.scene == Scene::Battle && !game.too_small => {
             let (mut cx, mut cy) = game.cursor;
             match key {
-                "left" | "h" => cx -= 1,
-                "right" | "l" => cx += 1,
-                "up" | "k" => cy -= 1,
-                "down" | "j" => cy += 1,
+                "left" => cx -= 1,
+                "right" => cx += 1,
+                "up" => cy -= 1,
+                "down" => cy += 1,
                 "1" => game.select_tower(0),
                 "2" => game.select_tower(1),
                 "3" => game.select_tower(2),
@@ -340,15 +339,6 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
                     }
                 }
                 "e" | "E" => game.start_next_wave(),
-                "a" => {
-                    game.auto = !game.auto;
-                    let msg = if game.auto {
-                        "Campaign auto-wave on"
-                    } else {
-                        "Campaign auto-wave off"
-                    };
-                    game.say(msg);
-                }
                 _ => {}
             }
             if (cx, cy) != game.cursor {
@@ -391,7 +381,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         }
         if left_click {
             if game.menu_icon_rect().contains(cell_col, cell_row) {
-                game.close_menu();
+                game.dismiss_menu();
                 return true;
             }
             if let Some(index) = game.menu_item_at(cell_col, cell_row) {
@@ -825,17 +815,27 @@ mod tests {
         }
         assert_eq!(game.sel, 3);
 
-        handle_event(&mut game, &Event::Key("a".into()));
-        assert!(!game.auto);
+        let auto = game.auto;
+        assert!(handle_event(&mut game, &Event::Key("a".into())));
+        assert_eq!(game.cursor, (cursor_x, 5));
+        assert_eq!(game.auto, auto);
+        assert!(handle_event(&mut game, &Event::Key("d".into())));
+        assert_eq!(game.cursor, (cursor_x + 1, 5));
+        assert!(handle_event(&mut game, &Event::Key("w".into())));
+        assert_eq!(game.cursor, (cursor_x + 1, 4));
+        assert!(handle_event(&mut game, &Event::Key("s".into())));
+        assert_eq!(game.cursor, (cursor_x + 1, 5));
         handle_event(&mut game, &Event::Key("n".into()));
         assert!(game.night);
         handle_event(&mut game, &Event::Key("p".into()));
         assert!(game.paused);
-        assert!(game.show_enemy_hp);
-        handle_event(&mut game, &Event::Key("d".into()));
-        assert!(!game.show_enemy_hp);
-        handle_event(&mut game, &Event::Key("d".into()));
-        assert!(game.show_enemy_hp);
+        let cursor = game.cursor;
+        for key in ["H", "h", "j", "k", "l"] {
+            assert!(handle_event(&mut game, &Event::Key(key.into())));
+            assert_eq!(game.scene, Scene::Battle);
+            assert_eq!(game.cursor, cursor);
+            assert!(game.show_enemy_hp);
+        }
 
         handle_event(&mut game, &Event::Key("tab".into()));
         assert_eq!(game.scene, Scene::Bestiary);
@@ -932,16 +932,19 @@ mod tests {
         assert!(game.wave_active);
         assert_eq!(game.wave, 1);
         assert!(!game.wave_queue.is_empty());
-        assert!(!handle_event(&mut game, &Event::Key("q".into())));
+        assert!(handle_event(&mut game, &Event::Key("q".into())));
+        assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
+        assert!(!handle_event(&mut game, &Event::Key("y".into())));
     }
 
     #[test]
-    fn shift_arrows_pan_camera_and_stop_at_map_edges() {
+    fn shift_arrows_and_wasd_pan_camera_and_stop_at_map_edges() {
         let mut game = Game::new(80, 24);
         let initial_camera = game.camera;
 
-        handle_event(&mut game, &Event::Key("shift+right".into()));
-        handle_event(&mut game, &Event::Key("shift+down".into()));
+        for event in parse_input(b"DS").0 {
+            handle_event(&mut game, &event);
+        }
         assert_eq!(
             game.camera,
             (
@@ -976,10 +979,17 @@ mod tests {
         );
         assert_eq!(game.cursor, tile);
 
-        handle_event(&mut game, &Event::Key("shift+left".into()));
-        handle_event(&mut game, &Event::Key("shift+up".into()));
-        assert!(game.camera.0 >= 0);
-        assert!(game.camera.1 >= 0);
+        let far_edge = game.camera;
+        for event in parse_input(b"AW").0 {
+            handle_event(&mut game, &event);
+        }
+        assert_eq!(
+            game.camera,
+            (
+                far_edge.0 - crate::data::TILE,
+                far_edge.1 - crate::data::TILE
+            )
+        );
     }
 
     #[test]
@@ -1075,18 +1085,20 @@ mod tests {
         handle_event(&mut game, &Event::Key("tab".into()));
         assert_eq!(game.scene, Scene::Bestiary);
         for _ in 0..5 {
-            handle_event(&mut game, &Event::Key("down".into()));
+            handle_event(&mut game, &Event::Key("s".into()));
         }
         assert_eq!(game.gallery_scroll, 5);
-        handle_event(&mut game, &Event::Key("up".into()));
+        handle_event(&mut game, &Event::Key("w".into()));
         assert_eq!(game.gallery_scroll, 4);
         handle_event(&mut game, &Event::Key("k".into()));
-        assert_eq!(game.gallery_scroll, 3);
+        assert_eq!(game.gallery_scroll, 4);
 
         handle_event(&mut game, &Event::Key("tab".into()));
         assert_eq!(game.scene, Scene::Armory);
         assert_eq!(game.gallery_scroll, 0);
         handle_event(&mut game, &Event::Key("j".into()));
+        assert_eq!(game.gallery_scroll, 0);
+        handle_event(&mut game, &Event::Key("down".into()));
         assert_eq!(game.gallery_scroll, 1);
         handle_event(&mut game, &Event::Key("backtab".into()));
         assert_eq!(game.scene, Scene::Bestiary);
@@ -1175,12 +1187,11 @@ mod tests {
             assert!(game.war_table_open());
 
             let endless = game.war_table_tab_rect(true);
-            let campaign = game.war_table_tab_rect(false);
-            assert!(click_rect(&mut game, endless));
+            assert!(handle_event(&mut game, &Event::Key("d".into())));
             let quarry = game.war_table_row_rects()[3].1;
             assert!(click_rect(&mut game, quarry));
             assert!(!game.has_live_run());
-            assert!(click_rect(&mut game, campaign));
+            assert!(handle_event(&mut game, &Event::Key("a".into())));
             assert_eq!(
                 game.war_table.as_ref().unwrap().selected,
                 crate::levels::LEVELS.len() - 1
@@ -1288,13 +1299,48 @@ mod tests {
         handle_event(&mut game, &Event::Key("esc".into()));
         assert!(!game.menu_open());
 
-        // Quit from the main menu exits the game loop.
+        // Quit from the main menu opens the prompt and defaults to Cancel.
         handle_event(&mut game, &Event::Key("esc".into()));
         for _ in 0..4 {
             handle_event(&mut game, &Event::Key("down".into()));
         }
         assert_eq!(game.menu_selected(), 4);
+        assert!(handle_event(&mut game, &Event::Key("enter".into())));
+        assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
+        assert_eq!(game.menu_selected(), 0);
+        assert!(handle_event(&mut game, &Event::Key("enter".into())));
+        assert_eq!(game.menu_page(), MenuPage::Main);
+        assert_eq!(game.menu_selected(), 4);
+        assert!(handle_event(&mut game, &Event::Key("enter".into())));
+        assert!(handle_event(&mut game, &Event::Key("down".into())));
         assert!(!handle_event(&mut game, &Event::Key("enter".into())));
+    }
+
+    #[test]
+    fn quit_shortcuts_work_over_other_popups() {
+        let (mut game, _) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
+        let t = game.t;
+
+        for key in ["h", "j", "k", "l", "H"] {
+            assert!(handle_event(&mut game, &Event::Key(key.into())));
+            assert!(game.tower_menu_open());
+            assert_eq!(game.tower_menu_selected(), 0);
+        }
+        for key in ["q", "Q"] {
+            assert!(handle_event(&mut game, &Event::Key(key.into())));
+            assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
+        }
+        game.update(0.1);
+        assert_eq!(game.t, t);
+        assert!(handle_event(&mut game, &Event::Key("esc".into())));
+        assert!(!game.menu_open());
+        assert!(game.tower_menu_open());
+
+        assert!(handle_event(&mut game, &Event::Key("q".into())));
+        let (events, leftover) = parse_input(b"\x03");
+        assert!(leftover.is_empty());
+        assert!(matches!(events.as_slice(), [Event::Key(key)] if key == "ctrl+c"));
+        assert!(!handle_event(&mut game, &events[0]));
     }
 
     #[test]
@@ -1338,7 +1384,10 @@ mod tests {
         let icon = game.menu_icon_rect();
         assert!(click_rect(&mut game, icon));
         let quit = game.menu_item_rect(4, game.viewport_cols, game.viewport_rows);
-        assert!(!click_rect(&mut game, quit));
+        assert!(click_rect(&mut game, quit));
+        assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
+        let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);
+        assert!(!click_rect(&mut game, confirm));
     }
 
     #[test]
@@ -1496,12 +1545,12 @@ mod tests {
         let mut game = Game::new(40, 10);
         game.begin_run(0);
         game.level_state = crate::game::LevelState::Defeat;
-        handle_key(&mut game, "backtab");
+        handle_key(&mut game, "w");
         assert_eq!(
             game.result_actions()[game.result_focus].0,
             crate::game::ResultAction::Keep
         );
-        handle_key(&mut game, "tab");
+        handle_key(&mut game, "s");
         let rect = game.result_action_rects()[1].1;
         handle_mouse(&mut game, 35, rect.x1 as u32, rect.y0 as u32 + 1, false);
         assert_eq!(
@@ -2050,9 +2099,9 @@ mod tests {
         let (mut game, tile) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
 
         // Actions -> Target page, then choose Strongest with the keyboard.
-        handle_event(&mut game, &Event::Key("down".into()));
+        handle_event(&mut game, &Event::Key("s".into()));
         assert_eq!(game.tower_menu_selected(), 1);
-        handle_event(&mut game, &Event::Key("enter".into()));
+        handle_event(&mut game, &Event::Key("d".into()));
         assert_eq!(game.tower_menu_page(), TowerMenuPage::Target);
         let strongest = TargetMode::ALL
             .iter()

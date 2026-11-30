@@ -26,6 +26,11 @@ const MIN_GORE_DRIP_LIFE: f32 = 1.0;
 const QUIET_EMERGE_SECS: f32 = 0.24;
 /// Boss-tier arrivals get enough time for the portal flare to read.
 const RITUAL_EMERGE_SECS: f32 = 0.85;
+const DRAKE_BREATH_PAUSE: f64 = 0.9;
+const DRAKE_BREATH_HZ: f64 = 120.0;
+const DRAKE_BREATH_BATCHES: i32 = 60;
+const DRAKE_BREATH_PERIOD: f64 = DRAKE_BREATH_PAUSE + DRAKE_BREATH_BATCHES as f64 / DRAKE_BREATH_HZ;
+const DRAKE_BREATH_COLORS: &[u32] = &[0xfff0a0, 0xffa030, 0xd23b2e, 0x4a3030];
 const RIFT_ASH_COLS: &[u32] = &[0x241812, 0x3a1520, 0x5e2c92];
 const RIFT_MOTE_COLS: &[u32] = &[0x5e2c92, 0x9c3268, 0xd69bff];
 const RIFT_RITUAL_COLS: &[u32] = &[0x1a0f1c, 0x2a1230, 0x5e2c92, 0x9c3268, 0xd69bff];
@@ -38,6 +43,56 @@ fn sleep_z(x: f32, y: f32, life: f32) -> FloatLabel {
         color: BEAR_ZZZ_COLOR,
         life,
         maxlife: life,
+    }
+}
+
+fn emit_drake_breath(enemy: &mut Enemy, dt: f32, rng: &mut Rng, particles: &mut Vec<Particle>) {
+    let start = enemy.breath_elapsed;
+    let end = start + f64::from(dt);
+    enemy.breath_elapsed = if end >= DRAKE_BREATH_PERIOD {
+        end % DRAKE_BREATH_PERIOD
+    } else {
+        end
+    };
+
+    // Emit scheduled batches in (start, end], including a batch at the start
+    // of the burst. A frame that wraps the period ends in the next pause.
+    let batches_at = |time: f64| {
+        (((time - DRAKE_BREATH_PAUSE) * DRAKE_BREATH_HZ).floor() as i32 + 1)
+            .clamp(0, DRAKE_BREATH_BATCHES)
+    };
+    let first = batches_at(start);
+    let last = batches_at(end);
+    if first == last {
+        return;
+    }
+
+    let dir = if enemy.flip { -1.0 } else { 1.0 };
+    // The outer pixel on row five of every flap frame is the mouth.
+    let x = enemy.x.trunc() + dir * 11.5;
+    let y = enemy.y.trunc() - enemy.lift.round() - 1.5;
+    for batch in first..last {
+        let age = (end - (DRAKE_BREATH_PAUSE + f64::from(batch) / DRAKE_BREATH_HZ)) as f32;
+        for _ in 0..3 {
+            let mut particle = Particle {
+                x,
+                y,
+                vx: dir * (rng.next_f32() * 25.0 + 30.0),
+                vy: rng.next_f32() * 22.0 - 6.0,
+                life: 0.5,
+                maxlife: 0.5,
+                cols: DRAKE_BREATH_COLORS,
+                grav: -10.0,
+                size: 2,
+                emis: true,
+                vertical_bounds: None,
+                ground_y: enemy.y.trunc() + 7.0,
+                in_front_at_equal_depth: true,
+            };
+            if particle.advance(age.max(0.0)) {
+                particles.push(particle);
+            }
+        }
     }
 }
 
@@ -79,6 +134,7 @@ impl Game {
                 emis,
                 vertical_bounds: None,
                 ground_y: y + 7.0,
+                in_front_at_equal_depth: false,
             });
         }
     }
@@ -943,13 +999,15 @@ impl Game {
 
     // Update
 
-    fn update_clouds(&mut self, dt: f32) {
+    fn update_ambient_motion(&mut self, dt: f32) {
         for c in &mut self.cloud {
             c.0 += 3.5 * dt * c.2;
             if c.0 > self.world.pw as f32 + 40.0 {
                 c.0 = -40.0;
             }
         }
+
+        self.fireflies.advance(dt);
     }
 
     pub fn update(&mut self, dt: f32) {
@@ -957,7 +1015,7 @@ impl Game {
             return;
         }
         if self.scene == Scene::Hub {
-            self.update_clouds(dt);
+            self.update_ambient_motion(dt);
             self.t += dt;
             self.toast.1 = (self.toast.1 - dt).max(0.0);
             return;
@@ -1114,7 +1172,7 @@ impl Game {
             }
 
             if e.kind == EnemyKind::Banshee && rng.next_f32() < dt * 5.0 {
-                self.pending_parts.push(Particle {
+                let mut particle = Particle {
                     x: e.x + rng.next_f32() * 8.0 - 4.0,
                     y: e.y - e.lift,
                     vx: 0.0,
@@ -1127,32 +1185,14 @@ impl Game {
                     emis: true,
                     vertical_bounds: None,
                     ground_y: e.y + 7.0,
-                });
+                    in_front_at_equal_depth: false,
+                };
+                if particle.advance(dt) {
+                    self.pending_parts.push(particle);
+                }
             }
             if e.kind == EnemyKind::Drake {
-                e.breath -= dt;
-                if e.breath < -0.9 {
-                    e.breath = 0.5;
-                }
-                if e.breath > 0.0 {
-                    let dir = if e.flip { -1.0f32 } else { 1.0 };
-                    for _ in 0..3 {
-                        self.pending_parts.push(Particle {
-                            x: e.x + dir * 11.0,
-                            y: e.y - e.lift - 2.0,
-                            vx: dir * (rng.next_f32() * 25.0 + 30.0),
-                            vy: rng.next_f32() * 22.0 - 6.0,
-                            life: 0.5,
-                            maxlife: 0.5,
-                            cols: &[0xfff0a0, 0xffa030, 0xd23b2e, 0x4a3030],
-                            grav: -10.0,
-                            size: 2,
-                            emis: true,
-                            vertical_bounds: None,
-                            ground_y: e.y + 7.0,
-                        });
-                    }
-                }
+                emit_drake_breath(e, dt, &mut rng, &mut self.pending_parts);
             }
             if e.s >= self.world.route_total(e.route) - 1.0 && e.hp > 0.0 {
                 self.escaped_enemies.push(i);
@@ -1210,8 +1250,6 @@ impl Game {
         self.enemies.retain(|e| e.alive);
         self.update_defender_combat(dt);
 
-        self.parts.append(&mut self.pending_parts);
-
         // Towers
         let mut tower_keys = std::mem::take(&mut self.tower_keys);
         tower_keys.clear();
@@ -1244,6 +1282,7 @@ impl Game {
                     emis: true,
                     vertical_bounds: None,
                     ground_y: tw.cy as f32 + 7.0,
+                    in_front_at_equal_depth: false,
                 });
             }
 
@@ -1272,27 +1311,9 @@ impl Game {
         self.record_endless_wave_clears();
 
         // Particles
-        self.parts.retain_mut(|p| {
-            p.life -= dt;
-            if p.life <= 0.0 {
-                return false;
-            }
-            p.vy += p.grav * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            if let Some((min_y, max_y)) = p.vertical_bounds {
-                if p.y < min_y {
-                    p.y = min_y;
-                    p.vy = 0.0;
-                    p.grav = 0.0;
-                } else if p.y > max_y {
-                    p.y = max_y;
-                    p.vy = 0.0;
-                    p.grav = 0.0;
-                }
-            }
-            true
-        });
+        self.parts.retain_mut(|particle| particle.advance(dt));
+        // Enemy emitters already advanced their new particles to the end of the frame.
+        self.parts.append(&mut self.pending_parts);
         if self.parts.len() > 900 {
             let drain_to = self.parts.len() - 900;
             self.parts.drain(0..drain_to);
@@ -1327,19 +1348,11 @@ impl Game {
                     emis: true,
                     vertical_bounds: None,
                     ground_y: cy as f32 * TILE as f32 + 15.0,
+                    in_front_at_equal_depth: false,
                 });
             }
         }
 
-        self.update_clouds(dt);
-
-        // Flies
-        for f in &mut self.flies {
-            f[2] += dt;
-            f[0] += (f[2] * 1.3 + f[1]).sin() * 5.0 * dt;
-            f[1] += (f[2] * 1.1 + f[0]).cos() * 4.0 * dt;
-            f[0] = f[0].rem_euclid(self.world.pw as f32);
-            f[1] = f[1].rem_euclid(self.world.ph as f32);
-        }
+        self.update_ambient_motion(dt);
     }
 }

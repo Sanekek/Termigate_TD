@@ -6,14 +6,16 @@ use crate::gfx::*;
 use super::ui::MENU_ICON;
 use super::{CellRect, Game, Scene};
 
-pub const MAIN_MENU_ITEMS: [&str; 5] = ["Continue", "Restart", "Kingdom Hub", "Settings", "Quit"];
-pub const HUB_MENU_ITEMS: [&str; 5] = ["War Map", "Bestiary", "Armory", "Settings", "Quit"];
+pub const MAIN_MENU_ITEMS: [&str; 5] =
+    ["Continue", "Restart", "Kingdom Hub", "Settings", "Quit (Q)"];
+pub const HUB_MENU_ITEMS: [&str; 5] = ["War Map", "Bestiary", "Armory", "Settings", "Quit (Q)"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuPage {
     Main,
     Hub,
     Settings,
+    ConfirmQuit,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +56,24 @@ impl Game {
 
     pub fn close_menu(&mut self) {
         self.menu = None;
+        self.menu_before_quit = None;
+    }
+
+    pub fn open_quit_confirmation(&mut self) {
+        if self.menu_page() != MenuPage::ConfirmQuit {
+            self.menu_before_quit = self.menu.replace(MenuState {
+                page: MenuPage::ConfirmQuit,
+                ..MenuState::new()
+            });
+        }
+    }
+
+    pub fn dismiss_menu(&mut self) {
+        if self.menu_page() == MenuPage::ConfirmQuit {
+            self.menu = self.menu_before_quit.take();
+        } else {
+            self.close_menu();
+        }
     }
 
     pub fn menu_page(&self) -> MenuPage {
@@ -75,6 +95,7 @@ impl Game {
                 .iter()
                 .map(|label| label.to_string())
                 .collect(),
+            MenuPage::ConfirmQuit => vec!["Cancel".to_string(), "Quit game".to_string()],
             MenuPage::Settings => vec![
                 format!("Unit HP text: {}", on_off(self.show_enemy_hp)),
                 format!("Day / night: {}", if self.night { "Night" } else { "Day" }),
@@ -110,6 +131,7 @@ impl Game {
             MenuPage::Main => MAIN_MENU_ITEMS.len(),
             MenuPage::Hub => HUB_MENU_ITEMS.len(),
             MenuPage::Settings => 8,
+            MenuPage::ConfirmQuit => 2,
         }
     }
 
@@ -188,7 +210,10 @@ impl Game {
                     }
                     true
                 }
-                4 => false,
+                4 => {
+                    self.open_quit_confirmation();
+                    true
+                }
                 _ => true,
             },
             MenuPage::Hub => match index {
@@ -215,7 +240,18 @@ impl Game {
                     }
                     true
                 }
-                4 => false,
+                4 => {
+                    self.open_quit_confirmation();
+                    true
+                }
+                _ => true,
+            },
+            MenuPage::ConfirmQuit => match index {
+                0 => {
+                    self.dismiss_menu();
+                    true
+                }
+                1 => false,
                 _ => true,
             },
             MenuPage::Settings => match index {
@@ -288,17 +324,22 @@ impl Game {
     /// Keyboard handling while the menu is open. Returns false to quit.
     pub fn handle_menu_key(&mut self, key: &str) -> bool {
         match key {
-            "up" | "k" | "w" | "left" | "h" => {
+            "up" | "left" => {
                 self.menu_move(-1);
                 true
             }
-            "down" | "j" | "s" | "right" | "l" => {
+            "down" | "right" => {
                 self.menu_move(1);
                 true
             }
             "enter" | "space" => self.activate_menu_item(self.menu_selected()),
+            "y" | "Y" if self.menu_page() == MenuPage::ConfirmQuit => false,
+            "n" | "N" if self.menu_page() == MenuPage::ConfirmQuit => {
+                self.dismiss_menu();
+                true
+            }
             "esc" => {
-                self.close_menu();
+                self.dismiss_menu();
                 true
             }
             _ => true,
@@ -353,11 +394,13 @@ impl Game {
             MenuPage::Main => "GAME MENU",
             MenuPage::Hub => "KINGDOM MENU",
             MenuPage::Settings => "SETTINGS",
+            MenuPage::ConfirmQuit => "Quit the game?",
         };
         let subtitle = match self.menu_page() {
             MenuPage::Main => "the battle is paused",
             MenuPage::Hub => "the kingdom awaits",
             MenuPage::Settings => "changes apply immediately",
+            MenuPage::ConfirmQuit => "Y quit  •  N cancel",
         };
         let centered = |text: &str| {
             panel.x0
@@ -396,6 +439,7 @@ impl Game {
         let hint = match self.menu_page() {
             MenuPage::Main | MenuPage::Hub => "↑/↓ or mouse  •  Enter select  •  Esc close",
             MenuPage::Settings => "↑/↓ or mouse  •  Enter change  •  Esc close",
+            MenuPage::ConfirmQuit => "↑/↓ or mouse  •  Enter select  •  Esc cancel",
         };
         let hint_row = panel.y1.saturating_sub(2);
         if hint_row >= panel.y0 + 3 + self.menu_item_count() {

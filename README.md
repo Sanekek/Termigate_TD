@@ -16,7 +16,7 @@ Termigate TD is a tower defense game you play in a terminal, with mouse or keybo
 
 You can also [build the game from source](docs/guide.md#build-from-source).
 
-Press **q** to quit. The game saves campaign progress and settings automatically.
+Press **Q** to open the quit confirmation or **Ctrl+C** to exit immediately. The game saves campaign progress and settings automatically.
 
 Read the [player guide](docs/guide.md) for help opening the game, a walkthrough of your first battle, and a controls reference.
 

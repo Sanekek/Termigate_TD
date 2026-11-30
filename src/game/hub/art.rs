@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 use crate::campaign::CampaignBuilding;
 use crate::data::UI_GOLD;
+use crate::sprites::night_tint;
 
 pub(super) fn texture_width(building: CampaignBuilding) -> usize {
     (super::building_tiles_w(building) * crate::data::TILE / TEX_SCALE) as usize
@@ -67,7 +68,7 @@ struct Facade {
 
 impl Facade {
     fn px(&self, ch: u8, night: bool) -> Px {
-        Px::Color(match ch {
+        let color = match ch {
             b'.' => return Px::Clear,
             b'#' => 0x2a2431,
             b'W' => self.wall_light,
@@ -81,14 +82,14 @@ impl Facade {
             b'l' => 0xa8794a,
             b'G' => UI_GOLD,
             b'g' => 0xa8842f,
-            b'L' if night => 0xf2c66a,
+            b'L' if night => return Px::Color(0xf2c66a),
             b'L' => 0x86c7c4,
             b'Y' => 0xd7b35a,
             b'y' => 0xa8842f,
             b'B' => 0xa93434,
             b'b' => 0x772323,
-            b'F' => 0xf08c2c,
-            b'O' => 0xffd36a,
+            b'F' => return Px::Color(0xf08c2c),
+            b'O' => return Px::Color(0xffd36a),
             b'e' => 0x4c6938,
             b'n' => 0x2f4a26,
             b'u' => 0x3c2f2c,
@@ -96,7 +97,8 @@ impl Facade {
             b'h' => self.roof_light,
             b'k' => self.roof_dark,
             _ => return Px::Unknown,
-        })
+        };
+        Px::Color(if night { night_tint(color) } else { color })
     }
 }
 
@@ -242,8 +244,7 @@ fn bake_sized(
             &|_, _, ch| facade.px(ch, false),
             problems,
         ),
-        // Night differs only in the lit window colour, so unknown characters
-        // have already been reported by the day pass.
+        // The day pass already reports unknown characters.
         night: bake_texture(
             name,
             facade.txt,
