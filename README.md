@@ -1,14 +1,10 @@
-# Termigate TD
+# ![Termigate TD](docs/TERMIGATE_TD.png)
 
 **A pixel-art tower defense game that runs in your terminal.**
 
 Build towers, hold the gate, and upgrade your defenses between battles. Play through six campaign levels or see how long you can last on five Endless maps, using a mouse or keyboard.
 
 [Download and play](#download-and-play) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
-
-![Daytime battle on The Drowned Causeway, with the Lernaean Hydra boss health bar above the field](docs/screenshots/drowned-causeway.png)
-
-*The final wave on The Drowned Causeway.*
 
 ## Download and play
 
@@ -28,13 +24,15 @@ Read the [player guide](docs/guide.md) for help opening the game, a walkthrough 
 
 ## Screenshots
 
-![The Church upgrade tree open over the kingdom courtyard, showing tower and kingdom upgrades](docs/screenshots/church-upgrades.png)
+![The Drowned Causeway](docs/screenshots/drowned-causeway.png)
 
-*Spend peasants at the Church to unlock tower and kingdom upgrades between battles.*
+![Kingdom Hub](docs/screenshots/kingdom-hub.png)
 
-![A selected catapult and its dotted range indicator on the nighttime Throne of the Lich map](docs/screenshots/throne-of-the-lich.png)
+![Church upgrades](docs/screenshots/church-upgrades.png)
 
-*Check a catapult’s range and set its targeting priority on Throne of the Lich.*
+![Throne of the Lich](docs/screenshots/throne-of-the-lich.png)
+
+![Old Ramparts in Endless mode](docs/screenshots/old-ramparts.png)
 
 ## License
 
