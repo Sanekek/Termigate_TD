@@ -389,7 +389,9 @@ impl Game {
     pub fn draw(&mut self, fb: &mut Screen, scene_fb: &mut Screen, sprites: &mut SpriteMap) {
         if self.too_small {
             self.draw_too_small(fb);
-            self.draw_menu(fb);
+            if !self.tutorial_active() {
+                self.draw_menu(fb);
+            }
             return;
         }
 

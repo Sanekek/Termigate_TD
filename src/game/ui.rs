@@ -13,6 +13,7 @@ const MENU_ICON: &str = "[menu]";
 const BATTLE_MENU_CAP: &str = " Esc ";
 const BATTLE_MENU_LABEL: &str = "Menu";
 const BATTLE_SHORTCUT_BG: u32 = 0x34323a;
+const TOWER_DESCRIPTION_FG: u32 = 0xa59b94;
 const VIEW_TABS: [&str; 3] = ["[battle]", "[bestiary]", "[armory]"];
 const HUB_TABS: [&str; 3] = ["[war map]", "[bestiary]", "[armory]"];
 
@@ -280,7 +281,6 @@ impl Game {
     }
 
     pub(in crate::game) fn draw_hud(&self, fb: &mut Screen) {
-        let cols = fb.cols;
         let r_bot = fb.rows - 2;
         self.draw_battle_stats(fb);
         fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
@@ -309,25 +309,34 @@ impl Game {
             let rect = cards[i];
             fb.text(rect.y0, rect.x0, &label, fg, bg);
         }
-        let x = cards.last().map_or(1, |rect| rect.x1 + 1);
+        let detail_col = cards.last().map_or(3, |rect| rect.x1 + 3);
         let (msg, tm) = &self.toast;
         if *tm > 0.0 {
-            fb.text(r_bot, x + 2, msg, UI_RED, UI_BG);
+            fb.text(r_bot, detail_col, msg, UI_RED, UI_BG);
         } else {
             let sel = TORDER[self.sel].data();
-            let txt = if TORDER[self.sel] == TowerKind::Barracks {
-                format!("1 defender  15s reinforcements  {}", sel.lore)
+            let cost = format!("{}g", sel.cost);
+            if let Some(rate) = sel.fire_rate() {
+                let range = (sel.rng as i32 / TILE).to_string();
+                let damage = sel.dmg.to_string();
+                let rate = format!("{rate:.2}/s");
+                let stats = [
+                    ("cost ", cost.as_str(), "", UI_GOLD),
+                    ("  range ", &range, "", UI_CYAN),
+                    ("  dmg ", &damage, "", UI_RED),
+                    ("  rate ", &rate, "", UI_GREEN),
+                ];
+                draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
             } else {
-                format!(
-                    "range {}  dmg {}  rate {:.2}/s  {}",
-                    sel.rng as i32 / TILE,
-                    sel.dmg,
-                    sel.fire_rate().unwrap_or(0.0),
-                    sel.lore
-                )
-            };
-            let trunc = &txt[..txt.len().min(cols.saturating_sub(x + 3))];
-            fb.text(r_bot, x + 2, trunc, UI_DIM, UI_BG);
+                let defenders = super::BARRACKS_BASE_GARRISON.to_string();
+                let respawn = format!("{}s", super::BARRACKS_RECHARGE);
+                let stats = [
+                    ("cost ", cost.as_str(), "", UI_GOLD),
+                    ("  ", &defenders, " defender", UI_CYAN),
+                    ("  respawn ", &respawn, "", UI_GREEN),
+                ];
+                draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
+            }
         }
         if self.tower_menu_open() {
             self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
@@ -955,8 +964,37 @@ impl Game {
 }
 
 fn tower_card_label(index: usize, kind: TowerKind) -> String {
-    let data = kind.data();
-    format!(" {} {} {}g ", index + 1, data.name, data.cost)
+    format!(" [{}] {} ", index + 1, kind.data().name)
+}
+
+fn draw_tower_details(
+    fb: &mut Screen,
+    card_row: usize,
+    detail_col: usize,
+    stats: &[(&str, &str, &str, u32)],
+    description: &str,
+) {
+    let width: usize = stats
+        .iter()
+        .map(|(label, value, suffix, _)| label.len() + value.len() + suffix.len())
+        .sum();
+    let (row, mut col) = if detail_col + width <= fb.cols {
+        (card_row, detail_col)
+    } else {
+        (card_row.saturating_sub(1), 1)
+    };
+    for &(label, value, suffix, color) in stats {
+        fb.text(row, col, label, UI_DIM, UI_BG);
+        col += label.len();
+        fb.text(row, col, value, color, UI_BG);
+        col += value.len();
+        fb.text(row, col, suffix, UI_DIM, UI_BG);
+        col += suffix.len();
+    }
+    if col + 2 < fb.cols {
+        fb.text(row, col, "  ", TOWER_DESCRIPTION_FG, UI_BG);
+        fb.text(row, col + 2, description, TOWER_DESCRIPTION_FG, UI_BG);
+    }
 }
 
 fn word_wrap(s: &str, width: usize) -> Vec<String> {

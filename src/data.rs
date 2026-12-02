@@ -429,7 +429,7 @@ pub const ARCHER_D: TowerData = TowerData {
     armor_pen: 0.0,
     kind: ProjectileKind::Arrow,
     air: true,
-    lore: "Longbowmen of the realm. Cheap, quick, true. Hits ground and air, but armor blunts their arrows.",
+    lore: "Fast shots hit ground and air. Weak against armor.",
 };
 pub const CATAPULT_D: TowerData = TowerData {
     name: "Catapult",
@@ -440,7 +440,7 @@ pub const CATAPULT_D: TowerData = TowerData {
     armor_pen: 0.5,
     kind: ProjectileKind::Boulder,
     air: false,
-    lore: "Hurls great boulders. Splash damage, slow reload. Cannot hit flyers. Ignores half of enemy armor.",
+    lore: "Splash damage ignores 50% of armor. Slow fire, ground only.",
 };
 pub const BARRACKS_D: TowerData = TowerData {
     name: "Barracks",
@@ -451,7 +451,7 @@ pub const BARRACKS_D: TowerData = TowerData {
     armor_pen: 0.0,
     kind: ProjectileKind::Melee,
     air: false,
-    lore: "Trains a sturdy defender to hold the path. Fallen troops return after 15 seconds, and a guard who rests out of combat slowly recovers health.",
+    lore: "Defender blocks ground enemies and heals at rest. Flyers bypass it.",
 };
 pub const CHAPEL_D: TowerData = TowerData {
     name: "Holy Chapel",
@@ -462,7 +462,7 @@ pub const CHAPEL_D: TowerData = TowerData {
     armor_pen: 0.5,
     kind: ProjectileKind::Holy,
     air: true,
-    lore: "Prioritizes flyers and deals +33% damage to them. Ignores half of enemy armor.",
+    lore: "Prioritizes flyers and deals 33% more damage to them. Ignores 50% of armor. Slow fire.",
 };
 
 // Level-2 upgrades

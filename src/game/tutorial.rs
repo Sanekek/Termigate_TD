@@ -1,5 +1,7 @@
 //! A frozen playthrough of The Green Road, drawn by the gameplay renderer.
 
+use std::time::{Duration, Instant};
+
 use super::menu::MenuPage;
 use super::{CellRect, Game, FIRST_CLEAR_REWARD};
 use crate::data::{TILE, UI_BG, UI_DIM, UI_FG, UI_GOLD, UI_PANEL};
@@ -7,62 +9,79 @@ use crate::gfx::Screen;
 use crate::levels::LEVELS;
 use crate::sprites::SpriteMap;
 
+const DEMO_TOWER: (i32, i32) = (9, 5);
+const DEMO_STEP: f32 = 1.0 / 30.0;
+
+#[derive(Clone, Copy)]
+enum SceneStep {
+    CourtyardGate,
+    WarMap,
+    GateDefense,
+    TowerPlacement,
+    WaveStart,
+    Combat,
+    TowerMenu,
+    UpgradedTower,
+    ArcheryRange,
+    UpgradeTree,
+}
+
 struct Shot {
+    step: SceneStep,
     title: &'static str,
     instruction: &'static str,
-    short: &'static str,
 }
 
 const SHOTS: [Shot; 10] = [
     Shot {
+        step: SceneStep::CourtyardGate,
         title: "The courtyard gate",
         instruction: "Click the gate or press M to open the War Map.",
-        short: "Click the gate or press M.",
     },
     Shot {
+        step: SceneStep::WarMap,
         title: "The War Map",
-        instruction: "Choose The Green Road, then click Defend or press Enter.",
-        short: "Choose The Green Road, then Defend.",
+        instruction: "Choose a level, then click Defend or press ENTER.",
     },
     Shot {
+        step: SceneStep::GateDefense,
         title: "Defend the gate",
-        instruction: "Keep one gate life through the final wave. Enemies reach the gate by road.",
-        short: "Keep at least one gate life to win.",
+        instruction: "Keep at least one gate life to survive. Enemies reach the gate by road.",
     },
     Shot {
+        step: SceneStep::TowerPlacement,
         title: "Aim your first tower",
-        instruction: "Select Archer if unlit (1). Click the marked grass or use arrows and Enter.",
-        short: "Archer lit: click grass or aim + Enter.",
+        instruction: "Choose a tower with 1–4 or click its card. Click a clear patch of grass to build, or aim with the arrows and press Enter.",
     },
     Shot {
+        step: SceneStep::WaveStart,
         title: "Ready your defenses",
-        instruction: "Your archer guards the bend. Click the wave bar or press E to start.",
-        short: "Click the wave bar or press E to start.",
+        instruction: "Place the towers, then click the wave bar or press E to start.",
     },
     Shot {
+        step: SceneStep::Combat,
         title: "Watch the road",
-        instruction: "Your archer fires automatically. Right-click or press 1 again to inspect.",
-        short: "Archer fires. Right-click to inspect.",
+        instruction: "Your tower fires automatically. Right-click the battlefield or press the selected tower’s number again to enter inspection mode.",
     },
     Shot {
-        title: "Upgrade the archer",
-        instruction: "Click the tower or press Enter on it. Choose Upgrade in this menu.",
-        short: "Click the tower, then choose Upgrade.",
+        step: SceneStep::TowerMenu,
+        title: "Upgrade the tower",
+        instruction: "Click the tower or press ENTER on it. A menu will appear. Choose Upgrade.",
     },
     Shot {
+        step: SceneStep::UpgradedTower,
         title: "The upgraded tower",
-        instruction: "The archer is now level 2. The upgrade cost came from your battle gold.",
-        short: "Level 2 costs 55 battle gold.",
+        instruction: "The archer tower is now level 2. The upgrade cost came from your battle gold.",
     },
     Shot {
+        step: SceneStep::ArcheryRange,
         title: "Return to the courtyard",
-        instruction: "First victory earns 30 peasants. Click the Archery Range or use 1 and Enter.",
-        short: "Open the Archery Range after victory.",
+        instruction: "Your first victory on each campaign level earns peasants. Click the Archery Range or use arrow keys and ENTER.",
     },
     Shot {
+        step: SceneStep::UpgradeTree,
         title: "A permanent upgrade",
-        instruction: "Select Fletching Yard and press Enter to buy permanent archer damage.",
-        short: "Press Enter to unlock Fletching Yard.",
+        instruction: "Select the permanent upgrades you want and press Enter to buy them.",
     },
 ];
 
@@ -70,7 +89,8 @@ const SHOTS: [Shot; 10] = [
 pub(crate) struct Tutorial {
     page: usize,
     hidden: bool,
-    nav_row: usize,
+    navigation: Option<Navigation>,
+    caption_started: Option<Instant>,
     playthrough: Option<Box<Playthrough>>,
 }
 
@@ -84,22 +104,30 @@ impl Playthrough {
     fn frame(&mut self, page: usize, sprites: &mut SpriteMap) -> &(Screen, Vec<CellRect>) {
         let (cols, rows) = (self.demo.viewport_cols, self.demo.viewport_rows);
         while self.frames.len() <= page {
-            stage(&mut self.demo, self.frames.len());
+            let step = SHOTS[self.frames.len()].step;
+            stage(&mut self.demo, step);
             let mut output = Screen::new(cols, rows);
             let mut terrain = Screen::new_scaled(cols, rows, 2);
             self.demo.draw(&mut output, &mut terrain, sprites);
-            let page = self.frames.len();
-            let regions = shot_regions(&self.demo, page);
+            let regions = shot_regions(&self.demo, step);
             // Gameplay HUD text is a separate layer over the original world pixels.
-            match page {
-                1 | 6 | 9 => output.tx.retain(|&(y, x), _| regions[0].contains(x, y)),
-                3 | 4 => output.tx.retain(|&(y, x), _| regions[1].contains(x, y)),
+            match step {
+                SceneStep::WarMap
+                | SceneStep::TowerMenu
+                | SceneStep::UpgradeTree
+                | SceneStep::TowerPlacement
+                | SceneStep::WaveStart => {
+                    let control = regions
+                        .last()
+                        .expect("control slides end with the HUD or menu region");
+                    output.tx.retain(|&(y, x), _| control.contains(x, y));
+                }
                 _ => {
                     output.tx.clear();
-                    match page {
-                        0 => self.demo.draw_hub_gate_label(&mut output),
-                        7 => self.demo.draw_float_labels(&mut output),
-                        8 => self
+                    match step {
+                        SceneStep::CourtyardGate => self.demo.draw_hub_gate_label(&mut output),
+                        SceneStep::UpgradedTower => self.demo.draw_float_labels(&mut output),
+                        SceneStep::ArcheryRange => self
                             .demo
                             .draw_hub_nameplates(&mut output, self.demo.campaign.selected),
                         _ => {}
@@ -113,7 +141,7 @@ impl Playthrough {
 }
 
 // Store the framing alongside the still, while the camera and menus match it.
-fn shot_regions(game: &Game, page: usize) -> Vec<CellRect> {
+fn shot_regions(game: &Game, step: SceneStep) -> Vec<CellRect> {
     let (cols, rows) = (game.viewport_cols, game.viewport_rows);
     let subject = |(x, y): (i32, i32), width: usize, height: usize| {
         let width = width.min(cols);
@@ -129,26 +157,19 @@ fn shot_regions(game: &Game, page: usize) -> Vec<CellRect> {
             y1: y0 + height,
         }
     };
-    let tower = (9, 5);
-    match page {
-        0 | 2 => vec![subject(game.world.castle, 40, 13)],
-        1 => vec![game.war_panel_rect(cols, rows)],
-        3 => vec![subject(tower, 32, 10), game.tower_card_rects()[0]],
-        4 => vec![subject(tower, 36, 10), game.wave_button_rect()],
-        5 => vec![subject(tower, 46, 14)],
-        6 => vec![game.tower_menu_panel_rect()],
-        7 => vec![subject(tower, 30, 10)],
-        8 => {
-            let (_, (x, y)) = game
-                .world
-                .kingdom_buildings
-                .iter()
-                .find(|(plot, _)| Some(*plot) == game.campaign.selected)
-                .unwrap();
-            vec![subject((x + 2, y + 1), 44, 14)]
+    let tower = DEMO_TOWER;
+    match step {
+        SceneStep::CourtyardGate | SceneStep::GateDefense => {
+            vec![subject(game.world.castle, 40, 13)]
         }
-        9 => vec![game.hub_upgrade_panel_rect().unwrap()],
-        _ => unreachable!(),
+        SceneStep::WarMap => vec![game.war_panel_rect(cols, rows)],
+        SceneStep::TowerPlacement => vec![subject(tower, 32, 10), game.tower_card_rects()[0]],
+        SceneStep::WaveStart => vec![subject(tower, 36, 10), game.wave_button_rect()],
+        SceneStep::Combat => vec![subject(tower, 46, 14)],
+        SceneStep::TowerMenu => vec![game.tower_menu_panel_rect()],
+        SceneStep::UpgradedTower => vec![subject(tower, 30, 10)],
+        SceneStep::ArcheryRange => vec![subject(range_focus(game), 44, 14)],
+        SceneStep::UpgradeTree => vec![game.hub_upgrade_panel_rect().unwrap()],
     }
 }
 
@@ -168,6 +189,16 @@ fn blit_crop(dst: &mut Screen, src: &Screen, rect: CellRect, row: usize) {
     }
 }
 
+fn range_focus(game: &Game) -> (i32, i32) {
+    let &(_, (x, y)) = game
+        .world
+        .kingdom_buildings
+        .iter()
+        .find(|(plot, _)| Some(*plot) == game.campaign.selected)
+        .expect("the tutorial has selected the Archery Range");
+    (x + 2, y + 1)
+}
+
 fn center_on(game: &mut Game, tile: (i32, i32), col: usize, y_offset: i32) {
     game.camera = (
         tile.0 * TILE + TILE / 2 - col as i32 * 2,
@@ -176,41 +207,41 @@ fn center_on(game: &mut Game, tile: (i32, i32), col: usize, y_offset: i32) {
     game.layout_camera(game.viewport_cols, game.viewport_rows);
 }
 
-fn stage(game: &mut Game, page: usize) {
-    let tower = (9, 5);
+fn stage(game: &mut Game, step: SceneStep) {
+    let tower = DEMO_TOWER;
     let cols = game.viewport_cols;
-    match page {
-        0 => {
+    match step {
+        SceneStep::CourtyardGate => {
             game.open_kingdom();
             center_on(game, game.world.castle, cols / 2, 0);
             game.focus_hub_gate();
         }
-        1 => game.activate_hub_focus(),
-        2 => {
+        SceneStep::WarMap => game.activate_hub_focus(),
+        SceneStep::GateDefense => {
             game.war_table_activate();
             center_on(game, game.world.castle, cols / 2, 0);
             game.enter_observation();
             game.cursor = game.world.castle;
         }
-        3 => {
+        SceneStep::TowerPlacement => {
             // Leave room for the real tower menu on the same camera later.
             let col = if cols < 65 { cols - 5 } else { cols / 3 };
             let y_offset = if compact(game.viewport_rows) { -4 } else { 0 };
             center_on(game, tower, col, y_offset);
             game.select_tower(0);
             game.cursor = tower;
-            game.update(1.0 / 30.0);
+            game.update(DEMO_STEP);
         }
-        4 => {
+        SceneStep::WaveStart => {
             game.try_build(tower);
             for _ in 0..18 {
-                game.update(1.0 / 30.0);
+                game.update(DEMO_STEP);
             }
         }
-        5 => {
+        SceneStep::Combat => {
             game.start_next_wave();
             for _ in 0..300 {
-                game.update(1.0 / 30.0);
+                game.update(DEMO_STEP);
                 if !game.projs.is_empty()
                     && game.enemies.iter().any(|enemy| {
                         enemy.alive && (enemy.x - (tower.0 * TILE) as f32).abs() < 25.0
@@ -220,48 +251,39 @@ fn stage(game: &mut Game, page: usize) {
                 }
             }
         }
-        6 => {
+        SceneStep::TowerMenu => {
             game.enter_observation();
             game.observe_tower(tower);
         }
-        7 => {
+        SceneStep::UpgradedTower => {
             game.tower_menu_confirm();
             game.close_tower_menu();
             for _ in 0..18 {
-                game.update(1.0 / 30.0);
+                game.update(DEMO_STEP);
             }
         }
-        8 => {
+        SceneStep::ArcheryRange => {
             game.campaign.clear_level(0, LEVELS.len());
             game.campaign.currency = FIRST_CLEAR_REWARD;
             game.open_kingdom();
             game.toast.1 = 0.0;
             game.focus_hub_building(0);
-            if let Some(&(_, (x, y))) = game
-                .world
-                .kingdom_buildings
-                .iter()
-                .find(|(plot, _)| Some(*plot) == game.campaign.selected)
-            {
-                // Frame the range and its sign even when the plot is taller than the view.
-                let focus_y = if game.viewport_rows < 13 {
-                    y + 2
-                } else {
-                    y + 1
-                };
-                center_on(game, (x + 2, focus_y), cols / 2, TILE / 2);
+            let (x, mut y) = range_focus(game);
+            // Leave room for the sign below the building on short terminals.
+            if compact(game.viewport_rows) {
+                y += 1;
             }
+            center_on(game, (x, y), cols / 2, TILE / 2);
         }
-        9 => {
+        SceneStep::UpgradeTree => {
             game.activate_hub_focus();
         }
-        _ => unreachable!(),
     }
 }
 
 impl Game {
     pub fn first_run_tutorial(&mut self) {
-        if !self.tutorial_seen {
+        if !self.tutorial_seen && self.tutorial.is_none() {
             self.open_tutorial();
         }
     }
@@ -279,9 +301,12 @@ impl Game {
         let Some(guide) = &mut self.tutorial else {
             return;
         };
+        if self.too_small && key != "esc" {
+            return;
+        }
         match key {
             "tab" if compact(self.viewport_rows) => guide.hidden = !guide.hidden,
-            "left" | "up" => guide.page = guide.page.saturating_sub(1),
+            "left" | "up" if guide.page > 0 => guide.page -= 1,
             "right" | "down" | "enter" | "space" if guide.page + 1 < SHOTS.len() => guide.page += 1,
             "esc" | "enter" | "space" => {
                 self.tutorial = None;
@@ -289,9 +314,12 @@ impl Game {
                     self.tutorial_seen = true;
                     self.save_progress();
                 }
+                return;
             }
-            _ => {}
+            _ => return,
         }
+        guide.caption_started = None;
+        guide.navigation = None;
     }
 
     pub fn tutorial_click(&mut self, col: usize, row: usize) {
@@ -302,11 +330,14 @@ impl Game {
         let small = compact(self.viewport_rows);
         if small && guide.hidden {
             self.tutorial_key("tab");
-        } else if row == guide.nav_row {
-            for control in controls(self.viewport_cols, guide.page, small) {
-                if (control.start..control.end()).contains(&col) {
+        } else if let Some(nav) = &guide.navigation {
+            if nav.viewport == (self.viewport_cols, self.viewport_rows) && row == nav.row {
+                if let Some(control) = nav
+                    .controls
+                    .iter()
+                    .find(|c| (c.start..c.end()).contains(&col))
+                {
                     self.tutorial_key(control.key);
-                    break;
                 }
             }
         }
@@ -375,7 +406,10 @@ impl Game {
             x1: x0 + width,
             y1: y0 + space,
         };
-        if matches!(guide.page, 1 | 9) {
+        if matches!(
+            SHOTS[guide.page].step,
+            SceneStep::WarMap | SceneStep::UpgradeTree
+        ) {
             // The modal backdrop includes dark strips where the world HUD normally sits.
             // Composite only the actual panel into the shared tutorial image area.
             crop.x0 = crop.x0.max(focus.x0);
@@ -394,13 +428,24 @@ impl Game {
         if !small {
             row += 1;
             let title = format!("{}   {}", progress, shot.title);
-            fb.text(row, (fb.cols - title.len()) / 2, &title, UI_GOLD, UI_BG);
+            fb.text(
+                row,
+                fb.cols.saturating_sub(title.chars().count()) / 2,
+                &title,
+                UI_GOLD,
+                UI_BG,
+            );
             row += 2;
         }
-        let caption = if shot.instruction.len() + 2 <= fb.cols {
+        let caption = if shot.instruction.chars().count() <= fb.cols {
+            guide.caption_started = None;
             shot.instruction
         } else {
-            shot.short
+            let elapsed = guide
+                .caption_started
+                .get_or_insert_with(Instant::now)
+                .elapsed();
+            scrolling_caption(shot.instruction, fb.cols - 2, elapsed)
         };
         fb.text(
             row,
@@ -410,11 +455,22 @@ impl Game {
             UI_BG,
         );
         let nav = row + 3;
-        guide.nav_row = nav;
+        let viewport = (fb.cols, fb.rows);
+        if guide
+            .navigation
+            .as_ref()
+            .is_none_or(|n| n.viewport != viewport)
+        {
+            guide.navigation = Some(Navigation {
+                viewport,
+                row: nav,
+                controls: controls(fb.cols, guide.page, small),
+            });
+        }
         if small {
             fb.text(nav, 0, &progress, UI_DIM, UI_BG);
         }
-        for control in controls(fb.cols, guide.page, small) {
+        for control in &guide.navigation.as_ref().unwrap().controls {
             let (cap_bg, label_fg) = if control.key == "left" && guide.page == 0 {
                 (UI_PANEL, UI_DIM)
             } else {
@@ -426,8 +482,27 @@ impl Game {
     }
 }
 
+fn scrolling_caption(text: &str, width: usize, elapsed: Duration) -> &str {
+    const HOLD_MS: usize = 1500;
+    const STEP_MS: usize = 140;
+    let overflow = text.chars().count().saturating_sub(width);
+    let cycle_ms = 2 * HOLD_MS + overflow * STEP_MS;
+    let phase = (elapsed.as_millis() % cycle_ms as u128) as usize;
+    let offset = (phase.saturating_sub(HOLD_MS) / STEP_MS).min(overflow);
+    let mut chars = text.char_indices().skip(offset);
+    let start = chars.clone().next().map_or(text.len(), |(i, _)| i);
+    let end = chars.nth(width).map_or(text.len(), |(i, _)| i);
+    &text[start..end]
+}
+
 fn compact(rows: usize) -> bool {
     rows < 13
+}
+
+struct Navigation {
+    viewport: (usize, usize),
+    row: usize,
+    controls: Vec<Control>,
 }
 
 struct Control {
@@ -493,6 +568,16 @@ mod tests {
     use crate::input::{handle_event, Event};
 
     #[test]
+    fn scrolling_caption_holds_each_end_and_repeats() {
+        let caption = |ms| scrolling_caption("ab→def", 4, Duration::from_millis(ms));
+        assert_eq!(caption(1400), "ab→d");
+        assert_eq!(caption(1640), "b→de");
+        assert_eq!(caption(1780), "→def");
+        assert_eq!(caption(3279), "→def");
+        assert_eq!(caption(3280), "ab→d");
+    }
+
+    #[test]
     fn stills_match_live_gameplay_and_replay_leaves_battle_intact() {
         let mut sprites = crate::sprites::load_all();
         for (cols, rows) in [(40, 10), (80, 24), (132, 42)] {
@@ -510,7 +595,14 @@ mod tests {
             let mut previous_nav = None;
             for page in 0..SHOTS.len() {
                 game.draw_tutorial(&mut fb, &mut sprites);
-                let nav = game.tutorial.as_ref().unwrap().nav_row;
+                let nav = game
+                    .tutorial
+                    .as_ref()
+                    .unwrap()
+                    .navigation
+                    .as_ref()
+                    .unwrap()
+                    .row;
                 assert_eq!(previous_nav.replace(nav).unwrap_or(nav), nav);
                 assert!(fb.tx.keys().all(|&(row, _)| !(nav - 2..nav).contains(&row)));
                 let small = compact(rows);
@@ -569,8 +661,16 @@ mod tests {
                     assert_eq!(game.tutorial.as_ref().unwrap().page, page);
                 }
                 game.update(0.1);
+                game.draw_tutorial(&mut fb, &mut sprites);
                 let start = controls(cols, page, small)[1].label_col();
-                let nav = game.tutorial.as_ref().unwrap().nav_row;
+                let nav = game
+                    .tutorial
+                    .as_ref()
+                    .unwrap()
+                    .navigation
+                    .as_ref()
+                    .unwrap()
+                    .row;
                 handle_event(
                     &mut game,
                     &Event::Mouse {
@@ -589,6 +689,50 @@ mod tests {
                 (200, 0, camera)
             );
         }
+    }
+
+    #[test]
+    fn navigation_requires_a_visible_tutorial_and_current_mouse_targets() {
+        let mut game = Game::new(80, 24);
+        game.open_menu();
+        game.first_run_tutorial();
+        let skip = controls(80, 0, false)[2].label_col();
+        game.tutorial_click(skip, 0);
+        assert!(game.tutorial_active());
+
+        game.tutorial_key("right");
+        game.first_run_tutorial();
+        assert_eq!(game.tutorial.as_ref().unwrap().page, 1);
+        let mut screen = Screen::new(80, 24);
+        game.draw_tutorial(&mut screen, &mut crate::sprites::load_all());
+        let old_row = game
+            .tutorial
+            .as_ref()
+            .unwrap()
+            .navigation
+            .as_ref()
+            .unwrap()
+            .row;
+        game.layout(79, 24);
+        game.tutorial_click(skip, old_row);
+        assert!(game.tutorial_active());
+
+        game.layout(39, 10);
+        let mut screen = Screen::new(39, 10);
+        let mut terrain = Screen::new_scaled(39, 10, 2);
+        game.draw(&mut screen, &mut terrain, &mut crate::sprites::load_all());
+        let middle: String = (0..39)
+            .filter_map(|x| screen.tx.get(&(5, x)).map(|cell| cell.ch))
+            .collect();
+        assert!(middle.contains("Terminal too small"));
+        for key in ["right", "enter", "space", "tab"] {
+            game.tutorial_key(key);
+        }
+        let guide = game.tutorial.as_ref().unwrap();
+        assert_eq!(guide.page, 1);
+        assert!(!guide.hidden);
+        game.tutorial_key("esc");
+        assert!(!game.tutorial_active());
     }
 
     #[test]

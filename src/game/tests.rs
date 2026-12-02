@@ -9,8 +9,8 @@ use super::{
 };
 use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{
-    EnemyKind, TowerKind, MAX_TOWER_LEVEL, ORDER, TILE, TORDER, UI_BG, UI_DIM, UI_FG, UI_GATE,
-    UI_GOLD, UI_GREEN, UI_LOCKED, UI_RED, UI_SELECT, UI_SPAWN,
+    EnemyKind, TowerKind, MAX_TOWER_LEVEL, ORDER, TILE, TORDER, UI_BG, UI_CYAN, UI_DIM, UI_FG,
+    UI_GATE, UI_GOLD, UI_GREEN, UI_LOCKED, UI_RED, UI_SELECT, UI_SPAWN,
 };
 use crate::gfx::{mix_colors, Clip, Screen};
 use crate::sprites::{load_all, Px};
@@ -3912,6 +3912,84 @@ fn observed_tower_marks_its_target_enemy() {
         screen.cur.iter().any(|&pixel| pixel == expected),
         "the observed tower's target should have a red marker"
     );
+}
+
+#[test]
+fn tower_hud_shows_bracketed_keys_and_colored_stats_with_cost_first() {
+    let labels = [
+        "[1] Archer Tower",
+        "[2] Catapult",
+        "[3] Barracks",
+        "[4] Holy Chapel",
+    ];
+    let stats: [&[(&str, usize, u32)]; 4] = [
+        &[
+            ("cost 70g", 5, UI_GOLD),
+            ("range 4", 6, UI_CYAN),
+            ("dmg 6", 4, UI_RED),
+            ("rate 1.33/s", 5, UI_GREEN),
+        ],
+        &[
+            ("cost 85g", 5, UI_GOLD),
+            ("range 3", 6, UI_CYAN),
+            ("dmg 34", 4, UI_RED),
+            ("rate 0.36/s", 5, UI_GREEN),
+        ],
+        &[
+            ("cost 105g", 5, UI_GOLD),
+            ("1 defender", 0, UI_CYAN),
+            ("respawn 15s", 8, UI_GREEN),
+        ],
+        &[
+            ("cost 125g", 5, UI_GOLD),
+            ("range 4", 6, UI_CYAN),
+            ("dmg 70", 4, UI_RED),
+            ("rate 0.31/s", 5, UI_GREEN),
+        ],
+    ];
+    for (cols, rows) in [(128, 43), (80, 24), (40, 10)] {
+        let mut game = Game::new(cols, rows);
+        let cards = game.tower_card_rects();
+        for (index, fields) in stats.into_iter().enumerate() {
+            game.select_tower(index);
+            let mut screen = Screen::new(cols, rows);
+            game.draw_hud(&mut screen);
+            let card = cards[index];
+            if card.x1 <= cols {
+                assert_eq!(
+                    text_position_on_row(&screen, card.y0, labels[index]),
+                    Some(card.x0 + 1)
+                );
+                assert_eq!(card.x1 - card.x0, labels[index].len() + 2);
+            }
+            let (y, mut x) = if cols < 128 {
+                (rows - 3, 1)
+            } else {
+                (rows - 2, cards.last().unwrap().x1 + 3)
+            };
+            for &(field, value_start, color) in fields {
+                assert_eq!(text_position_on_row(&screen, y, field), Some(x));
+                let value_len = field[value_start..]
+                    .split_whitespace()
+                    .next()
+                    .unwrap()
+                    .len();
+                for (i, ch) in field.chars().enumerate() {
+                    let fg = if (value_start..value_start + value_len).contains(&i) {
+                        color
+                    } else {
+                        UI_DIM
+                    };
+                    assert_eq!(war_cell(&screen, x + i, y), Some((ch, fg, UI_BG)));
+                }
+                x += field.len() + 2;
+            }
+            if x < cols {
+                let first = TORDER[index].data().lore.chars().next().unwrap();
+                assert_eq!(war_cell(&screen, x, y), Some((first, 0xa59b94, UI_BG)));
+            }
+        }
+    }
 }
 
 #[test]
