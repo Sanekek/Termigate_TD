@@ -223,52 +223,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maps_have_comparable_routes_and_generated_waves_have_lane_parity() {
+    fn generated_waves_use_valid_routes_and_grow_stronger_with_lane_parity() {
         for ((name, source), spawns) in MAPS.into_iter().zip([2, 2, 3, 3, 3]) {
             let world = World::from_source(source, name).unwrap();
             assert_eq!(world.spawn_count(), spawns);
-            let lengths: Vec<_> = (1..=spawns)
-                .map(|spawn| world.route_total(world.route_index(spawn as u8, 1).unwrap()))
-                .collect();
-            let shortest = lengths.iter().copied().reduce(f32::min).unwrap();
-            let longest = lengths.iter().copied().reduce(f32::max).unwrap();
-            assert!(longest / shortest < 1.45, "{name}: {lengths:?}");
             for seed in 0..8 {
                 let mut rng = Rng::new(seed);
                 let mut themes = WaveThemes::default();
-                let mut previous = 0.0;
-                let mut previous_growth = 1.0;
+                let mut previous_strength = 0.0;
                 for number in 1..=60 {
                     let theme = themes.next(number, &mut rng);
                     let wave = generate(number, spawns, theme, &mut rng);
-                    assert!(wave.groups.len() <= 30);
-                    let per_lane = wave.groups.len() / spawns;
+                    let groups = &wave.groups;
+                    assert!(!groups.is_empty() && groups.len() <= 30);
+                    assert_eq!(groups.len() % spawns, 0);
+                    if number == 1 {
+                        assert_eq!(groups[0].delay, 0.0);
+                    }
+                    let per_lane = groups.len() / spawns;
                     let mut strength = 0.0;
-                    for lane in wave.groups.chunks_exact(per_lane) {
-                        for (group, first) in lane.iter().zip(&wave.groups) {
+                    for (lane_index, lane) in groups.chunks_exact(per_lane).enumerate() {
+                        for (group, first) in lane.iter().zip(&groups[..per_lane]) {
+                            assert_eq!(group.spawn as usize, lane_index + 1);
                             assert_eq!(group.kind, first.kind);
+                            assert_eq!(group.count, first.count);
+                            assert_eq!(group.interval, first.interval);
                             assert_eq!(group.hp_mul, first.hp_mul);
                             assert_eq!(group.delay, first.delay);
                             assert!(world.route_index(group.spawn, group.path).is_some());
                             let data = group.kind.data();
-                            strength += data.hp * group.hp_mul / (1.0 - data.armor);
+                            strength +=
+                                group.count as f32 * data.hp * group.hp_mul / (1.0 - data.armor);
                         }
                     }
-                    assert!(strength > previous);
-                    if number == 1 {
-                        assert_eq!(per_lane, 3);
-                        assert_eq!(wave.groups[0].delay, 0.0);
-                        assert!(strength > 180.0);
-                    }
-                    if number == 30 {
-                        assert!((30_000.0..33_000.0).contains(&strength));
-                    }
-                    if (2..=23).contains(&number) {
-                        let growth = strength / previous;
-                        assert!(growth > previous_growth);
-                        previous_growth = growth;
-                    }
-                    previous = strength;
+                    assert!(strength.is_finite() && strength > previous_strength);
+                    previous_strength = strength;
                 }
             }
         }

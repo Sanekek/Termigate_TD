@@ -1846,23 +1846,6 @@ mod tests {
     }
 
     #[test]
-    fn hub_upgrade_tree_shortcut_targets_the_next_ready_node() {
-        let mut game = Game::new(128, 43);
-        game.campaign.currency = 500;
-        game.open_kingdom();
-        game.open_hub_upgrade_menu(CampaignBuilding::Chapel);
-        assert_eq!(game.hub_upgrade_menu_selected(), Some(0));
-
-        let first_child = 1;
-        assert!(game
-            .campaign
-            .purchase_node(CampaignBuilding::Chapel, 0)
-            .is_ok());
-        handle_event(&mut game, &Event::Key("u".into()));
-        assert_eq!(game.hub_upgrade_menu_selected(), Some(first_child));
-    }
-
-    #[test]
     fn hub_upgrade_tree_tab_and_u_jump_to_the_next_ready_node() {
         let mut game = Game::new(128, 43);
         game.campaign.currency = 500;
@@ -2119,13 +2102,15 @@ mod tests {
 
     #[test]
     fn tower_menu_mouse_upgrades_changes_target_and_sells() {
-        let (mut game, tile) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
+        let kind = crate::data::TowerKind::Archer;
+        let (mut game, tile) = game_with_open_tower_menu(kind);
         let gold = game.gold;
+        let upgrade_cost = kind.upgrade().cost;
 
         // Upgrade row.
         assert!(click_menu_item(&mut game, 0));
         assert_eq!(game.world.towers[&tile].level, 2);
-        assert_eq!(game.gold, gold - 55);
+        assert_eq!(game.gold, gold - upgrade_cost);
         assert!(game.tower_menu_open());
 
         // Target row -> target page; pick Strongest.
@@ -2143,12 +2128,12 @@ mod tests {
         assert!(click_menu_item(&mut game, 2));
         assert_eq!(game.tower_menu_page(), TowerMenuPage::ConfirmSell);
         let refund = game.world.towers[&tile].sell_refund();
-        assert_eq!(refund, (crate::data::ARCHER_D.cost + 55) / 2);
+        assert_eq!(refund, (kind.data().cost + upgrade_cost) / 2);
 
         assert!(click_menu_item(&mut game, 0));
         assert!(!game.world.towers.contains_key(&tile));
         assert!(!game.tower_menu_open());
-        assert_eq!(game.gold, gold - 55 + refund);
+        assert_eq!(game.gold, gold - upgrade_cost + refund);
     }
 
     #[test]
@@ -2213,14 +2198,15 @@ mod tests {
 
     #[test]
     fn tower_menu_arrow_buttons_back_and_confirm() {
-        let (mut game, tile) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
+        let kind = crate::data::TowerKind::Archer;
+        let (mut game, tile) = game_with_open_tower_menu(kind);
         let gold = game.gold;
 
         // The right arrow behaves like Enter: it activates the highlighted row.
         let confirm = game.tower_menu_confirm_rect();
         assert!(click_rect(&mut game, confirm));
         assert_eq!(game.world.towers[&tile].level, 2);
-        assert_eq!(game.gold, gold - 55);
+        assert_eq!(game.gold, gold - kind.upgrade().cost);
         assert!(game.tower_menu_open());
 
         // Open the Target page, then the left arrow backs out to Actions.

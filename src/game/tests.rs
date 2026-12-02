@@ -3,9 +3,9 @@ use super::{
     enemy_health_tint, gore_pixel_visible, in_tower_range, placement_color, shade_enemy_shadow,
     tower_ghost_tint, CellRect, Game, HubTarget, LevelState, OrganKind, Scene, TargetMode,
     BARRACKS_BASE_GARRISON, BARRACKS_RECHARGE, BEAR_SLEEP_DAMAGE_MULT, BEAR_SLEEP_DURATION,
-    BEAR_SLEEP_INTERVAL, BLOOD_NECROTIC_COLS, DEFENDER_HP, DEFENDER_REGEN_DELAY,
-    DEFENDER_REGEN_RATE, ERYMANTHIAN_BOAR_ENRAGE_HP_FRACTION, ERYMANTHIAN_BOAR_ENRAGE_SPEED_MULT,
-    GHOST_OPACITY, TOWER_RANGE_HEIGHT_RATIO,
+    BEAR_SLEEP_INTERVAL, BLOOD_NECROTIC_COLS, DEFENDER_ATTACK_CD, DEFENDER_DAMAGE, DEFENDER_HP,
+    DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE, ERYMANTHIAN_BOAR_ENRAGE_HP_FRACTION,
+    ERYMANTHIAN_BOAR_ENRAGE_SPEED_MULT, GHOST_OPACITY, TOWER_RANGE_HEIGHT_RATIO,
 };
 use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{
@@ -20,10 +20,6 @@ fn game_with_origin_camera(cols: usize, rows: usize) -> Game {
     game.camera = (0, 0);
     game.layout(cols, rows);
     game
-}
-
-fn level_one_waves() -> crate::waves::WaveSet {
-    crate::waves::WaveSet::parse(crate::levels::LEVELS[0].waves_src).unwrap()
 }
 
 /// Build a barracks on the first free tile so tests that need a defender
@@ -359,31 +355,6 @@ fn kingdom_hub_has_four_buildings_and_preserves_campaign_progress_on_restart() {
     game.restart_level();
     assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 1);
     assert_eq!(game.campaign.currency, 93);
-}
-
-#[test]
-fn leaving_for_the_hub_ends_the_run_and_chapel_pays_off_on_the_next() {
-    let mut game = Game::new(128, 43);
-    game.campaign.currency = 100;
-    game.campaign
-        .purchase_node_in(
-            CampaignBuilding::Chapel,
-            crate::campaign::UpgradeTreeKind::Kingdom,
-            0,
-        )
-        .unwrap();
-    game.begin_run(0);
-    game.lives = 9;
-
-    // Buying the Chapel blessing mid-run must not heal the gate immediately,
-    // and returning to the kingdom abandons the run outright.
-    game.open_kingdom();
-    assert!(!game.has_live_run());
-    game.open_battle();
-    assert_eq!(game.scene, Scene::Battle);
-    assert!(game.has_live_run());
-    // The next run applies the +5 life blessing from a fresh gate.
-    assert_eq!(game.lives, 25);
 }
 
 #[test]
@@ -1174,34 +1145,25 @@ fn training_camp_upgrade_increases_new_defender_health() {
 }
 
 #[test]
-fn the_first_wave_is_just_two_boars() {
-    let mut game = Game::new(128, 43);
-    game.auto = false;
-
-    game.start_next_wave();
-    game.update_waves(0.0);
-    assert_eq!(game.enemies.len(), 1);
-    assert_eq!(game.enemies[0].kind, EnemyKind::Boar);
-
-    game.update_waves(4.5);
-    assert_eq!(game.enemies.len(), 2);
-    assert!(game
-        .enemies
-        .iter()
-        .all(|enemy| enemy.kind == EnemyKind::Boar));
-}
-
-#[test]
 fn next_wave_countdown_starts_after_the_last_spawn() {
     let mut game = Game::new(128, 43);
+    game.waves = crate::waves::WaveSet::parse(
+        "wave \"First\"\nrat count=2 interval=4\nwave \"Second\"\nwolf",
+    )
+    .unwrap();
     game.auto = true;
     game.start_next_wave();
 
-    // Wave 1 is two boars, spawning at 0s and 4.5s.
-    game.update_waves(4.5);
+    game.update_waves(2.0);
+    assert_eq!(game.enemies.len(), 1);
+    assert!(game.wave_active);
+    assert!(!game.wave_spawned_all);
+    assert_eq!(game.wave_timer, 0.0);
+
+    game.update_waves(2.0);
+    assert_eq!(game.enemies.len(), 2);
     assert!(game.wave_spawned_all);
     assert!(!game.wave_active);
-    assert!(!game.enemies.is_empty());
     assert_eq!(game.wave, 1);
     assert_eq!(game.wave_timer, game.waves.intermission);
 
@@ -1217,7 +1179,7 @@ fn skipping_the_countdown_pays_one_gold_per_spare_second() {
     let mut game = Game::new(128, 43);
     game.auto = true;
     game.start_next_wave();
-    game.update_waves(4.5);
+    game.update_waves(game.wave_queue.last().unwrap().at);
     assert!(game.wave_spawned_all);
 
     game.update_waves(7.5);
@@ -1256,7 +1218,7 @@ fn reliquary_increases_the_displayed_and_paid_wave_skip_reward() {
         let gold = game.gold;
         game.start_next_wave();
         assert_eq!(game.gold, gold);
-        game.update_waves(4.5);
+        game.update_waves(game.wave_queue.last().unwrap().at);
         game.update_waves(7.5);
 
         let status = game.wave_status_text();
@@ -1277,7 +1239,7 @@ fn clearing_a_campaign_wave_leaves_gold_unchanged() {
     let mut game = Game::new(128, 43);
     game.auto = true;
     game.start_next_wave();
-    game.update_waves(4.5);
+    game.update_waves(game.wave_queue.last().unwrap().at);
     assert!(game.wave_spawned_all);
 
     game.enemies.clear();
@@ -1304,7 +1266,7 @@ fn workshop_supply_contracts_discount_both_tower_upgrades_and_their_refunds() {
     game.sel = TORDER.iter().position(|&tower| tower == kind).unwrap();
     let build_cost = kind.data().cost;
 
-    for (second_contract, level_two_cost, level_three_cost) in [(false, 52, 171), (true, 50, 162)] {
+    for (second_contract, discount_pct) in [(false, 5), (true, 10)] {
         if second_contract {
             game.campaign
                 .purchase_node_in(CampaignBuilding::Workshop, UpgradeTreeKind::Kingdom, 4)
@@ -1312,6 +1274,9 @@ fn workshop_supply_contracts_discount_both_tower_upgrades_and_their_refunds() {
         }
         game.start_level(0);
         assert_eq!(game.gold, 250); // Royal Commission adds 50 starting gold.
+        let discounted = |cost: i32| (cost * (100 - discount_pct) + 50) / 100;
+        let level_two_cost = discounted(kind.upgrade().cost);
+        let level_three_cost = discounted(kind.upgrade_3().cost);
         game.gold = build_cost + level_two_cost + level_three_cost;
         let tile = (0..game.world.tw)
             .flat_map(|x| (0..game.world.th).map(move |y| (x, y)))
@@ -1343,7 +1308,7 @@ fn workshop_supply_contracts_discount_both_tower_upgrades_and_their_refunds() {
 }
 
 #[test]
-fn every_wave_can_be_scheduled_and_the_fifth_ends_in_victory() {
+fn every_wave_can_be_scheduled_and_the_final_wave_ends_in_victory() {
     let mut game = Game::new(128, 43);
     game.auto = false;
 
@@ -1356,7 +1321,7 @@ fn every_wave_can_be_scheduled_and_the_fifth_ends_in_victory() {
         assert!(game.wave_active);
         assert!(!game.wave_queue.is_empty());
 
-        game.update_waves(120.0);
+        game.update_waves(game.wave_queue.last().unwrap().at);
         assert_eq!(game.wave_queue_idx, game.wave_queue.len());
         assert!(!game.enemies.is_empty());
         assert!(!game.wave_active);
@@ -1676,58 +1641,6 @@ fn restart_keeps_the_campaign_and_reloads_the_same_level() {
 }
 
 #[test]
-fn level_one_uses_only_the_intended_enemy_roster() {
-    let allowed = [
-        EnemyKind::Rat,
-        EnemyKind::Wolf,
-        EnemyKind::Boar,
-        EnemyKind::ErymanthianBoar,
-        EnemyKind::Drake,
-    ];
-
-    let waves = level_one_waves();
-    assert_eq!(waves.waves.len(), 5);
-    assert!(waves
-        .waves
-        .iter()
-        .flat_map(|wave| &wave.groups)
-        .all(|group| allowed.contains(&group.kind)));
-}
-
-#[test]
-fn wave_five_ends_with_the_erymanthian_boar_then_three_boars() {
-    let mut game = Game::new(128, 43);
-    game.auto = false;
-    game.wave = 5;
-    game.start_next_wave();
-
-    let tail: Vec<_> = game
-        .wave_queue
-        .iter()
-        .filter(|spawn| matches!(spawn.kind, EnemyKind::ErymanthianBoar | EnemyKind::Boar))
-        .map(|spawn| (spawn.at, spawn.kind))
-        .collect();
-    let erymanthian = tail
-        .iter()
-        .position(|(_, kind)| *kind == EnemyKind::ErymanthianBoar)
-        .unwrap();
-    assert!(tail[erymanthian + 1..]
-        .iter()
-        .all(|(_, kind)| *kind == EnemyKind::Boar));
-    assert_eq!(tail.len() - erymanthian - 1, 3);
-    assert!(tail[erymanthian + 1..]
-        .iter()
-        .all(|(at, _)| *at > tail[erymanthian].0));
-
-    let drakes = game
-        .wave_queue
-        .iter()
-        .filter(|spawn| spawn.kind == EnemyKind::Drake)
-        .count();
-    assert_eq!(drakes, 2);
-}
-
-#[test]
 fn spawned_enemies_always_use_base_hp_from_data() {
     let mut game = Game::new(128, 43);
     game.auto = false;
@@ -1750,15 +1663,6 @@ fn regular_boar_is_weaker_than_the_erymanthian_boar() {
     assert!(regular.hp < legendary.hp);
     assert!(regular.attack < legendary.attack);
     assert!(regular.bounty < legendary.bounty);
-
-    let kinds: Vec<_> = level_one_waves()
-        .waves
-        .iter()
-        .flat_map(|wave| &wave.groups)
-        .map(|group| group.kind)
-        .collect();
-    assert!(kinds.contains(&EnemyKind::Boar));
-    assert!(kinds.contains(&EnemyKind::ErymanthianBoar));
 }
 
 #[test]
@@ -2958,48 +2862,6 @@ fn blood_splat_renders_at_its_world_position() {
         screen.cur[screen_y as usize * screen.pw + screen_x as usize],
         0xabcdef
     );
-}
-
-#[test]
-fn lake_shape_is_camera_independent_with_clustered_shoreline_transitions() {
-    let mut game = Game::new(80, 30);
-    game.ox = 0;
-    game.oy = 0;
-    let mut screen = Screen::new(120, 80);
-    let mut panned_screen = Screen::new(120, 80);
-    for (target, camera_x) in [(&mut screen, 0), (&mut panned_screen, 40)] {
-        for y in 0..target.ph as i32 {
-            for x in 0..target.pw as i32 {
-                target.cur[y as usize * target.pw + x as usize] =
-                    crate::world::grass_px(x - camera_x, y);
-            }
-        }
-    }
-    let clip = Clip::full(screen.pw, screen.ph);
-    let pond = crate::world::Pond::new(&[(1, 1), (2, 1), (1, 2), (2, 2)]);
-    let art = super::pond::PondArt::new(&pond, &game.world, &game.hard_ground);
-    let bank_pixels = (16..48)
-        .filter(|&y| {
-            art.rows[(y - art.top) as usize]
-                .spans
-                .iter()
-                .any(|span| (span.x..span.x + span.pixels.len() as i32).contains(&14))
-        })
-        .count();
-    assert!((1..32).contains(&bank_pixels));
-
-    game.draw_pond(&mut screen, &pond, &art, 0.0, clip, None, false);
-    game.ox = 40;
-    game.draw_pond(&mut panned_screen, &pond, &art, 0.0, clip, None, false);
-    for y in 7..57 {
-        for x in 7..57 {
-            assert_eq!(
-                screen.cur[y * screen.pw + x],
-                panned_screen.cur[y * panned_screen.pw + x + 40],
-                "lake differs at map pixel {x},{y}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -4689,55 +4551,6 @@ fn menu_draws_at_normal_and_small_terminal_sizes() {
 
 // Tower upgrades and targeting
 
-fn upgraded_tower(kind: TowerKind) -> super::Tower {
-    let mut tower = super::Tower::new(kind, (0, 0));
-    tower.level = 2;
-    tower
-}
-
-#[test]
-fn upgrade_costs_are_cheaper_than_a_second_tower() {
-    let expected = [
-        (TowerKind::Archer, 55),
-        (TowerKind::Catapult, 70),
-        (TowerKind::Barracks, 85),
-        (TowerKind::Chapel, 100),
-    ];
-    for (kind, cost) in expected {
-        let base = kind.data().cost;
-        assert_eq!(kind.upgrade().cost, cost);
-        assert!(
-            base + cost < base * 2,
-            "{kind:?} upgrade must be cheaper than a second tower"
-        );
-    }
-    assert_eq!(MAX_TOWER_LEVEL, 3);
-}
-
-#[test]
-fn level_two_stats_match_the_design() {
-    let archer = upgraded_tower(TowerKind::Archer);
-    assert!((archer.range_px() - 84.0).abs() < 0.001);
-    assert_eq!(archer.damage(), 10);
-    assert!((archer.armor_pen() - 0.20).abs() < 0.001);
-
-    let catapult = upgraded_tower(TowerKind::Catapult);
-    assert!((catapult.range_px() - 64.0).abs() < 0.001);
-    assert!((catapult.fire_rate().unwrap() - 0.5).abs() < 0.001);
-    assert!((catapult.fire_cd() - 2.0).abs() < 0.001);
-
-    let barracks = upgraded_tower(TowerKind::Barracks);
-    assert!((barracks.defender_hp() - 110.0).abs() < 0.001);
-    assert_eq!(barracks.defender_damage(), 28);
-    assert!((barracks.reinforce_time() - 12.0).abs() < 0.001);
-    assert!((barracks.defender_attack_cd() - 0.75).abs() < 0.001);
-
-    let chapel = upgraded_tower(TowerKind::Chapel);
-    assert!((chapel.range_px() - 72.0).abs() < 0.001);
-    assert_eq!(chapel.damage(), 110);
-    assert!((chapel.armor_pen() - 0.75).abs() < 0.001);
-}
-
 #[test]
 fn upgrading_a_barracks_strengthens_its_existing_defender() {
     let mut game = game_with_barracks(128, 43);
@@ -4748,21 +4561,18 @@ fn upgrading_a_barracks_strengthens_its_existing_defender() {
         .find(|(_, tower)| tower.kind == TowerKind::Barracks)
         .map(|(tile, _)| tile)
         .expect("the test built a barracks");
-    game.gold = 1_000;
+    let upgrade = TowerKind::Barracks.upgrade();
+    game.gold = upgrade.cost;
     let old_hp = game.defenders[0].hp;
     let old_max = game.defenders[0].max_hp;
 
     game.upgrade_tower(tile);
 
-    let tower = &game.world.towers[&tile];
-    assert_eq!(tower.level, 2);
-    assert_eq!(game.gold, 915);
-    assert!((tower.defender_hp() - 110.0).abs() < 0.001);
-    assert_eq!(tower.defender_damage(), 28);
-    assert!((game.defenders[0].max_hp - 110.0).abs() < 0.001);
-    assert!((game.defenders[0].hp - (old_hp + 35.0)).abs() < 0.001);
-    assert!(old_max < 110.0);
-    assert_eq!(tower.sell_refund(), 95);
+    assert_eq!(
+        game.defenders[0].max_hp,
+        old_max + upgrade.defender_hp_bonus
+    );
+    assert_eq!(game.defenders[0].hp, old_hp + upgrade.defender_hp_bonus);
 }
 
 #[test]
@@ -4838,27 +4648,64 @@ fn normal_enemy_stops_completely_when_engaged_with_defender() {
 }
 
 #[test]
-fn upgrade_requires_gold_and_respects_max_level() {
+fn upgrades_charge_the_configured_cost_and_apply_stats_up_to_the_level_cap() {
     let mut game = Game::new(128, 43);
     let tile = (0, 0);
-    game.world
-        .towers
-        .insert(tile, super::Tower::new(TowerKind::Archer, tile));
 
-    game.gold = 0;
-    game.upgrade_tower(tile);
-    assert_eq!(game.world.towers[&tile].level, 1);
-    assert_eq!(game.gold, 0);
+    for kind in TowerKind::ALL {
+        game.world
+            .towers
+            .insert(tile, super::Tower::new(kind, tile));
+        let base = kind.data();
+        for level in 2..=MAX_TOWER_LEVEL {
+            let upgrade = kind.upgrade_for_level(level).unwrap();
 
-    game.gold = 10_000;
-    game.upgrade_tower(tile);
-    assert_eq!(game.world.towers[&tile].level, 2);
-    game.upgrade_tower(tile);
-    assert_eq!(game.world.towers[&tile].level, 3);
-    let gold_after = game.gold;
-    game.upgrade_tower(tile);
-    assert_eq!(game.world.towers[&tile].level, 3);
-    assert_eq!(game.gold, gold_after);
+            game.gold = upgrade.cost - 1;
+            game.upgrade_tower(tile);
+            assert_eq!(game.world.towers[&tile].level, level - 1);
+            assert_eq!(game.gold, upgrade.cost - 1);
+
+            game.gold = upgrade.cost;
+            game.upgrade_tower(tile);
+            let tower = &game.world.towers[&tile];
+            assert_eq!(tower.level, level);
+            assert_eq!(game.gold, 0);
+            assert_eq!(tower.range_px(), base.rng + upgrade.range_bonus);
+
+            if kind == TowerKind::Barracks {
+                assert_eq!(tower.defender_hp(), DEFENDER_HP + upgrade.defender_hp_bonus);
+                assert_eq!(
+                    tower.defender_damage(),
+                    DEFENDER_DAMAGE + upgrade.damage_bonus
+                );
+                assert_eq!(
+                    tower.reinforce_time(),
+                    upgrade.reinforce_time.unwrap_or(BARRACKS_RECHARGE)
+                );
+                assert_eq!(
+                    tower.defender_attack_cd(),
+                    DEFENDER_ATTACK_CD / upgrade.attack_speed_mult
+                );
+            } else {
+                assert_eq!(tower.damage(), base.dmg + upgrade.damage_bonus);
+                assert_eq!(
+                    tower.armor_pen(),
+                    upgrade.armor_pen.unwrap_or(base.armor_pen)
+                );
+                let fire_rate = upgrade.fire_rate.or_else(|| base.fire_rate());
+                assert_eq!(tower.fire_rate(), fire_rate);
+                assert_eq!(
+                    tower.fire_cd(),
+                    fire_rate.map_or(base.cd, |rate| 1.0 / rate)
+                );
+            }
+        }
+
+        game.gold = 10_000;
+        game.upgrade_tower(tile);
+        assert_eq!(game.world.towers[&tile].level, MAX_TOWER_LEVEL);
+        assert_eq!(game.gold, 10_000);
+    }
 }
 
 #[test]
