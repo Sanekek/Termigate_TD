@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use crate::data::UI_FG;
+
 // Leafless trees and low stumps for the D map tile.
 pub(crate) const DEAD_TREES: [(&str, &[&str]); 8] = [
     (
@@ -213,7 +215,7 @@ fn pal(ch: char) -> Option<u32> {
         '{' => Some(0x4b435f),
         '}' => Some(0xf0e1d3),
         ':' => Some(0x8f5547),
-        '?' => Some(0xf2e5c9),
+        '?' => Some(UI_FG),
         '~' => Some(0xe7bdac),
         '=' => Some(0x6c4130),
         '<' => Some(0x58364e),
@@ -1531,7 +1533,7 @@ pub fn load_all() -> SpriteMap {
 
 #[cfg(test)]
 mod tests {
-    use super::load_all;
+    use super::{load_all, UI_FG};
 
     #[test]
     fn rat_matches_reference_texture_and_has_a_two_frame_walk_cycle() {
@@ -1750,7 +1752,7 @@ mod tests {
             .collect();
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[1], frames[2]);
-        for color in [0x8f5547, 0x684032, 0x704436, 0xf2e5c9] {
+        for color in [0x8f5547, 0x684032, 0x704436, UI_FG] {
             assert!(
                 frames[0]
                     .iter()
@@ -1798,7 +1800,7 @@ mod tests {
         assert_eq!(frames[3].iter().map(|&(_, y, _)| y).min(), Some(0));
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[2], frames[3]);
-        for color in [0x8f5547, 0x704436, 0x684032, 0xb34339, 0xf2e5c9, 0xe7bdac] {
+        for color in [0x8f5547, 0x704436, 0x684032, 0xb34339, UI_FG, 0xe7bdac] {
             assert!(
                 frames[0]
                     .iter()

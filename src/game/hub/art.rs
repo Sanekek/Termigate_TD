@@ -126,7 +126,7 @@ static TRAINING_CAMP: Facade = Facade {
     txt: TRAINING_CAMP_TXT,
     roof: 0x954941,
     roof_light: 0xbb6954,
-    roof_dark: 0x653731,
+    roof_dark: 0x663832,
     wall_light: 0xe3c7a0,
     wall: 0xbfa074,
     wall_dark: 0x8a694d,
@@ -139,7 +139,7 @@ static WORKSHOP: Facade = Facade {
     roof_dark: 0x2c414d,
     wall_light: 0xd5c6a5,
     wall: 0xb7a485,
-    wall_dark: 0x897355,
+    wall_dark: 0x8b7455,
 };
 
 /// The baked draw list for one building, for day and night.

@@ -1,4 +1,5 @@
 //! A terminal prompt dissolves into the live courtyard around the fountain.
+use crate::data::UI_BG;
 use crate::gfx::{mix_colors, Screen, TextCell};
 use crate::world::{h2, smooth_noise};
 
@@ -6,7 +7,6 @@ pub const DURATION: std::time::Duration = std::time::Duration::from_secs(2);
 pub const HUD_START: f32 = 1.10;
 const MAP_READY: f32 = 1.65;
 
-const DARK: u32 = 0x100e19;
 const GRAIN: &[char] = &['·', '·', ':', '.', '░', '╱', '┆', '┘', '─', '▒'];
 
 pub fn reveal(fb: &mut Screen, scene: &Screen, cx: i32, cy: i32, elapsed: f32) {
@@ -42,8 +42,8 @@ pub fn reveal(fb: &mut Screen, scene: &Screen, cx: i32, cy: i32, elapsed: f32) {
                 .min(settle - 0.20);
             let i = 2 * row * fb.cols + col;
             if elapsed < arrival {
-                fb.cur[i] = DARK;
-                fb.cur[i + fb.cols] = DARK;
+                fb.cur[i] = UI_BG;
+                fb.cur[i + fb.cols] = UI_BG;
                 continue;
             }
 
@@ -53,12 +53,12 @@ pub fn reveal(fb: &mut Screen, scene: &Screen, cx: i32, cy: i32, elapsed: f32) {
             let mut ch = GRAIN[noise as usize % GRAIN.len()];
             let brightness = 0.85 + 0.025 * (noise % 5) as f32;
             let fg = mix_colors(0, local, brightness);
-            let mut bg = DARK;
+            let mut bg = UI_BG;
             let shading_time = (0.5 * (settle - arrival)).min(0.34);
             if remaining < shading_time {
                 let step = ((1.0 - remaining / shading_time) * 4.0) as usize;
                 ch = ['░', '▒', '▓', '▓'][step.min(3)];
-                bg = mix_colors(DARK, local, 0.12 * step as f32);
+                bg = mix_colors(UI_BG, local, 0.12 * step as f32);
             }
             fb.tx.insert((row, col), TextCell { ch, fg, bg });
         }
@@ -71,7 +71,7 @@ pub fn reveal(fb: &mut Screen, scene: &Screen, cx: i32, cy: i32, elapsed: f32) {
         let row = (landing - height + (height as f32 * fall).round() as i32) as usize;
         let col = cx.max(0) as usize;
         if elapsed < 0.21 {
-            fb.text(row, col.saturating_sub(2), "$ ", 0xd5cebb, DARK);
+            fb.text(row, col.saturating_sub(2), "$ ", 0xd5cebb, UI_BG);
         }
         let cursor = if (0.09..0.15).contains(&elapsed) {
             " "
@@ -79,7 +79,7 @@ pub fn reveal(fb: &mut Screen, scene: &Screen, cx: i32, cy: i32, elapsed: f32) {
             "█"
         };
         let ink = if elapsed < 0.21 { 0xd5cebb } else { 0x92d5cd };
-        fb.text(row, col, cursor, ink, DARK);
+        fb.text(row, col, cursor, ink, UI_BG);
     }
 }
 
@@ -105,7 +105,7 @@ pub fn reveal_hud(fb: &mut Screen, scene: &mut Screen, elapsed: f32) {
             let tick = (age * 24.0) as usize;
             cell.ch = SCRAMBLE[(seed as usize + tick) % SCRAMBLE.len()];
             cell.fg = mix_colors(cell.fg, 0x7bbcaf, 0.45);
-            cell.bg = mix_colors(DARK, cell.bg, 0.35 + tick as f32 * 0.18);
+            cell.bg = mix_colors(UI_BG, cell.bg, 0.35 + tick as f32 * 0.18);
         }
         fb.tx.insert((row, col), cell);
     }
@@ -162,7 +162,7 @@ mod tests {
                 for col in [0, cols - 1] {
                     assert!(!fb.tx.contains_key(&(row, col)));
                     let top = 2 * row * cols + col;
-                    assert_eq!((fb.cur[top], fb.cur[top + cols]), (DARK, DARK));
+                    assert_eq!((fb.cur[top], fb.cur[top + cols]), (UI_BG, UI_BG));
                 }
             }
 
