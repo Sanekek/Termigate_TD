@@ -11,6 +11,17 @@ use super::entities::TargetMode;
 use super::fx::Fx;
 use super::{CellRect, Game};
 
+const UPGRADE_UNAFFORDABLE_BG: u32 = 0x505050;
+const UPGRADE_AFFORDABLE_BG: u32 = 0x243b2b;
+const UPGRADE_AFFORDABLE_SELECTED_BG: u32 = 0x3a6044;
+const UPGRADE_FLASH_DURATION: f32 = 0.2;
+
+#[derive(Clone, Copy, Debug)]
+enum UpgradeFlash {
+    Purchased,
+    Unaffordable,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TowerMenuPage {
     Actions,
@@ -23,6 +34,7 @@ pub struct TowerMenuState {
     pub tile: (i32, i32),
     pub page: TowerMenuPage,
     pub sel: usize,
+    upgrade_flash: Option<(UpgradeFlash, f32)>,
 }
 
 impl TowerMenuState {
@@ -31,6 +43,7 @@ impl TowerMenuState {
             tile,
             page: TowerMenuPage::Actions,
             sel: 0,
+            upgrade_flash: None,
         }
     }
 }
@@ -349,7 +362,16 @@ impl Game {
             return;
         }
         let cost = tower.upgrade_cost();
-        if self.gold < cost {
+        let unaffordable = self.gold < cost;
+        if let Some(menu) = self.tower_menu.as_mut().filter(|menu| menu.tile == tile) {
+            let flash = if unaffordable {
+                UpgradeFlash::Unaffordable
+            } else {
+                UpgradeFlash::Purchased
+            };
+            menu.upgrade_flash = Some((flash, self.t + UPGRADE_FLASH_DURATION));
+        }
+        if unaffordable {
             self.say(&format!("Need {} gold", cost));
             return;
         }
@@ -479,17 +501,22 @@ impl Game {
             }
             let is_current_target = menu.page == TowerMenuPage::Target
                 && TargetMode::ALL.get(index) == Some(&tower.target_mode);
-            let upgrade_disabled = menu.page == TowerMenuPage::Actions
-                && index == 0
-                && (tower.is_max_level() || self.gold < tower.upgrade_cost());
-            let (fg, bg) = if index == selected {
-                (UI_BG, UI_GOLD)
-            } else if upgrade_disabled {
-                (UI_DIM, UI_PANEL)
-            } else if is_current_target {
-                (UI_GOLD, UI_PANEL)
-            } else {
-                (UI_FG, UI_PANEL)
+            let is_upgrade = menu.page == TowerMenuPage::Actions && index == 0;
+            let can_upgrade = is_upgrade && !tower.is_max_level();
+            let unaffordable = can_upgrade && self.gold < tower.upgrade_cost();
+            let flash = menu
+                .upgrade_flash
+                .filter(|&(_, until)| is_upgrade && self.t < until);
+            let (fg, bg) = match flash {
+                Some((UpgradeFlash::Purchased, _)) => (UI_BG, UI_GREEN),
+                Some((UpgradeFlash::Unaffordable, _)) if unaffordable => (UI_BG, UI_RED),
+                _ if unaffordable => (UI_FG, UPGRADE_UNAFFORDABLE_BG),
+                _ if can_upgrade && index == selected => (UI_FG, UPGRADE_AFFORDABLE_SELECTED_BG),
+                _ if can_upgrade => (UI_FG, UPGRADE_AFFORDABLE_BG),
+                _ if index == selected => (UI_BG, UI_GOLD),
+                _ if is_upgrade => (UI_DIM, UI_PANEL),
+                _ if is_current_target => (UI_GOLD, UI_PANEL),
+                _ => (UI_FG, UI_PANEL),
             };
             let marker = if index == selected {
                 '▶'

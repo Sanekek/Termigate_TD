@@ -233,6 +233,21 @@ fn pal(ch: char) -> Option<u32> {
     }
 }
 
+fn dead_tree_pal(ch: char) -> Option<u32> {
+    match ch {
+        'n' => Some(0x845d43),
+        'ñ' => Some(0x503b2c),
+        'b' => Some(0xb48c63),
+        'ţ' => Some(0xb58d71),
+        'Q' => Some(0x794e3d),
+        '-' => Some(0x39604c),
+        '^' => Some(0x594437),
+        '&' => Some(0x4f4a3e),
+        '(' => Some(0x696154),
+        _ => pal(ch),
+    }
+}
+
 #[inline]
 fn is_emissive(ch: char) -> bool {
     matches!(ch, '1' | '2' | '3' | '4' | '5' | '6')
@@ -281,7 +296,7 @@ pub struct Sprite {
 }
 
 impl Sprite {
-    fn new(name: &'static str, raw_frames: &[&[&str]]) -> Self {
+    fn new(name: &'static str, raw_frames: &[&[&str]], palette: fn(char) -> Option<u32>) -> Self {
         let nframes = raw_frames.len();
         let w = raw_frames
             .iter()
@@ -301,7 +316,7 @@ impl Sprite {
                     if ch == '.' {
                         continue;
                     }
-                    if let Some(col) = pal(ch) {
+                    if let Some(col) = palette(ch) {
                         px.push((xi as i16, y_off as i16, col, is_emissive(ch)));
                     } else {
                         eprintln!("[sprite] {} frame {} unknown '{}'", name, fi, ch);
@@ -1437,7 +1452,7 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
     fn make(name: &'static str, raw: Vec<Vec<&str>>) -> (&'static str, Sprite) {
         let frames_ref: Vec<Vec<&str>> = raw;
         let slices: Vec<&[&str]> = frames_ref.iter().map(|v| v.as_slice()).collect();
-        (name, Sprite::new(name, &slices))
+        (name, Sprite::new(name, &slices, pal))
     }
 
     let entries: Vec<(&'static str, Sprite)> = vec![
@@ -1520,7 +1535,7 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         .chain(
             DEAD_TREES
                 .iter()
-                .map(|&(name, rows)| make(name, single!(rows))),
+                .map(|&(name, rows)| (name, Sprite::new(name, &[rows], dead_tree_pal))),
         )
         .collect()
 }

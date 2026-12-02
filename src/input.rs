@@ -2073,6 +2073,51 @@ mod tests {
     }
 
     #[test]
+    fn tower_menu_upgrade_shows_affordability_and_purchase_feedback() {
+        use crate::data::{TowerKind, UI_GREEN, UI_RED};
+        use crate::gfx::Screen;
+
+        let (mut game, tile) = game_with_open_tower_menu(TowerKind::Archer);
+        let cost = game.world.towers[&tile].upgrade_cost();
+        game.gold = cost - 1;
+        let mut screen = Screen::new(128, 43);
+        let row_background = |game: &Game, screen: &mut Screen| {
+            game.draw_tower_menu(screen);
+            let rect = game.tower_menu_item_rect(0);
+            screen.tx[&(rect.y0, rect.x0)].bg
+        };
+
+        assert_eq!(row_background(&game, &mut screen), 0x505050);
+        game.tower_menu_set_selected(1);
+        assert_eq!(row_background(&game, &mut screen), 0x505050);
+
+        assert!(click_menu_item(&mut game, 0));
+        assert_eq!(row_background(&game, &mut screen), UI_RED);
+        assert_eq!(game.world.towers[&tile].level, 1);
+        assert_eq!(game.gold, cost - 1);
+
+        game.update(0.19);
+        assert_eq!(row_background(&game, &mut screen), UI_RED);
+        game.update(0.02);
+        assert_eq!(row_background(&game, &mut screen), 0x505050);
+
+        assert!(click_menu_item(&mut game, 0));
+        assert_eq!(row_background(&game, &mut screen), UI_RED);
+        game.gold = cost;
+        assert_eq!(row_background(&game, &mut screen), 0x243b2b);
+        game.tower_menu_set_selected(0);
+        assert_eq!(row_background(&game, &mut screen), 0x3a6044);
+        assert!(click_menu_item(&mut game, 0));
+        assert_eq!(game.world.towers[&tile].level, 2);
+        assert_eq!(game.gold, 0);
+        assert_eq!(row_background(&game, &mut screen), UI_GREEN);
+        game.update(0.19);
+        assert_eq!(row_background(&game, &mut screen), UI_GREEN);
+        game.update(0.02);
+        assert_eq!(row_background(&game, &mut screen), 0x505050);
+    }
+
+    #[test]
     fn tower_menu_mouse_upgrades_changes_target_and_sells() {
         let (mut game, tile) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
         let gold = game.gold;
