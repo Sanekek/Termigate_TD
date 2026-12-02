@@ -34,7 +34,15 @@ def play(command, args, directory, quit_key):
                         if b"\x1b[?1049l" in output:
                             assert sent_shortcut and (confirmed or quit_key == b"\x03")
                             assert game.wait(timeout=5) == 0
-                            assert termios.tcgetattr(slave) == initial_mode
+                            restored_mode = termios.tcgetattr(slave)
+                            if sys.platform == "darwin":
+                                # macOS sets PENDIN when canonical mode is restored.
+                                initial_mode[3] &= ~termios.PENDIN
+                                restored_mode[3] &= ~termios.PENDIN
+                            assert restored_mode == initial_mode, (
+                                f"Terminal settings after exit: {restored_mode!r}; "
+                                f"expected: {initial_mode!r}"
+                            )
                             return
                     elif game.poll() is not None:
                         break
