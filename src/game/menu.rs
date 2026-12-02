@@ -3,7 +3,6 @@
 use crate::data::*;
 use crate::gfx::*;
 
-use super::ui::MENU_ICON;
 use super::{CellRect, Game, Scene};
 
 pub const MAIN_MENU_ITEMS: [&str; 6] = [
@@ -403,7 +402,7 @@ impl Game {
         // Keep the bottom-left menu button visible so a mouse can close the menu.
         let nav_row = fb.rows.saturating_sub(1);
         if nav_row < panel.y0 || nav_row >= panel.y1 || panel.x0 > 0 {
-            fb.text(nav_row, 0, MENU_ICON, UI_BG, UI_GOLD);
+            self.draw_menu_icon(fb);
         }
 
         let title = match self.menu_page() {

@@ -9,6 +9,7 @@ pub struct TextCell {
     pub ch: char,
     pub fg: u32,
     pub bg: u32,
+    pub bold: bool,
 }
 
 /// Half-block truecolor framebuffer.
@@ -77,13 +78,21 @@ impl Screen {
 
     /// Write a text string to the text overlay.
     pub fn text(&mut self, row: usize, col: usize, s: &str, fg: u32, bg: u32) {
+        self.styled_text(row, col, s, fg, bg, false);
+    }
+
+    pub fn text_bold(&mut self, row: usize, col: usize, s: &str, fg: u32, bg: u32) {
+        self.styled_text(row, col, s, fg, bg, true);
+    }
+
+    fn styled_text(&mut self, row: usize, col: usize, s: &str, fg: u32, bg: u32, bold: bool) {
         if row >= self.rows {
             return;
         }
         for (i, ch) in s.chars().enumerate() {
             let c = col + i;
             if c < self.cols {
-                self.tx.insert((row, c), TextCell { ch, fg, bg });
+                self.tx.insert((row, c), TextCell { ch, fg, bg, bold });
             }
         }
     }
@@ -116,6 +125,7 @@ impl Screen {
 
         let mut last_fg = u32::MAX;
         let mut last_bg = u32::MAX;
+        let mut last_bold = false;
         let mut last_next = None;
 
         for r in 0..rows {
@@ -137,11 +147,11 @@ impl Screen {
             for c in 0..cols {
                 let tc = if has_t { self.tx.get(&(r, c)) } else { None };
 
-                let (ch, fg, bg) = if let Some(cell) = tc {
+                let (ch, fg, bg, bold) = if let Some(cell) = tc {
                     if !self.full_redraw && self.old_tx.get(&(r, c)) == Some(cell) {
                         continue;
                     }
-                    (cell.ch, cell.fg, cell.bg)
+                    (cell.ch, cell.fg, cell.bg, cell.bold)
                 } else {
                     let f = self.cur[top_base + c];
                     let b = self.cur[bot_base + c];
@@ -152,7 +162,7 @@ impl Screen {
                     {
                         continue;
                     }
-                    ('▀', f, b)
+                    ('▀', f, b, false)
                 };
 
                 // position
@@ -173,6 +183,10 @@ impl Screen {
                     last_fg = fg;
                     last_bg = bg;
                 }
+                if bold != last_bold {
+                    buf.extend_from_slice(if bold { b"\x1b[1m" } else { b"\x1b[22m" });
+                    last_bold = bold;
+                }
                 // character
                 let mut tmp = [0u8; 4];
                 buf.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
@@ -181,6 +195,9 @@ impl Screen {
         }
 
         if buf.len() > b"\x1b[?2026h".len() {
+            if last_bold {
+                buf.extend_from_slice(b"\x1b[22m");
+            }
             buf.extend_from_slice(b"\x1b[?2026l");
             out.write_all(buf)?;
             out.flush()?;
@@ -653,6 +670,26 @@ mod tests {
         super::push_sgr(&mut output, None, Some(0x00ff7f));
         super::push_sgr(&mut output, Some(0xff09aa), None);
         assert_eq!(output, b"\x1b[48;2;0;255;127m\x1b[38;2;255;9;170m");
+    }
+
+    #[test]
+    fn bold_is_reset_between_cells_and_after_a_style_only_update() {
+        let mut screen = Screen::new(2, 1);
+        let mut output = Vec::new();
+
+        screen.text_bold(0, 0, "A", 1, 2);
+        screen.text(0, 1, "B", 1, 2);
+        screen.present(&mut output).unwrap();
+        assert!(std::str::from_utf8(&output)
+            .unwrap()
+            .contains("\x1b[1mA\x1b[22mB"));
+
+        output.clear();
+        screen.text_bold(0, 0, "AB", 1, 2);
+        screen.present(&mut output).unwrap();
+        assert!(std::str::from_utf8(&output)
+            .unwrap()
+            .ends_with("\x1b[1mB\x1b[22m\x1b[?2026l"));
     }
 
     #[test]

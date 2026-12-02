@@ -4561,11 +4561,38 @@ fn defeat_and_endless_reports_show_the_run_outcome() {
 fn menu_draws_at_normal_and_small_terminal_sizes() {
     for (cols, rows) in [(128, 43), (80, 24), (40, 10)] {
         let mut game = Game::new(cols, rows);
-        game.open_menu();
         let mut screen = Screen::new(cols, rows);
         let mut scene_screen = Screen::new_scaled(cols, rows, 2);
         let mut sprites = load_all();
+        game.draw_hud(&mut screen);
+        assert_eq!(
+            war_cell(&screen, 1, rows - 1),
+            Some(('E', UI_DIM, 0x34323a))
+        );
+        assert_eq!(war_cell(&screen, 6, rows - 1), Some(('M', UI_FG, UI_BG)));
+        assert!(screen.tx[&(rows - 1, 1)].bold);
+        assert!(!screen.tx[&(rows - 1, 6)].bold);
+        assert!(game.menu_icon_rect().contains(9, rows - 1));
+        assert!(!screen_contains_text(&screen, "Esc menu"));
+        assert!(text_position_on_row(&screen, rows - 1, "Arrows move").is_none());
+        if cols >= 80 {
+            for key in ["Enter", "1–4", "Shift+"] {
+                let x = text_position_on_row(&screen, rows - 1, key).unwrap();
+                let cap = &screen.tx[&(rows - 1, x)];
+                assert_eq!(cap.bg, 0x34323a);
+                assert!(cap.bold);
+            }
+            assert!(text_position_on_row(&screen, rows - 1, "Build").is_some());
+            assert!(text_position_on_row(&screen, rows - 1, "Pan").is_some());
+        }
+
+        game.open_menu();
         game.draw(&mut screen, &mut scene_screen, &mut sprites);
+        assert_eq!(
+            war_cell(&screen, 1, rows - 1),
+            Some(('E', UI_DIM, 0x34323a))
+        );
+        assert_eq!(war_cell(&screen, 6, rows - 1), Some(('M', UI_FG, UI_BG)));
         assert!(
             screen.tx.values().any(|cell| cell.ch == '▶'),
             "menu should draw a selected item at {cols}x{rows}"

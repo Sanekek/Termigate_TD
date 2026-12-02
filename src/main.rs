@@ -388,9 +388,7 @@ fn main() {
                 println!("arrows + Enter;");
                 println!("[◀] backs out (Esc) and [▶] confirms (Enter).");
                 println!("Esc backs out or closes. The battle keeps running while it is open.");
-                println!(
-                    "Click the [menu] button (bottom-left) or press Esc for Continue/Restart/"
-                );
+                println!("Click Menu (bottom-left) or press Esc for Continue/Restart/");
                 println!("Kingdom Hub/Settings/Tutorial/Quit.");
                 println!("Open the War Map with M or from the gate (Enter or click).");
                 println!(

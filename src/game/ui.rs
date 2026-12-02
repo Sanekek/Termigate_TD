@@ -9,9 +9,17 @@ use crate::world::{dirt_px, grass_px};
 use super::draw::blit_scaled_sprite_pixels;
 use super::{CellRect, Game};
 
-pub(in crate::game) const MENU_ICON: &str = "[menu]";
+const MENU_ICON: &str = "[menu]";
+const BATTLE_MENU_CAP: &str = " Esc ";
+const BATTLE_MENU_LABEL: &str = "Menu";
+const BATTLE_SHORTCUT_BG: u32 = 0x34323a;
 const VIEW_TABS: [&str; 3] = ["[battle]", "[bestiary]", "[armory]"];
 const HUB_TABS: [&str; 3] = ["[war map]", "[bestiary]", "[armory]"];
+
+fn draw_shortcut(fb: &mut Screen, row: usize, col: usize, cap: &str, label: &str) {
+    fb.text_bold(row, col, cap, UI_DIM, BATTLE_SHORTCUT_BG);
+    fb.text(row, col + cap.chars().count() + 1, label, UI_FG, UI_BG);
+}
 
 /// A clickable choice on the victory/defeat panel. The panel is the only way
 /// out of a finished run, so every outcome is an explicit button.
@@ -28,11 +36,30 @@ impl Game {
 
     pub fn menu_icon_rect(&self) -> CellRect {
         let row = self.viewport_rows.saturating_sub(1);
+        let width = if self.scene == super::Scene::Battle {
+            BATTLE_MENU_CAP.len() + 1 + BATTLE_MENU_LABEL.len()
+        } else {
+            MENU_ICON.len()
+        };
         CellRect {
             x0: 0,
             y0: row,
-            x1: MENU_ICON.len(),
+            x1: width,
             y1: self.viewport_rows,
+        }
+    }
+
+    pub(super) fn draw_menu_icon(&self, fb: &mut Screen) {
+        let row = self.menu_icon_rect().y0;
+        if self.scene == super::Scene::Battle {
+            draw_shortcut(fb, row, 0, BATTLE_MENU_CAP, BATTLE_MENU_LABEL);
+        } else {
+            let (fg, bg) = if self.menu_open() {
+                (UI_BG, UI_GOLD)
+            } else {
+                (UI_GOLD, UI_PANEL)
+            };
+            fb.text(row, 0, MENU_ICON, fg, bg);
         }
     }
 
@@ -130,19 +157,27 @@ impl Game {
 
     /// Bottom navigation strip: menu icon, optional help, gallery scrolling and view tabs.
     pub(in crate::game) fn draw_nav_bar(&self, fb: &mut Screen, help: Option<&str>) {
+        self.draw_nav_bar_with_help(fb, |fb, row, col, room| {
+            if let Some(help) = help.filter(|_| room >= 8) {
+                let text: String = help.chars().take(room).collect();
+                fb.text(row, col, &text, UI_DIM, UI_BG);
+            }
+        });
+    }
+
+    fn draw_nav_bar_with_help(
+        &self,
+        fb: &mut Screen,
+        draw_help: impl FnOnce(&mut Screen, usize, usize, usize),
+    ) {
         let row = self.viewport_rows.saturating_sub(1);
         if row >= fb.rows {
             return;
         }
 
-        let (menu_fg, menu_bg) = if self.menu_open() {
-            (UI_BG, UI_GOLD)
-        } else {
-            (UI_GOLD, UI_PANEL)
-        };
-        fb.text(row, 0, MENU_ICON, menu_fg, menu_bg);
+        self.draw_menu_icon(fb);
 
-        let mut content_x = MENU_ICON.len() + 1;
+        let mut content_x = self.menu_icon_rect().x1 + 1;
         if self.scene.is_gallery() {
             let [up, down] = self.gallery_scroll_rects();
             let up_fg = if self.gallery_scroll > 0 {
@@ -162,14 +197,8 @@ impl Game {
             (&VIEW_TABS[..], self.view_tab_rects())
         };
         let tabs_start = tabs.first().map_or(self.viewport_cols, |(_, rect)| rect.x0);
-        if let Some(help) = help {
-            let end = tabs_start.saturating_sub(1);
-            let room = end.saturating_sub(content_x);
-            if room >= 8 {
-                let text: String = help.chars().take(room).collect();
-                fb.text(row, content_x, &text, UI_DIM, UI_BG);
-            }
-        }
+        let room = tabs_start.saturating_sub(1).saturating_sub(content_x);
+        draw_help(fb, row, content_x, room);
 
         for (index, rect) in tabs {
             let active = if hub {
@@ -300,14 +329,41 @@ impl Game {
             let trunc = &txt[..txt.len().min(cols.saturating_sub(x + 3))];
             fb.text(r_bot, x + 2, trunc, UI_DIM, UI_BG);
         }
-        let help = if self.tower_menu_open() {
-            "Esc back  •  Up/Down select  •  Enter confirm"
-        } else if self.observing {
-            "Esc menu  •  Arrows move  •  Enter inspect  •  1–4 select tower  •  Shift+arrows pan"
+        if self.tower_menu_open() {
+            self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
         } else {
-            "Esc menu  •  Arrows move  •  Enter build  •  1–4 select tower  •  Shift+arrows pan"
-        };
-        self.draw_nav_bar(fb, Some(help));
+            self.draw_nav_bar_with_help(fb, |fb, row, mut col, room| {
+                let end = col + room;
+                let enter = if self.observing { "Inspect" } else { "Build" };
+                let padded = [
+                    (" Enter ", enter),
+                    (" 1–4 ", "Select tower"),
+                    (" Shift+arrows ", "Pan"),
+                ];
+                const GAP: usize = 3;
+                let padded_width = padded
+                    .iter()
+                    .map(|(cap, label)| cap.chars().count() + 1 + label.len())
+                    .sum::<usize>()
+                    + GAP * (padded.len() - 1);
+                let (shortcuts, gap) = if room >= padded_width {
+                    (padded, GAP)
+                } else {
+                    (
+                        [("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
+                        2,
+                    )
+                };
+                for (cap, label) in shortcuts {
+                    let width = cap.chars().count() + 1 + label.len();
+                    if col + width > end {
+                        break;
+                    }
+                    draw_shortcut(fb, row, col, cap, label);
+                    col += width + gap;
+                }
+            });
+        }
     }
 
     // Result panel

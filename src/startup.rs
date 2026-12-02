@@ -60,7 +60,15 @@ pub fn reveal(fb: &mut Screen, scene: &Screen, cx: i32, cy: i32, elapsed: f32) {
                 ch = ['░', '▒', '▓', '▓'][step.min(3)];
                 bg = mix_colors(UI_BG, local, 0.12 * step as f32);
             }
-            fb.tx.insert((row, col), TextCell { ch, fg, bg });
+            fb.tx.insert(
+                (row, col),
+                TextCell {
+                    ch,
+                    fg,
+                    bg,
+                    bold: false,
+                },
+            );
         }
     }
 
