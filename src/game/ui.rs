@@ -102,12 +102,21 @@ impl Game {
         rects
     }
 
+    fn wave_bar_text(&self) -> String {
+        let status = self.wave_status_text();
+        if self.is_preparing() && status.chars().count() + 1 > self.viewport_cols {
+            "PREPARE · Click or press E to start".into()
+        } else {
+            status
+        }
+    }
+
     pub fn wave_button_rect(&self) -> CellRect {
         let clickable = self.endless.is_none()
             || self.level_state != super::LevelState::Playing
             || self.is_preparing();
         let x1 = if clickable {
-            (1 + self.wave_status_text().len()).min(self.viewport_cols)
+            (1 + self.wave_bar_text().chars().count()).min(self.viewport_cols)
         } else {
             1
         };
@@ -185,14 +194,11 @@ impl Game {
         format!("{:.0} fps", self.fps)
     }
 
-    pub(in crate::game) fn draw_hud(&self, fb: &mut Screen) {
+    fn draw_battle_stats(&self, fb: &mut Screen) {
         let cols = fb.cols;
-        let r_bot = fb.rows - 2;
         let title = " Termigate TD ";
-        fb.text(0, 1, title, UI_BG, UI_GOLD);
         let label = format!(" {} ", self.level_title());
         let label_x = 1 + title.len() + 1;
-        fb.text(0, label_x, &label, UI_DIM, UI_BG);
         let gold = self.gold.to_string();
         let lives = self.lives.to_string();
         let wave = if self.endless.is_some() {
@@ -202,7 +208,14 @@ impl Game {
         };
         let kills = self.kills.to_string();
         let mut stats_x = 44.max(label_x + label.chars().count());
-        for (text, color) in [
+        let right = format!(
+            "{}| {} {}",
+            if self.night { "NIGHT " } else { "DAY " },
+            self.fps_label(),
+            if self.paused { "| PAUSED" } else { "" }
+        );
+        let rc = cols.saturating_sub(right.len() + 2);
+        let stats = [
             ("Gold ", UI_DIM),
             (gold.as_str(), UI_GOLD),
             ("   Lives ", UI_DIM),
@@ -211,20 +224,37 @@ impl Game {
             (wave.as_str(), UI_CYAN),
             ("   Slain ", UI_DIM),
             (kills.as_str(), UI_FG),
-        ] {
+        ];
+        let stats_width: usize = stats.iter().map(|(text, _)| text.len()).sum();
+        if stats_x + stats_width >= rc {
+            let summary = format!("Gold {gold}  Lives {lives}  Wave {wave}");
+            let mut x = 1;
+            if label.chars().count() + summary.len() + 4 < rc {
+                fb.text(0, x, &label, UI_FG, UI_BG);
+                x += label.chars().count() + 1;
+            }
+            fb.text(0, x, &summary, UI_GOLD, UI_BG);
+            if x + summary.len() < rc {
+                fb.text(0, rc, &right, UI_FG, UI_BG);
+            } else if self.paused {
+                fb.text(0, cols.saturating_sub(7), "PAUSED", UI_GOLD, UI_BG);
+            }
+            return;
+        }
+        fb.text(0, 1, title, UI_BG, UI_GOLD);
+        fb.text(0, label_x, &label, UI_DIM, UI_BG);
+        fb.text(0, rc, &right, UI_FG, UI_BG);
+        for (text, color) in stats {
             fb.text(0, stats_x, text, color, UI_BG);
             stats_x += text.len();
         }
-        let right = format!(
-            "{}| {} {}",
-            if self.night { "NIGHT " } else { "DAY " },
-            self.fps_label(),
-            if self.paused { "| PAUSED" } else { "" }
-        );
-        let rc = cols.saturating_sub(right.len() + 2);
-        fb.text(0, rc, &right, UI_FG, UI_BG);
-        let status = self.wave_status_text();
-        fb.text(1, 1, &status, UI_CYAN, UI_BG);
+    }
+
+    pub(in crate::game) fn draw_hud(&self, fb: &mut Screen) {
+        let cols = fb.cols;
+        let r_bot = fb.rows - 2;
+        self.draw_battle_stats(fb);
+        fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
         if let Some(boss) = self.enemies.iter().find(|e| e.alive && e.kind.is_boss()) {
             let filled = ((boss.hp.max(0.0) / boss.maxhp.max(1.0)) * 20.0).round() as usize;
             let bar = format!(

@@ -112,7 +112,9 @@ impl Game {
         if progress_col > 16 + stats.len() {
             fb.text(0, progress_col, &progress, UI_CYAN, UI_BG);
         }
-        fb.text(0, fps_col, &fps, UI_FG, UI_BG);
+        if fps_col > 16 + stats.len() {
+            fb.text(0, fps_col, &fps, UI_FG, UI_BG);
+        }
 
         // Row 1 always answers "what do I do next?".
         let gate_line = if self.campaign.campaign_complete(LEVELS.len()) {

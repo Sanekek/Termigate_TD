@@ -6,9 +6,17 @@ use crate::gfx::*;
 use super::ui::MENU_ICON;
 use super::{CellRect, Game, Scene};
 
-pub const MAIN_MENU_ITEMS: [&str; 5] =
-    ["Continue", "Restart", "Kingdom Hub", "Settings", "Quit (Q)"];
-pub const HUB_MENU_ITEMS: [&str; 5] = ["War Map", "Bestiary", "Armory", "Settings", "Quit (Q)"];
+pub const MAIN_MENU_ITEMS: [&str; 6] = [
+    "Continue",
+    "Restart",
+    "Kingdom Hub",
+    "Settings",
+    "Tutorial",
+    "Quit (Q)",
+];
+pub const HUB_MENU_ITEMS: [&str; 6] = [
+    "War Map", "Bestiary", "Armory", "Settings", "Tutorial", "Quit (Q)",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuPage {
@@ -211,6 +219,10 @@ impl Game {
                     true
                 }
                 4 => {
+                    self.open_tutorial();
+                    true
+                }
+                5 => {
                     self.open_quit_confirmation();
                     true
                 }
@@ -241,6 +253,10 @@ impl Game {
                     true
                 }
                 4 => {
+                    self.open_tutorial();
+                    true
+                }
+                5 => {
                     self.open_quit_confirmation();
                     true
                 }

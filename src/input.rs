@@ -231,6 +231,10 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
         game.open_quit_confirmation();
         return true;
     }
+    if game.tutorial_active() {
+        game.tutorial_key(key);
+        return true;
+    }
     if game.menu_open() {
         return game.handle_menu_key(key);
     }
@@ -357,11 +361,19 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
 
     let cell_col = col.saturating_sub(1) as usize;
     let cell_row = row.saturating_sub(1) as usize;
-    game.pointer_cell = Some((cell_col, cell_row));
     let is_right = (btn & 64) == 0 && (btn & 3) == 2;
     let is_motion = (btn & 32) != 0;
     let is_wheel = (btn & 64) != 0;
     let left_click = press && !is_motion && !is_right && !is_wheel && (btn & 3) == 0;
+
+    if game.tutorial_active() {
+        if left_click {
+            game.tutorial_click(cell_col, cell_row);
+        }
+        return true;
+    }
+
+    game.pointer_cell = Some((cell_col, cell_row));
 
     // The menu is modal: it owns all mouse input while it is open.
     if game.menu_open() {
@@ -1301,16 +1313,16 @@ mod tests {
 
         // Quit from the main menu opens the prompt and defaults to Cancel.
         handle_event(&mut game, &Event::Key("esc".into()));
-        for _ in 0..4 {
+        for _ in 0..5 {
             handle_event(&mut game, &Event::Key("down".into()));
         }
-        assert_eq!(game.menu_selected(), 4);
+        assert_eq!(game.menu_selected(), 5);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         assert_eq!(game.menu_selected(), 0);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::Main);
-        assert_eq!(game.menu_selected(), 4);
+        assert_eq!(game.menu_selected(), 5);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert!(handle_event(&mut game, &Event::Key("down".into())));
         assert!(!handle_event(&mut game, &Event::Key("enter".into())));
@@ -1383,7 +1395,7 @@ mod tests {
 
         let icon = game.menu_icon_rect();
         assert!(click_rect(&mut game, icon));
-        let quit = game.menu_item_rect(4, game.viewport_cols, game.viewport_rows);
+        let quit = game.menu_item_rect(5, game.viewport_cols, game.viewport_rows);
         assert!(click_rect(&mut game, quit));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);

@@ -11,6 +11,8 @@ Use a terminal with true color support for the intended colors. If the game asks
 
 ## Your first battle
 
+The first visit to the courtyard opens a ten-shot gameplay tutorial. Use the arrows or click **Back** and **Next** to browse. On short terminals, **Tab** hides the instructions for a full view. Press **Tab** again or click anywhere to bring them back. Press **Esc** or click **Skip** to play immediately. Choose **Tutorial** from the courtyard or battle menu to see it again.
+
 1. From the courtyard, press **M** to open the War Map. Select **The Green Road** and choose **Defend**.
 2. You start with 200 gold and can build before the first wave. Click a tower card at the bottom of the screen, then click an open tile next to the road. An Archer Tower and a Barracks cost 175 gold together. Place them close enough that the archer can shoot enemies stopped by the defender.
 3. Press **E** or click the wave bar when you're ready. Survive every wave with at least one gate life to win. In Campaign, you can call the next wave early for extra gold.

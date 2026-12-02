@@ -393,6 +393,11 @@ impl Game {
             return;
         }
 
+        if self.tutorial_active() {
+            self.draw_tutorial(fb, sprites);
+            return;
+        }
+
         match self.scene {
             Scene::Hub => {
                 self.draw_battle(scene_fb, sprites);

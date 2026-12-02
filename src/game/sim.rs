@@ -1011,7 +1011,7 @@ impl Game {
     }
 
     pub fn update(&mut self, dt: f32) {
-        if self.too_small {
+        if self.tutorial.is_some() || self.too_small {
             return;
         }
         if self.scene == Scene::Hub {

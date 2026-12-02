@@ -14,6 +14,7 @@ mod menu;
 mod pond;
 mod sim;
 mod tower_menu;
+mod tutorial;
 mod ui;
 mod war_table;
 
@@ -285,6 +286,8 @@ pub struct Game {
     pub invert_scroll: bool,
     pub fps_limit: u16,
     pub fps_override: Option<f64>,
+    pub(crate) tutorial: Option<tutorial::Tutorial>,
+    tutorial_seen: bool,
     pub(crate) menu: Option<menu::MenuState>,
     menu_before_quit: Option<menu::MenuState>,
     pub(crate) tower_menu: Option<tower_menu::TowerMenuState>,
@@ -394,6 +397,8 @@ impl Game {
             invert_scroll: false,
             fps_limit: DEFAULT_FPS_LIMIT,
             fps_override: None,
+            tutorial: None,
+            tutorial_seen: false,
             menu: None,
             menu_before_quit: None,
             tower_menu: None,
@@ -466,6 +471,7 @@ impl Game {
             return;
         }
         // Settings are player preferences, so they survive a level restart.
+        let tutorial_seen = self.tutorial_seen;
         let night = self.night;
         let show_enemy_hp = self.show_enemy_hp;
         let auto = self.auto;
@@ -477,6 +483,7 @@ impl Game {
         let cols = self.viewport_cols;
         let rows = self.viewport_rows;
         *self = Game::new(cols, rows);
+        self.tutorial_seen = tutorial_seen;
         self.night = night;
         self.show_enemy_hp = show_enemy_hp;
         self.auto = auto;
@@ -716,6 +723,7 @@ impl Game {
             }
         }
         crate::save::save(&crate::save::SavedProgress {
+            tutorial_seen: self.tutorial_seen,
             campaign: self.campaign.clone(),
             show_enemy_hp: self.show_enemy_hp,
             auto: self.auto,
@@ -730,6 +738,7 @@ impl Game {
         let Some(progress) = crate::save::load() else {
             return false;
         };
+        self.tutorial_seen = progress.tutorial_seen;
         self.campaign = progress.campaign;
         self.show_enemy_hp = progress.show_enemy_hp;
         self.auto = progress.auto;
@@ -742,6 +751,7 @@ impl Game {
     /// a reset; the player asked to erase progress, not their settings.
     pub fn reset_progress(&mut self) {
         self.endless = None;
+        self.tutorial_seen = false;
         self.campaign.reset();
         self.start_level(0);
         // A reset leaves the hub in a clean, non-running state.

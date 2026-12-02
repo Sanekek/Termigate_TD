@@ -17,6 +17,7 @@ const FILE_NAME: &str = "progress.txt";
 
 #[derive(Clone, Debug)]
 pub struct SavedProgress {
+    pub tutorial_seen: bool,
     pub campaign: CampaignState,
     pub show_enemy_hp: bool,
     pub auto: bool,
@@ -27,6 +28,7 @@ pub struct SavedProgress {
 impl Default for SavedProgress {
     fn default() -> Self {
         Self {
+            tutorial_seen: false,
             campaign: CampaignState::default(),
             show_enemy_hp: true,
             auto: true,
@@ -127,6 +129,10 @@ pub fn save_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
         "show_enemy_hp={}\n",
         u8::from(progress.show_enemy_hp)
     ));
+    text.push_str(&format!(
+        "tutorial_seen={}\n",
+        u8::from(progress.tutorial_seen)
+    ));
     text.push_str(&format!("auto={}\n", u8::from(progress.auto)));
     text.push_str(&format!(
         "invert_scroll={}\n",
@@ -147,7 +153,11 @@ pub fn load_from(path: &Path) -> io::Result<SavedProgress> {
 }
 
 fn parse(text: &str) -> io::Result<SavedProgress> {
-    let mut progress = SavedProgress::default();
+    // Saves predating the tutorial belong to returning players.
+    let mut progress = SavedProgress {
+        tutorial_seen: true,
+        ..Default::default()
+    };
     let mut version = None;
 
     for raw in text.lines() {
@@ -205,6 +215,7 @@ fn parse(text: &str) -> io::Result<SavedProgress> {
                 }
             }
             "show_enemy_hp" => progress.show_enemy_hp = value != "0",
+            "tutorial_seen" => progress.tutorial_seen = value != "0",
             "auto" => progress.auto = value != "0",
             "invert_scroll" => progress.invert_scroll = value != "0",
             "fps_limit" => {
@@ -255,6 +266,14 @@ mod tests {
             name
         ));
         path
+    }
+
+    #[test]
+    fn tutorial_defaults_for_new_and_existing_players() {
+        assert!(!SavedProgress::default().tutorial_seen);
+        assert!(parse("version=2").unwrap().tutorial_seen);
+        assert!(!parse("version=2\ntutorial_seen=0").unwrap().tutorial_seen);
+        assert!(parse("version=2\ntutorial_seen=1").unwrap().tutorial_seen);
     }
 
     #[test]

@@ -302,9 +302,13 @@ fn run_terminal(level: Option<usize>) -> i32 {
         let now = Instant::now();
         let frame_time = now - last;
         let dt = frame_time.as_secs_f32().min(0.1);
+        let intro_was_playing = intro_elapsed.is_some();
         intro_elapsed = intro_elapsed
             .map(|elapsed| elapsed + frame_time.mul_f64(intro_speed))
             .filter(|elapsed| *elapsed < startup::DURATION);
+        if intro_was_playing && intro_elapsed.is_none() {
+            game.first_run_tutorial();
+        }
         last = now;
         game.update(dt);
         if let Some(elapsed) = intro_elapsed.filter(|_| !game.too_small) {
@@ -387,7 +391,7 @@ fn main() {
                 println!(
                     "Click the [menu] button (bottom-left) or press Esc for Continue/Restart/"
                 );
-                println!("Kingdom Hub/Settings/Quit.");
+                println!("Kingdom Hub/Settings/Tutorial/Quit.");
                 println!("Open the War Map with M or from the gate (Enter or click).");
                 println!(
                     "In Campaign, click a battlefield or scroll over the list, then [Defend]."
