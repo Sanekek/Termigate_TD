@@ -14,12 +14,12 @@ use crate::gfx::*;
 use super::art::facade_rise;
 use super::{building_tiles_w, BUILDING_TILES_H};
 
-const SELECT_GLOW: u32 = 0xffbf5e;
-const SELECT_CORE: u32 = 0xffe6ad;
-const HOVER_GLOW: u32 = 0xffe9b8;
-const HOVER_CORE: u32 = 0xfff7d9;
-const MOTE: u32 = 0xffd36a;
-const MOTE_CORE: u32 = 0xfff3c4;
+const SELECT_GLOW: u32 = 0xf6b665;
+const SELECT_CORE: u32 = 0xfae4b1;
+const HOVER_GLOW: u32 = 0xf8dfa9;
+const HOVER_CORE: u32 = 0xfff0d1;
+const MOTE: u32 = 0xf4c66e;
+const MOTE_CORE: u32 = 0xfde8b9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HubTarget {

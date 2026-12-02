@@ -18,10 +18,10 @@ const PREVIEW_CELL_ROWS: usize = PREVIEW_ROWS / 2;
 const PREVIEW_LIFT_ROWS: usize = 4; // 8 framebuffer pixels above the button row
 const DETAIL_MIN_ROWS: usize = 11;
 const LABEL_WIDTH: usize = 11;
-const ROAD_COLOR: u32 = 0xb9905e;
-const GROUND_COLOR: u32 = 0x2f3a30;
-const ENDLESS_ACCENT: u32 = 0xdbabff;
-const WAR_HOVER: u32 = 0x514437;
+const ROAD_COLOR: u32 = 0xa98d74;
+const GROUND_COLOR: u32 = 0x365f3d;
+const ENDLESS_ACCENT: u32 = 0xd3adea;
+const WAR_HOVER: u32 = 0x45313a;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum WarView {
@@ -945,12 +945,12 @@ impl Game {
                 "╱" // box-drawing diagonal
             };
             let (glyph, color) = match age {
-                0 => ("◆", 0xffe6ff), // bold diamond head
+                0 => ("◆", 0xf8e1f8), // bold diamond head
                 1..=3 => ("●", ENDLESS_ACCENT),
                 4..=8 => (glyph, ENDLESS_ACCENT),
-                9..=20 => (glyph, 0xaf82d4),
-                21..=40 => (glyph, 0x855ba4),
-                _ => (glyph, 0x6b4590),
+                9..=20 => (glyph, 0xbd96d4),
+                21..=40 => (glyph, 0x906ca8),
+                _ => (glyph, 0x78568d),
             };
             fb.text(y as usize, x as usize, glyph, color, UI_PANEL);
         }

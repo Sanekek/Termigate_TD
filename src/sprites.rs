@@ -125,106 +125,105 @@ pub(crate) const DEAD_TREES: [(&str, &[&str]); 8] = [
 fn pal(ch: char) -> Option<u32> {
     match ch {
         '.' => None,
-        'k' => Some(0x15111c),
-        'ĸ' => Some(0x07060a),
-        'a' => Some(0x293434),
-        'q' => Some(0x323c39),
-        'x' => Some(0x444e48),
-        'ξ' => Some(0x3c4542),
-        'j' => Some(0x222034),
-        'i' => Some(0xac3232),
-        'w' => Some(0xf4f1e8),
-        'ŵ' => Some(0xcfd2da),
-        'g' => Some(0x8b909e),
-        'ğ' => Some(0x585d6f),
-        'd' => Some(0x363a4d),
-        'n' => Some(0x8a5530),
-        'ñ' => Some(0x57331c),
-        'b' => Some(0xb98550),
-        't' => Some(0xe7bb90),
-        'ţ' => Some(0xc08a63),
-        'r' => Some(0xd23b2e),
-        'ř' => Some(0x8a2222),
-        'o' => Some(0xf08c2c),
-        'y' => Some(0xf6cc4a),
-        'ÿ' => Some(0xfdeeb0),
-        'l' => Some(0x78c850),
-        'e' => Some(0x45963c),
-        'ê' => Some(0x26602d),
-        'z' => Some(0x7f9a52),
-        'ž' => Some(0x56703a),
+        'k' => Some(0x1b241f),
+        'ĸ' => Some(0x101314),
+        'a' => Some(0x2c3b38),
+        'q' => Some(0x364c45),
+        'x' => Some(0x567065),
+        'ξ' => Some(0x42594f),
+        'j' => Some(0x2d283c),
+        'i' => Some(0xb34339),
+        'w' => Some(0xf9ecd1),
+        'ŵ' => Some(0xd5c8ae),
+        'g' => Some(0xa09884),
+        'ğ' => Some(0x73746c),
+        'd' => Some(0x444b4b),
+        'n' => Some(0x8c5b3b),
+        'ñ' => Some(0x553a28),
+        'b' => Some(0xbd8b57),
+        't' => Some(0xe6b990),
+        'ţ' => Some(0xbd8b69),
+        'r' => Some(0xdc644a),
+        'ř' => Some(0x81352e),
+        'o' => Some(0xf2a04d),
+        'y' => Some(0xe8bf63),
+        'ÿ' => Some(0xf8e5ae),
+        'l' => Some(0xaac967),
+        'e' => Some(0x6d984f),
+        'ê' => Some(0x3b5f36),
+        'z' => Some(0x90a45c),
+        'ž' => Some(0x657841),
         // Wall moss, from highlight to shadow.
-        'ä' => Some(0x739969),
-        'ë' => Some(0x4e7050),
-        'ï' => Some(0x436947),
-        // Tree and bush foliage: the old greens nudged halfway towards a
-        // dark blue-teal, so the tint stays subtle.
-        'f' => Some(0x479852),
-        ',' => Some(0x467748),
-        '-' => Some(0x386337),
-        '_' => Some(0x20502e),
-        '\'' => Some(0x5fa86e),
-        'c' => Some(0x62d8e8),
-        'ç' => Some(0x2e8fae),
-        'u' => Some(0x4468d6),
-        'û' => Some(0x26398f),
-        'p' => Some(0xaa55dc),
-        'ρ' => Some(0x5e2c92),
-        'm' => Some(0xe673a8),
-        'v' => Some(0xe0d4ff),
-        's' => Some(0xb2afa6),
-        'š' => Some(0x76736f),
-        'A' => Some(0x794840),
-        'B' => Some(0x522d27),
-        'D' => Some(0x663931),
-        'F' => Some(0x4b692f),
-        'V' => Some(0xeec39a),
-        'O' => Some(0x8f563b),
-        'Q' => Some(0x7b4b34),
-        'h' => Some(0x4a93bd),
-        'H' => Some(0x70b9e8),
-        'M' => Some(0x8db8ff),
-        'J' => Some(0xd98cff),
-        'I' => Some(0x66738c),
-        'L' => Some(0x8a9eae),
-        '%' => Some(0x647d94),
+        'ä' => Some(0x8ca866),
+        'ë' => Some(0x5e7e4e),
+        'ï' => Some(0x476542),
+        // Tree and bush foliage uses cooler greens than the ground.
+        'f' => Some(0x528456),
+        ',' => Some(0x40734e),
+        '-' => Some(0x32624a),
+        '_' => Some(0x24473d),
+        '\'' => Some(0x73a16a),
+        'c' => Some(0x86d8dc),
+        'ç' => Some(0x3a8a9e),
+        'u' => Some(0x4f7ca2),
+        'û' => Some(0x314b72),
+        'p' => Some(0xa97bc4),
+        'ρ' => Some(0x67448d),
+        'm' => Some(0xd888a7),
+        'v' => Some(0xead5f3),
+        's' => Some(0xc2b49a),
+        'š' => Some(0x867962),
+        'A' => Some(0x845043),
+        'B' => Some(0x543328),
+        'D' => Some(0x704436),
+        'F' => Some(0x59713f),
+        'V' => Some(0xeec6a0),
+        'O' => Some(0x945d45),
+        'Q' => Some(0x824c37),
+        'h' => Some(0x5793a5),
+        'H' => Some(0x83c6d0),
+        'M' => Some(0xa5c8e4),
+        'J' => Some(0xd5a5e9),
+        'I' => Some(0x6a8199),
+        'L' => Some(0xa1b4bc),
+        '%' => Some(0x6992a3),
         // emissive
-        '1' => Some(0xffe14a),
-        '2' => Some(0x7ff6ff),
-        '3' => Some(0xff4a3a),
-        '4' => Some(0xd69bff),
-        '5' => Some(0xffa030),
-        '6' => Some(0xfff0a0),
-        '7' => Some(0x161422),
+        '1' => Some(0xf9d475),
+        '2' => Some(0xa9efe8),
+        '3' => Some(0xfa7859),
+        '4' => Some(0xdfa7ef),
+        '5' => Some(0xffaf5b),
+        '6' => Some(0xfde6a0),
+        '7' => Some(0x221e2d),
         '8' => Some(0x000000),
-        '9' => Some(0x2d2b44),
-        '!' => Some(0x41442f),
-        '@' => Some(0x639bff),
-        '#' => Some(0x35372b),
-        '$' => Some(0x9d9d89),
-        '^' => Some(0x513a2f),
-        '&' => Some(0x44413c),
-        '*' => Some(0xd0c3c3),
-        '(' => Some(0x595652),
-        ')' => Some(0xc37676),
-        '+' => Some(0x888875),
-        ';' => Some(0x592f27),
-        '[' => Some(0xd77bba),
-        ']' => Some(0xaa5c91),
-        '{' => Some(0x393651),
-        '}' => Some(0xe1e1e1),
-        ':' => Some(0x804c43),
-        '?' => Some(0xe6e3dd),
-        '~' => Some(0xe1bcbc),
-        '=' => Some(0x592e26),
-        '<' => Some(0x45283c),
-        '>' => Some(0x373737),
-        '0' => Some(0x64845f),
-        'λ' => Some(0x42553e),
-        'ψ' => Some(0x4d6249),
-        'ω' => Some(0x625050),
-        'δ' => Some(0x536a4f),
-        'θ' => Some(0x344d1d),
+        '9' => Some(0x3e354d),
+        '!' => Some(0x4c5536),
+        '@' => Some(0x8abfe4),
+        '#' => Some(0x3d462e),
+        '$' => Some(0xb4a88a),
+        '^' => Some(0x5d4333),
+        '&' => Some(0x504a3b),
+        '*' => Some(0xd8c2b4),
+        '(' => Some(0x6b6150),
+        ')' => Some(0xc88278),
+        '+' => Some(0x98916f),
+        ';' => Some(0x684032),
+        '[' => Some(0xda9cb8),
+        ']' => Some(0xa4668a),
+        '{' => Some(0x4b435f),
+        '}' => Some(0xf0e1d3),
+        ':' => Some(0x8f5547),
+        '?' => Some(0xf2e5c9),
+        '~' => Some(0xe7bdac),
+        '=' => Some(0x6c4130),
+        '<' => Some(0x58364e),
+        '>' => Some(0x3d443c),
+        '0' => Some(0x7f9560),
+        'λ' => Some(0x49653e),
+        'ψ' => Some(0x55774b),
+        'ω' => Some(0x77584f),
+        'δ' => Some(0x648859),
+        'θ' => Some(0x455529),
         _ => {
             eprintln!("[sprite] unknown char '{}'", ch);
             None
@@ -1551,7 +1550,7 @@ mod tests {
             })
             .collect();
         assert!(frames.windows(2).all(|pair| pair[0] != pair[1]));
-        for color in [0xd77bba, 0xaa5c91, 0x393651, 0x222034, 0xe1e1e1, 0x000000] {
+        for color in [0xda9cb8, 0xa4668a, 0x4b435f, 0x2d283c, 0xf0e1d3, 0x000000] {
             assert!(
                 frames[0]
                     .iter()
@@ -1579,7 +1578,7 @@ mod tests {
             })
             .collect();
         assert!(frames.windows(2).all(|pair| pair[0] != pair[1]));
-        for color in [0x45283c, 0x4b692f, 0xac3232, 0x344d1d, 0x35372b, 0x222034] {
+        for color in [0x58364e, 0x59713f, 0xb34339, 0x455529, 0x3d462e, 0x2d283c] {
             assert!(
                 frames[0]
                     .iter()
@@ -1680,7 +1679,7 @@ mod tests {
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[0], frames[3]);
         assert_ne!(frames[1], frames[3]);
-        for color in [0x161422, 0x222034, 0xac3232, 0x000000, 0x2d2b44] {
+        for color in [0x221e2d, 0x2d283c, 0xb34339, 0x000000, 0x3e354d] {
             assert!(
                 frames[0]
                     .iter()
@@ -1723,7 +1722,7 @@ mod tests {
 
         assert_eq!(frames[0], expected);
         assert!(frames.windows(2).all(|pair| pair[0] != pair[1]));
-        for color in [0x41442f, 0x639bff, 0x9d9d89, 0x513a2f, 0xac3232] {
+        for color in [0x4c5536, 0x8abfe4, 0xb4a88a, 0x5d4333, 0xb34339] {
             assert!(
                 frames[0]
                     .iter()
@@ -1751,7 +1750,7 @@ mod tests {
             .collect();
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[1], frames[2]);
-        for color in [0x804c43, 0x592f27, 0x663931, 0xe6e3dd] {
+        for color in [0x8f5547, 0x684032, 0x704436, 0xf2e5c9] {
             assert!(
                 frames[0]
                     .iter()
@@ -1799,7 +1798,7 @@ mod tests {
         assert_eq!(frames[3].iter().map(|&(_, y, _)| y).min(), Some(0));
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[2], frames[3]);
-        for color in [0x804c43, 0x663931, 0x592f27, 0xac3232, 0xe6e3dd, 0xe1bcbc] {
+        for color in [0x8f5547, 0x704436, 0x684032, 0xb34339, 0xf2e5c9, 0xe7bdac] {
             assert!(
                 frames[0]
                     .iter()
@@ -1831,7 +1830,7 @@ mod tests {
         assert_eq!(frames[0], frames[2]);
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[2], frames[3]);
-        for color in [0x592e26, 0x663931, 0x45283c, 0x373737, 0x000000] {
+        for color in [0x6c4130, 0x704436, 0x58364e, 0x3d443c, 0x000000] {
             assert!(
                 frames[0]
                     .iter()
@@ -1924,13 +1923,13 @@ mod tests {
                     name
                 );
                 assert_ne!(
-                    px.c, 0x07060a,
-                    "{} should have no near-black 0x07060a pixels",
+                    px.c, 0x101314,
+                    "{} should have no near-black 0x101314 pixels",
                     name
                 );
                 assert_ne!(
-                    px.c, 0x15111c,
-                    "{} should have no near-black 0x15111c pixels",
+                    px.c, 0x1b241f,
+                    "{} should have no near-black 0x1b241f pixels",
                     name
                 );
             }

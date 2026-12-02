@@ -218,12 +218,12 @@ const CHAPEL_BRANCHES: [UpgradeBranch; 2] = [
     UpgradeBranch {
         name: "Sanctuary",
         tagline: "Endurance of the faithful",
-        accent: 0xa8c8ff,
+        accent: 0xabcbee,
     },
     UpgradeBranch {
         name: "Radiance",
         tagline: "Light that turns the tide",
-        accent: 0xffd27f,
+        accent: 0xf5cf85,
     },
 ];
 
@@ -310,12 +310,12 @@ const ARCHERY_BRANCHES: [UpgradeBranch; 2] = [
     UpgradeBranch {
         name: "Sharpshooter",
         tagline: "Single-target precision",
-        accent: 0x7fdcea,
+        accent: 0x91d7ce,
     },
     UpgradeBranch {
         name: "Marksmanship",
         tagline: "Quick, decisive shots",
-        accent: 0xe8c872,
+        accent: 0xefc576,
     },
 ];
 
@@ -398,17 +398,17 @@ const TRAINING_BRANCHES: [UpgradeBranch; 3] = [
     UpgradeBranch {
         name: "Bulwark",
         tagline: "Hold the line",
-        accent: 0x9fd08a,
+        accent: 0xb8d292,
     },
     UpgradeBranch {
         name: "Vanguard",
         tagline: "Strike first",
-        accent: 0xe8604c,
+        accent: 0xf5876d,
     },
     UpgradeBranch {
         name: "Banner",
         tagline: "Inspire the garrison",
-        accent: 0xe8c872,
+        accent: 0xefc576,
     },
 ];
 
@@ -491,12 +491,12 @@ const WORKSHOP_BRANCHES: [UpgradeBranch; 2] = [
     UpgradeBranch {
         name: "Siege",
         tagline: "Bigger impacts",
-        accent: 0xd98b5e,
+        accent: 0xe19b6a,
     },
     UpgradeBranch {
         name: "Machinery",
         tagline: "Faster reloads",
-        accent: 0x7fdcea,
+        accent: 0x91d7ce,
     },
 ];
 
@@ -576,17 +576,17 @@ const CHAPEL_KINGDOM_BRANCHES: [UpgradeBranch; 3] = [
     UpgradeBranch {
         name: "Grace",
         tagline: "More lives for the gate",
-        accent: 0xc9b6ff,
+        accent: 0xd1b2e6,
     },
     UpgradeBranch {
         name: "Battlements",
         tagline: "Towers behind the gate",
-        accent: 0x8fb8c8,
+        accent: 0x9bc5d6,
     },
     UpgradeBranch {
         name: "Treasury",
         tagline: "Offerings for the long war",
-        accent: 0xe8c872,
+        accent: 0xefc576,
     },
 ];
 
@@ -660,17 +660,17 @@ const ARCHERY_KINGDOM_BRANCHES: [UpgradeBranch; 3] = [
     UpgradeBranch {
         name: "Arsenal",
         tagline: "Heavier heads and harder shafts",
-        accent: 0x9fd08a,
+        accent: 0xb8d292,
     },
     UpgradeBranch {
         name: "Ranging",
         tagline: "Reach farther and punch through",
-        accent: 0x7fdcea,
+        accent: 0x91d7ce,
     },
     UpgradeBranch {
         name: "Spoils",
         tagline: "Every kill enriches the hunt",
-        accent: 0xe8c872,
+        accent: 0xefc576,
     },
 ];
 
@@ -744,17 +744,17 @@ const TRAINING_KINGDOM_BRANCHES: [UpgradeBranch; 3] = [
     UpgradeBranch {
         name: "Levy",
         tagline: "Fill the war chest",
-        accent: 0xe8c872,
+        accent: 0xefc576,
     },
     UpgradeBranch {
         name: "Drill",
         tagline: "Every crew moves faster",
-        accent: 0x7fdcea,
+        accent: 0x91d7ce,
     },
     UpgradeBranch {
         name: "Standard",
         tagline: "Every blow strikes harder",
-        accent: 0xe8a06a,
+        accent: 0xe8a570,
     },
 ];
 
@@ -828,17 +828,17 @@ const WORKSHOP_KINGDOM_BRANCHES: [UpgradeBranch; 3] = [
     UpgradeBranch {
         name: "Forge",
         tagline: "Better steel for every tower",
-        accent: 0xd98b5e,
+        accent: 0xe19b6a,
     },
     UpgradeBranch {
         name: "Commerce",
         tagline: "A fuller treasury",
-        accent: 0xe8c872,
+        accent: 0xefc576,
     },
     UpgradeBranch {
         name: "Survey",
         tagline: "Longer reach and faster gearing",
-        accent: 0x7fdcea,
+        accent: 0x91d7ce,
     },
 ];
 
@@ -910,56 +910,56 @@ const WORKSHOP_KINGDOM_NODES: [UpgradeNode; 7] = [
 
 const CHAPEL_TREE: UpgradeTree = UpgradeTree {
     title: "Faith & Sanctuary",
-    accent: 0xc9b6ff,
+    accent: 0xd1b2e6,
     branches: &CHAPEL_BRANCHES,
     nodes: &CHAPEL_NODES,
 };
 
 const ARCHERY_TREE: UpgradeTree = UpgradeTree {
     title: "Sharpshooter's Craft",
-    accent: 0x9fd08a,
+    accent: 0xb8d292,
     branches: &ARCHERY_BRANCHES,
     nodes: &ARCHERY_NODES,
 };
 
 const TRAINING_TREE: UpgradeTree = UpgradeTree {
     title: "Iron & Discipline",
-    accent: 0xe8a06a,
+    accent: 0xe8a570,
     branches: &TRAINING_BRANCHES,
     nodes: &TRAINING_NODES,
 };
 
 const WORKSHOP_TREE: UpgradeTree = UpgradeTree {
     title: "Siege & Steam",
-    accent: 0x8fb8c8,
+    accent: 0x9bc5d6,
     branches: &WORKSHOP_BRANCHES,
     nodes: &WORKSHOP_NODES,
 };
 
 const CHAPEL_KINGDOM_TREE: UpgradeTree = UpgradeTree {
     title: "Blessings of the Realm",
-    accent: 0xc9b6ff,
+    accent: 0xd1b2e6,
     branches: &CHAPEL_KINGDOM_BRANCHES,
     nodes: &CHAPEL_KINGDOM_NODES,
 };
 
 const ARCHERY_KINGDOM_TREE: UpgradeTree = UpgradeTree {
     title: "The Royal Hunt",
-    accent: 0x9fd08a,
+    accent: 0xb8d292,
     branches: &ARCHERY_KINGDOM_BRANCHES,
     nodes: &ARCHERY_KINGDOM_NODES,
 };
 
 const TRAINING_KINGDOM_TREE: UpgradeTree = UpgradeTree {
     title: "Muster of the Realm",
-    accent: 0xe8a06a,
+    accent: 0xe8a570,
     branches: &TRAINING_KINGDOM_BRANCHES,
     nodes: &TRAINING_KINGDOM_NODES,
 };
 
 const WORKSHOP_KINGDOM_TREE: UpgradeTree = UpgradeTree {
     title: "The Royal Foundry",
-    accent: 0x8fb8c8,
+    accent: 0x9bc5d6,
     branches: &WORKSHOP_KINGDOM_BRANCHES,
     nodes: &WORKSHOP_KINGDOM_NODES,
 };

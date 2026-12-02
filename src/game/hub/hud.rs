@@ -241,11 +241,11 @@ impl Game {
             let (fg, bg) = if selected {
                 (UI_GOLD, NAMEPLATE_SELECTED_BG)
             } else if hovered {
-                (0xf3e5c2, NAMEPLATE_HOVER_BG)
+                (0xf4dfa9, NAMEPLATE_HOVER_BG)
             } else if ready > 0 {
                 (UI_CYAN, NAMEPLATE_BG)
             } else if built {
-                (0x9fd08a, NAMEPLATE_BG)
+                (0xb8d292, NAMEPLATE_BG)
             } else if self.campaign.currency >= cost {
                 (UI_GOLD, NAMEPLATE_BG)
             } else {
@@ -270,11 +270,11 @@ impl Game {
             return;
         }
         let (label, fg, bg) = if self.hub_gate_focused() {
-            ("◆ WAR MAP ◆", UI_GOLD, 0x6d2222)
+            ("◆ WAR MAP ◆", UI_GOLD, 0x733b31)
         } else if self.hub_gate_hovered() {
-            ("◇ WAR MAP ◇", 0xf7e7bd, 0x5a2323)
+            ("◇ WAR MAP ◇", 0xfae4af, 0x60352d)
         } else {
-            ("> WAR MAP <", 0xf0d9a0, 0x501a1a)
+            ("> WAR MAP <", 0xeed19a, 0x46272b)
         };
         let col = ((x + w / 2).div_euclid(2) - label.chars().count() as i32 / 2).max(0) as usize;
         let available = self.viewport_cols.saturating_sub(col);

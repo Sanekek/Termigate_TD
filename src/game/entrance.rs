@@ -102,9 +102,9 @@ impl Game {
         for index in first_entrance..self.entrance_debris.len() {
             let effect = &self.entrance_debris[index];
             let colors: &'static [u32] = if effect.boss {
-                &[0xff9481, 0xde4945, 0x933538]
+                &[0xfda58d, 0xe16d60, 0x944045]
             } else {
-                &[0xffefd4, 0xe7c197, 0xa78267]
+                &[0xf9e5c5, 0xe5bf99, 0xb1886d]
             };
             let (tx, ty) = effect.tile;
             self.puff(
@@ -136,12 +136,12 @@ impl Game {
         for (row, pixels) in SKULL.iter().enumerate() {
             for (col, pixel) in pixels.iter().enumerate() {
                 let color = match pixel {
-                    b'o' if boss => 0xff564c,
-                    b's' if boss => 0xb32f38,
-                    b'#' if boss => 0x400d19,
-                    b'o' => 0xffefd4,
-                    b's' => 0xd0b998,
-                    b'#' => 0x352b30,
+                    b'o' if boss => 0xf37963,
+                    b's' if boss => 0xb34d51,
+                    b'#' if boss => 0x51252d,
+                    b'o' => 0xf9e5c5,
+                    b's' => 0xd1b48f,
+                    b'#' => 0x3c2d3b,
                     _ => continue,
                 };
                 let (dx, dy) = offsets[(row / 2) * 2 + usize::from(col >= 4)];

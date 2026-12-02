@@ -80,10 +80,10 @@ fn hub_facades_are_tinted_at_night_while_windows_and_fire_glow() {
         night_tint(color_at(castle_runs(false), 21, 11))
     );
 
-    assert_eq!(color_at(facade_runs(Chapel, true), 8, 17), 0xf2c66a);
-    assert_eq!(color_at(castle_runs(true), 22, 12), 0xf2c66a);
-    assert_eq!(color_at(facade_runs(Workshop, true), 24, 19), 0xf08c2c);
-    assert_eq!(color_at(facade_runs(Workshop, true), 24, 20), 0xffd36a);
+    assert_eq!(color_at(facade_runs(Chapel, true), 8, 17), 0xf3c371);
+    assert_eq!(color_at(castle_runs(true), 22, 12), 0xf3c371);
+    assert_eq!(color_at(facade_runs(Workshop, true), 24, 19), 0xf2a04d);
+    assert_eq!(color_at(facade_runs(Workshop, true), 24, 20), 0xf4c66e);
 }
 
 #[test]

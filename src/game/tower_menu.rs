@@ -381,7 +381,7 @@ impl Game {
             cx as f32,
             cy as f32 + 4.0,
             18,
-            &[0xffffff, 0xe8c872, 0x7fdcea],
+            &[0xfff5de, 0xefc576, 0x91d7ce],
             26.0,
             0.7,
             0.0,
@@ -395,7 +395,7 @@ impl Game {
             r0: 5.0,
             r1: 26.0,
             ry_scale: 1.0,
-            cols: vec![0xffffff, 0xe8c872],
+            cols: vec![0xfff5de, 0xefc576],
             life: 0.5,
             age: 0.0,
         });
@@ -403,7 +403,7 @@ impl Game {
             cx as f32 - 10.0,
             cy as f32 - 10.0,
             "UPGRADED".into(),
-            0xf6cc4a,
+            0xe8bf63,
         );
         self.say("Tower upgraded");
     }

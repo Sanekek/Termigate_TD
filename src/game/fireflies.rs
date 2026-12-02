@@ -13,7 +13,7 @@ const PULSE_MIN_OPACITY: f32 = 0.50;
 const FADE_OUT_START: f32 = FADE_SECS + 15.0;
 const DARK_START: f32 = FADE_OUT_START + FADE_SECS;
 const CYCLE_SECS: f32 = DARK_START + 5.0;
-const CORE_COLOR: u32 = 0xe8ff90;
+const CORE_COLOR: u32 = 0xddef9b;
 
 pub(super) struct Fireflies {
     elapsed: f32,
@@ -296,12 +296,12 @@ mod tests {
             let halo_gain = green(frame.cur[halo]) - green(background[halo]);
             if opacity == 1.0 {
                 assert_eq!(frame.cur[center], CORE_COLOR);
-                assert_eq!(halo_gain, 35);
+                assert_eq!(halo_gain, 29);
                 peak_positions.push(center);
             } else {
                 assert!(green(frame.cur[center]) > green(background[center]));
                 assert!(green(frame.cur[center]) < green(CORE_COLOR));
-                assert_eq!(halo_gain, 17);
+                assert_eq!(halo_gain, 14);
             }
         }
         assert_ne!(peak_positions[0], peak_positions[1]);

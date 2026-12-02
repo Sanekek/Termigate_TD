@@ -55,7 +55,7 @@ impl Game {
             let px = x + run.x * TEX_SCALE;
             let py = y + run.y * TEX_SCALE;
             let color = if highlight > 0.0 {
-                mix_colors(run.color, 0xffd58a, highlight)
+                mix_colors(run.color, 0xf5ca86, highlight)
             } else {
                 run.color
             };
@@ -94,7 +94,7 @@ impl Game {
                     let d = dx * dx + dy * dy;
                     if d <= 36 {
                         let alpha = 0.10 + 0.12 * (1.0 - d as f32 / 36.0);
-                        put_blended(fb, cx + dx, cy + dy, 0xffd27a, alpha, clip);
+                        put_blended(fb, cx + dx, cy + dy, 0xf1ba74, alpha, clip);
                     }
                 }
             }
@@ -103,7 +103,7 @@ impl Game {
 
     /// The workshop chimney puffs a slow column of smoke above the roof.
     fn draw_workshop_smoke(&self, fb: &mut Screen, x: i32, y: i32, clip: Clip) {
-        let smoke = if self.night { 0x8a8f99 } else { 0xd6d0c4 };
+        let smoke = if self.night { 0x8e98a6 } else { 0xdfcfb7 };
         for i in 0..4 {
             let phase = (self.t * 0.24 + i as f32 * 0.25).fract();
             let drift = (phase * 5.0 + i as f32 * 1.7).sin() * 5.0;
@@ -140,7 +140,7 @@ impl Game {
         };
         crate::game::draw::blit_sprite_pixels(fb, px, x0, y0, clip, false, |color| {
             if highlight > 0.0 {
-                mix_colors(color, 0xffd58a, highlight)
+                mix_colors(color, 0xf5ca86, highlight)
             } else {
                 color
             }

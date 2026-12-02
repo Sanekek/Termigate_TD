@@ -583,7 +583,7 @@ fn wall_moss_appears_on_horizontal_walls_and_skips_vertical_walls() {
         for night in [false, true] {
             game.night = night;
             game.draw_battle(&mut frame, &mut sprites);
-            let moss_colors = [0x739969, 0x4e7050, 0x436947].map(|color| game.night_c(color));
+            let moss_colors = [0x8ca866, 0x5e7e4e, 0x476542].map(|color| game.night_c(color));
             for ((tx, ty), has_moss) in [(horizontal, true), (vertical, false)] {
                 let x = (game.ox + tx * TILE).div_euclid(2) as usize;
                 let y = (game.oy + ty * TILE).div_euclid(2) as usize;
@@ -2190,7 +2190,7 @@ fn erymanthian_boar_drops_twice_the_regular_boars_gore() {
 
 #[test]
 fn draugr_gore_includes_skin_toned_greens() {
-    let green_gore = [0x46512f, 0x62683c, 0x596642, 0x747b52, 0x8e9674];
+    let green_gore = [0x4e603d, 0x6f7845, 0x64764b, 0x818b55, 0x9da675];
     let draugr_blood = blood_palette(EnemyKind::Draugr);
     assert!(green_gore.iter().any(|color| draugr_blood.contains(color)));
     assert!(green_gore
@@ -2321,7 +2321,7 @@ fn only_catapult_and_chapel_ignore_half_of_enemy_armor() {
 #[test]
 fn enemy_damage_flash_is_seventy_five_percent_dark_bloody_red() {
     let original = 0xffffff;
-    let expected = mix_colors(original, 0x5a0010, 0.75);
+    let expected = mix_colors(original, 0x68222a, 0.75);
     assert_eq!(enemy_damage_tint(original), expected);
     assert!(expected < original);
     assert!(expected >> 16 > (expected >> 8 & 0xff));
@@ -2333,11 +2333,11 @@ fn enemy_health_tint_scales_from_zero_to_twenty_percent() {
     assert_eq!(enemy_health_tint(original, 1.0), original);
     assert_eq!(
         enemy_health_tint(original, 0.5),
-        mix_colors(original, 0x5a0010, 0.2)
+        mix_colors(original, 0x68222a, 0.2)
     );
     assert_eq!(
         enemy_health_tint(original, 0.0),
-        mix_colors(original, 0x5a0010, 0.4)
+        mix_colors(original, 0x68222a, 0.4)
     );
 }
 
@@ -2756,9 +2756,9 @@ fn placement_color_turns_grey_when_unaffordable() {
     let unaffordable = placement_color(true, false);
     let blocked = placement_color(false, true);
 
-    assert_eq!(affordable, 0xfff0a0);
-    assert_eq!(unaffordable, 0xa8a8a8);
-    assert_eq!(blocked, 0xe8604c);
+    assert_eq!(affordable, 0xfde6a0);
+    assert_eq!(unaffordable, 0xb3b3b3);
+    assert_eq!(blocked, 0xf5876d);
     let (r, g, b) = (
         (unaffordable >> 16) & 0xff,
         (unaffordable >> 8) & 0xff,
@@ -2795,9 +2795,9 @@ fn hovering_a_built_tower_draws_a_blue_range() {
     let mut sprites = load_all();
     game.draw_cursor(&mut screen, &mut sprites);
 
-    // Ellipse blending rounds each channel, so 0x5aa8ff at 50% on black is
-    // 0x2d5480 rather than the truncating mix_colors result.
-    let expected = 0x2d5480;
+    // Ellipse blending rounds each channel, so 0x7acbe7 at 50% on black is
+    // 0x3d6674 rather than the truncating mix_colors result.
+    let expected = 0x3d6674;
     let painted: Vec<u32> = screen.cur.iter().copied().filter(|&p| p != 0).collect();
     assert!(!painted.is_empty(), "the range ring should be visible");
     assert!(
@@ -2926,7 +2926,7 @@ fn barracks_spawn_marker_turns_red_when_its_tile_is_already_occupied() {
     let marker_y = (game.oy + spawn_tile.1 * crate::data::TILE + crate::data::TILE / 2) / 2;
     assert_eq!(
         screen.cur[marker_y as usize * screen.pw + marker_x as usize],
-        0xe8604c
+        0xf5876d
     );
 }
 
@@ -3693,7 +3693,7 @@ fn drake_sprite_is_drawn_into_the_final_size_framebuffer() {
 
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
 
-    assert!(scene_screen.cur.contains(&0x8a2222));
+    assert!(scene_screen.cur.contains(&0x81352e));
 }
 
 #[test]
@@ -3738,7 +3738,7 @@ fn drake_breath_emits_two_full_bursts_at_different_frame_rates() {
 
 #[test]
 fn drake_breath_covers_the_mouth_in_both_directions_and_respects_scenery_depth() {
-    const FLAME: u32 = 0xfff0a0;
+    const FLAME: u32 = 0xfde6a0;
     let (cols, rows) = (128, 43);
     let mut sprites = load_all();
     for flip in [false, true] {
@@ -3786,7 +3786,7 @@ fn drake_breath_covers_the_mouth_in_both_directions_and_respects_scenery_depth()
 fn gold_floaters_use_regular_terminal_text() {
     let (cols, rows) = (128, 43);
     let mut game = game_with_origin_camera(cols, rows);
-    game.floater(20.0, 20.0, "+34".into(), 0xf6cc4a);
+    game.floater(20.0, 20.0, "+34".into(), 0xe8bf63);
     let mut screen = Screen::new(cols, rows);
     let mut scene_screen = Screen::new_scaled(cols, rows, 2);
     let mut sprites = load_all();
@@ -3798,7 +3798,7 @@ fn gold_floaters_use_regular_terminal_text() {
     for (offset, expected) in ['+', '3', '4'].into_iter().enumerate() {
         let cell = screen.tx.get(&(row, col + offset)).unwrap();
         assert_eq!(cell.ch, expected);
-        assert_eq!(cell.fg, 0xf6cc4a);
+        assert_eq!(cell.fg, 0xe8bf63);
     }
 }
 
@@ -3872,7 +3872,7 @@ fn observation_marker_is_blue_and_three_quarters_opaque() {
     screen.cur.fill(0);
     game.draw_cursor_frame(&mut screen);
 
-    let expected = mix_colors(0, 0x5aa8ff, 0.75);
+    let expected = mix_colors(0, 0x7acbe7, 0.75);
     let painted: Vec<u32> = screen.cur.iter().copied().filter(|&p| p != 0).collect();
     assert!(
         !painted.is_empty(),
@@ -3906,8 +3906,8 @@ fn observed_tower_marks_its_target_enemy() {
     let mut sprites = load_all();
     game.draw_cursor(&mut screen, &mut sprites);
 
-    // draw_spawn_marker blends 0xff3b30 at 0.9 over the black background.
-    let expected = 0xe6352b;
+    // draw_spawn_marker blends 0xfa6f5c at 0.9 over the black background.
+    let expected = 0xe16453;
     assert!(
         screen.cur.iter().any(|&pixel| pixel == expected),
         "the observed tower's target should have a red marker"
@@ -3959,7 +3959,7 @@ fn placement_marker_renders_on_odd_width_viewports() {
         (tile_x0 + 1, tile_y0),
         (tile_x0, tile_y0 + 1),
     ] {
-        assert_eq!(screen.cur[y as usize * screen.pw + x as usize], 0xfff0a0);
+        assert_eq!(screen.cur[y as usize * screen.pw + x as usize], 0xfde6a0);
     }
 }
 
@@ -3985,9 +3985,9 @@ fn barracks_spawn_marker_renders_as_a_deployment_reticle() {
     let mut screen = Screen::new_scaled(20, 20, 2);
     let clip = Clip::full(40, 40);
 
-    super::draw_spawn_marker(&mut screen, 20, 20, 0xfff0a0, 0.5, clip);
+    super::draw_spawn_marker(&mut screen, 20, 20, 0xfde6a0, 0.5, clip);
 
-    let blended_color = 0x807850;
+    let blended_color = 0x7f7350;
     assert_eq!(screen.cur[10 * screen.pw + 10], blended_color);
     assert_eq!(screen.cur[8 * screen.pw + 7], blended_color);
     assert!(screen.cur.iter().any(|&pixel| pixel == blended_color));
@@ -4022,15 +4022,15 @@ fn health_bar_keeps_terminal_pixel_size_without_downsampling() {
 
     assert_eq!(
         screen.cur[bar_pixel_y as usize * screen.pw + bar_x as usize],
-        0xf0c030
+        0xefc75f
     );
     assert_eq!(
         screen.cur[bar_pixel_y as usize * screen.pw + (bar_x + 3) as usize],
-        0xf0c030
+        0xefc75f
     );
     assert_eq!(
         screen.cur[bar_pixel_y as usize * screen.pw + (bar_x + 4) as usize],
-        0x120e1a
+        0x100d18
     );
     assert_eq!(
         screen
@@ -4051,7 +4051,7 @@ fn health_bar_keeps_terminal_pixel_size_without_downsampling() {
             .tx
             .get(&((bar_y / 2) as usize, (bar_x + 3) as usize))
             .map(|cell| cell.fg),
-        Some(0xf0c030)
+        Some(0xefc75f)
     );
 }
 
@@ -4079,7 +4079,7 @@ fn health_bar_hp_text_can_be_hidden_without_hiding_the_bar() {
 
     assert_eq!(
         screen.cur[bar_pixel_y as usize * screen.pw + bar_x as usize],
-        0xf0c030
+        0xefc75f
     );
     assert!(screen
         .tx
@@ -4116,16 +4116,16 @@ fn defender_health_bar_stays_on_barracks_and_hp_text_uses_enemy_toggle() {
 
     assert_eq!(
         screen.cur[bar_pixel_y as usize * screen.pw + (bar_x + 7) as usize],
-        0x4a9cff
+        0x7cb8dc
     );
     assert!(screen
         .tx
         .values()
-        .any(|cell| cell.ch == '7' && cell.fg == 0x4a9cff));
+        .any(|cell| cell.ch == '7' && cell.fg == 0x7cb8dc));
     assert!(screen
         .tx
         .values()
-        .any(|cell| cell.ch == '5' && cell.fg == 0x4a9cff));
+        .any(|cell| cell.ch == '5' && cell.fg == 0x7cb8dc));
 
     game.show_enemy_hp = false;
     let mut hidden_screen = Screen::new(cols, rows);
@@ -4134,9 +4134,9 @@ fn defender_health_bar_stays_on_barracks_and_hp_text_uses_enemy_toggle() {
 
     assert_eq!(
         hidden_screen.cur[bar_pixel_y as usize * hidden_screen.pw + (bar_x + 7) as usize],
-        0x4a9cff
+        0x7cb8dc
     );
-    assert!(hidden_screen.tx.values().all(|cell| cell.fg != 0x4a9cff));
+    assert!(hidden_screen.tx.values().all(|cell| cell.fg != 0x7cb8dc));
 }
 
 #[test]
@@ -5424,10 +5424,10 @@ fn war_map_preview_is_one_tile_per_pixel_and_ignores_comment_lines() {
         assert_eq!(row.len(), preview.x1 - preview.x0);
         for (x, tile) in row.bytes().enumerate() {
             let expected = match tile {
-                b'=' => 0xb9905e,
+                b'=' => 0xa98d74,
                 b'G' => UI_GATE,
                 b'1'..=b'6' => UI_SPAWN,
-                _ => 0x2f3a30,
+                _ => 0x365f3d,
             };
             let index = (preview.y0 * 2 + y) * screen.pw + preview.x0 + x;
             assert_eq!(screen.cur[index], expected, "preview tile ({x}, {y})");
@@ -5607,7 +5607,7 @@ fn war_map_endless_draws_a_separate_briefing_at_every_size() {
             screen
                 .tx
                 .iter()
-                .find_map(|(&pos, cell)| (cell.ch == '◆' && cell.fg == 0xffe6ff).then_some(pos))
+                .find_map(|(&pos, cell)| (cell.ch == '◆' && cell.fg == 0xf8e1f8).then_some(pos))
                 .unwrap()
         };
         let initial = head(&screen);

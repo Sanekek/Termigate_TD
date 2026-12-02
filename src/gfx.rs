@@ -569,12 +569,12 @@ pub fn mix_colors(a: u32, b: u32, t: f32) -> u32 {
 // Lighting
 
 static LIGHT_COLS: [(u32, u32, u32); 6] = [
-    (255, 170, 80),  // 0 warm torch
-    (170, 90, 255),  // 1 arcane
-    (255, 235, 150), // 2 holy
-    (255, 120, 40),  // 3 fire
-    (200, 255, 120), // 4 firefly
-    (120, 220, 255), // 5 ghost
+    (248, 176, 99),  // 0 warm torch
+    (189, 128, 226), // 1 arcane
+    (255, 229, 163), // 2 holy
+    (251, 154, 83),  // 3 fire
+    (180, 210, 112), // 4 firefly
+    (142, 207, 235), // 5 ghost
 ];
 
 fn lit_color(c: u32, k: u32, gid: usize, opacity: f32) -> u32 {

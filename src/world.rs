@@ -462,19 +462,19 @@ pub fn grass_px(x: i32, y: i32) -> u32 {
         * (0.70 * smooth_noise(wx * 0.035, wy * 0.035)
             + 0.30 * smooth_noise(wx * 0.075 + 41.0, wy * 0.075 - 37.0));
     let c = if v > 1.2 {
-        0x4c9b43
+        0x4d9549
     } else if v > 0.2 {
-        0x449040
+        0x468a45
     } else if v > -0.8 {
-        0x3d8539
+        0x3f7f3f
     } else {
-        0x367a32
+        0x397438
     };
     let h = h2(xi, yi);
     if h % 97 < 4 {
-        0x58a84c
+        0x569e50
     } else if h % 53 == 0 {
-        0x2f6b2c
+        0x366c36
     } else {
         c
     }
@@ -484,13 +484,13 @@ pub fn dirt_px(x: i32, y: i32) -> u32 {
     let h = h2(x, y);
     let m = h % 64;
     if m < 5 {
-        0x8c6038
+        0x756346
     } else if m < 9 {
-        0xc7a06e
+        0x988563
     } else if ((x / 3 + y / 3) & 1) != 0 {
-        0xa9784a
+        0x8b7455
     } else {
-        0xa27244
+        0x836d4d
     }
 }
 
@@ -498,8 +498,8 @@ pub fn path_px(x: i32, y: i32) -> u32 {
     dirt_px(x, y)
 }
 
-pub(crate) const SPAWN_BONE_COLS: [u32; 3] = [0x897454, 0xb6a380, 0xd2c39e];
-pub(crate) const SPAWN_BLOOD_COLS: [u32; 2] = [0x632d29, 0x783a30];
+pub(crate) const SPAWN_BONE_COLS: [u32; 3] = [0x927755, 0xc3a77e, 0xe4cba3];
+pub(crate) const SPAWN_BLOOD_COLS: [u32; 2] = [0x6d3c31, 0x914b3b];
 
 // Two world pixels per cell keep the gaps and eye sockets open at terminal scale.
 const SPAWN_RELICS: [[[u8; 7]; 5]; 5] = [
@@ -581,7 +581,7 @@ impl SpawnRemains {
                 b'h' => return Some(SPAWN_BONE_COLS[2]),
                 b'i' => return Some(SPAWN_BONE_COLS[1]),
                 b's' => return Some(SPAWN_BONE_COLS[0]),
-                b'd' => return Some(0x41352c),
+                b'd' => return Some(0x4e3b2e),
                 _ => {}
             }
         }
@@ -610,7 +610,7 @@ impl SpawnRemains {
         let fade = 1.0 - distance as f32 / 150.0;
         let cinder = (1.0 - ((along - 7).pow(2) + (across - 10).pow(2)) as f32 / 36.0).max(0.0);
         let opacity = (fade * 0.60).max(cinder * 0.72) * (0.72 + (grain % 9) as f32 * 0.035);
-        (opacity > 0.03).then(|| crate::gfx::mix_colors(ground, 0x332b28, opacity))
+        (opacity > 0.03).then(|| crate::gfx::mix_colors(ground, 0x3d312a, opacity))
     }
 }
 

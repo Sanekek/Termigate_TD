@@ -17,7 +17,7 @@ use super::{
     MAX_ENEMIES,
 };
 
-const BEAR_ZZZ_COLOR: u32 = 0xbfe4ff;
+const BEAR_ZZZ_COLOR: u32 = 0xb8e5ee;
 const BEAR_ZZZ_OFFSETS: [(f32, f32, f32); 3] =
     [(-2.0, -12.0, 1.3), (4.0, -18.0, 1.15), (10.0, -24.0, 1.0)];
 const MIN_GORE_DRIP_LIFE: f32 = 1.0;
@@ -30,10 +30,10 @@ const DRAKE_BREATH_PAUSE: f64 = 0.9;
 const DRAKE_BREATH_HZ: f64 = 120.0;
 const DRAKE_BREATH_BATCHES: i32 = 60;
 const DRAKE_BREATH_PERIOD: f64 = DRAKE_BREATH_PAUSE + DRAKE_BREATH_BATCHES as f64 / DRAKE_BREATH_HZ;
-const DRAKE_BREATH_COLORS: &[u32] = &[0xfff0a0, 0xffa030, 0xd23b2e, 0x4a3030];
-const RIFT_ASH_COLS: &[u32] = &[0x241812, 0x3a1520, 0x5e2c92];
-const RIFT_MOTE_COLS: &[u32] = &[0x5e2c92, 0x9c3268, 0xd69bff];
-const RIFT_RITUAL_COLS: &[u32] = &[0x1a0f1c, 0x2a1230, 0x5e2c92, 0x9c3268, 0xd69bff];
+const DRAKE_BREATH_COLORS: &[u32] = &[0xfde6a0, 0xffaf5b, 0xdc644a, 0x543b35];
+const RIFT_ASH_COLS: &[u32] = &[0x322721, 0x4a303a, 0x67448d];
+const RIFT_MOTE_COLS: &[u32] = &[0x67448d, 0xaf4c7d, 0xdfa7ef];
+const RIFT_RITUAL_COLS: &[u32] = &[0x2d2430, 0x3c2b43, 0x67448d, 0xaf4c7d, 0xdfa7ef];
 
 fn sleep_z(x: f32, y: f32, life: f32) -> FloatLabel {
     FloatLabel {
@@ -438,7 +438,7 @@ impl Game {
                 r0: 2.0,
                 r1: 18.0,
                 ry_scale: 1.0,
-                cols: vec![0xd69bff, 0x9c3268, 0x2a1230],
+                cols: vec![0xdfa7ef, 0xaf4c7d, 0x3c2b43],
                 life: 0.7,
                 age: 0.0,
             });
@@ -946,7 +946,7 @@ impl Game {
             cx as f32,
             cy as f32,
             16,
-            &[0xe8dcc0, 0xa89878, 0x6a604c],
+            &[0xe2d5b7, 0xaa987c, 0x6e6352],
             24.0,
             0.6,
             0.0,
@@ -960,7 +960,7 @@ impl Game {
             r0: 4.0,
             r1: 22.0,
             ry_scale: 1.0,
-            cols: vec![0xffffff, 0xe8c872],
+            cols: vec![0xfff5de, 0xefc576],
             life: 0.45,
             age: 0.0,
         });
@@ -980,7 +980,7 @@ impl Game {
                 t.cx as f32,
                 t.cy as f32 + 4.0,
                 12,
-                &[0xe8dcc0, 0xa89878],
+                &[0xe2d5b7, 0xaa987c],
                 20.0,
                 0.5,
                 0.0,
@@ -992,7 +992,7 @@ impl Game {
                 t.cx as f32 - 6.0,
                 t.cy as f32 - 8.0,
                 format!("+{}", refund),
-                0xf6cc4a,
+                0xe8bf63,
             );
         }
     }
@@ -1179,7 +1179,7 @@ impl Game {
                     vy: 10.0,
                     life: 0.7,
                     maxlife: 0.7,
-                    cols: &[0xe0f8ff, 0x62d8e8, 0x2e6f8a],
+                    cols: &[0xd2e9e8, 0x86d8dc, 0x397789],
                     grav: 0.0,
                     size: 1,
                     emis: true,
@@ -1225,7 +1225,7 @@ impl Game {
                 ex,
                 ey - 4.0,
                 10,
-                &[0xff8070, 0xd23b2e],
+                &[0xf99276, 0xdc644a],
                 26.0,
                 0.5,
                 0.0,
@@ -1234,7 +1234,7 @@ impl Game {
                 0.0,
             );
             self.lives -= gate_damage;
-            self.floater(ex - 3.0, ey - 14.0, format!("-{gate_damage}"), 0xff5040);
+            self.floater(ex - 3.0, ey - 14.0, format!("-{gate_damage}"), 0xf87559);
             if self.lives <= 0 {
                 self.lives = 0;
                 self.level_state = LevelState::Defeat;
@@ -1276,7 +1276,7 @@ impl Game {
                     vy: -7.0,
                     life: 1.4,
                     maxlife: 1.4,
-                    cols: &[0xffffff, 0xfff0a0, 0xe8c872],
+                    cols: &[0xfff5de, 0xfde6a0, 0xefc576],
                     grav: 0.0,
                     size: 1,
                     emis: true,
@@ -1342,7 +1342,7 @@ impl Game {
                     vy: -(rng3.next_f32() * 8.0 + 8.0),
                     life: 0.8,
                     maxlife: 0.8,
-                    cols: &[0xffe080, 0xffa030, 0x6a3020],
+                    cols: &[0xfcd487, 0xffaf5b, 0x744736],
                     grav: 0.0,
                     size: 1,
                     emis: true,

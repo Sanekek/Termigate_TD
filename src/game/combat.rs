@@ -144,7 +144,7 @@ impl Game {
             particle.vx *= DEATH_HORIZONTAL_SPREAD * data.gore_spread;
         }
         self.spawn_gore(kind, ax, ay, ground_y);
-        self.floater(ax - 5.0, ay - 16.0, format!("+{}", bounty), 0xf6cc4a);
+        self.floater(ax - 5.0, ay - 16.0, format!("+{}", bounty), 0xe8bf63);
         if kind == EnemyKind::Drake {
             self.fx.push(Fx::Ring {
                 x: ax,
@@ -152,7 +152,7 @@ impl Game {
                 r0: 3.0,
                 r1: 30.0,
                 ry_scale: 1.0,
-                cols: vec![0xffffff, 0xffa030, 0xd23b2e],
+                cols: vec![0xfff5de, 0xffaf5b, 0xdc644a],
                 life: 0.6,
                 age: 0.0,
             });
@@ -379,7 +379,7 @@ impl Game {
                     ex,
                     ey - 2.0,
                     4,
-                    &[0xffffff, 0xcfd2da, 0xf6cc4a],
+                    &[0xfff5de, 0xd5c8ae, 0xe8bf63],
                     20.0,
                     0.2,
                     0.0,
@@ -429,7 +429,7 @@ impl Game {
                     dx,
                     dy - 1.0,
                     3,
-                    &[0xb98550, 0x8a5530, 0xcfd2da],
+                    &[0xbd8b57, 0x8c5b3b, 0xd5c8ae],
                     15.0,
                     0.2,
                     0.0,
@@ -460,7 +460,7 @@ impl Game {
                 x,
                 y - 3.0,
                 12,
-                &[0xffffff, 0xb98550, 0x8b909e, 0x585d6f],
+                &[0xfff5de, 0xbd8b57, 0xa09884, 0x73746c],
                 28.0,
                 0.55,
                 0.0,
@@ -581,7 +581,7 @@ impl Game {
                         vy: a.sin() * v,
                         life: 0.4,
                         maxlife: 0.4,
-                        cols: &[0xe8dcc0, 0xa89878],
+                        cols: &[0xe2d5b7, 0xaa987c],
                         grav: 0.0,
                         size: 1,
                         emis: false,
@@ -612,7 +612,7 @@ impl Game {
                 self.fx.push(Fx::Pillar {
                     x: ex,
                     y: ey,
-                    cols: vec![0xffd860, 0xfff3b0, 0xffffff],
+                    cols: vec![0xf8c976, 0xfde8ad, 0xfff5de],
                     life: 0.4,
                     age: 0.0,
                 });
@@ -627,7 +627,7 @@ impl Game {
                         vy: a.sin() * v - 0.0,
                         life: 0.6,
                         maxlife: 0.6,
-                        cols: &[0xffffff, 0xfff0a0, 0xe8c872],
+                        cols: &[0xfff5de, 0xfde6a0, 0xefc576],
                         grav: 12.0,
                         size: 1,
                         emis: true,
@@ -839,7 +839,7 @@ impl Game {
                             vy: a.sin() * v,
                             life: 0.3,
                             maxlife: 0.3,
-                            cols: &[0xffffff, 0xcfd2da],
+                            cols: &[0xfff5de, 0xd5c8ae],
                             grav: 40.0,
                             size: 1,
                             emis: false,
@@ -901,7 +901,7 @@ impl Game {
                             vy: (a.sin() * v - 10.0) * vsquash,
                             life: 0.7,
                             maxlife: 0.7,
-                            cols: &[0xe8dcc0, 0xa89878, 0x6a604c],
+                            cols: &[0xe2d5b7, 0xaa987c, 0x6e6352],
                             grav: 14.0 * vsquash,
                             size: 2,
                             emis: false,
@@ -920,7 +920,7 @@ impl Game {
                             vy: a.sin() * v * vsquash,
                             life: 0.5,
                             maxlife: 0.5,
-                            cols: &[0xffffff, 0xcfd2da, 0x76736f],
+                            cols: &[0xfff5de, 0xd5c8ae, 0x867962],
                             grav: 90.0 * vsquash,
                             size: 1,
                             emis: false,
@@ -940,7 +940,7 @@ impl Game {
                         // Match the squashed splash so the ring covers exactly
                         // the area that deals damage.
                         ry_scale: SPLASH_HEIGHT_RATIO,
-                        cols: vec![0xe8dcc0, 0x9a8c74],
+                        cols: vec![0xe2d5b7, 0x9b8c75],
                         life: 0.4,
                         age: 0.0,
                     });

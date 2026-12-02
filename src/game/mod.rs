@@ -1032,50 +1032,50 @@ impl Game {
                             // Weathered rim: the ragged outline keeps the
                             // stone from reading as a clean UI block.
                             if h2(x, y) % 3 == 0 {
-                                0x79736a
+                                0x82725d
                             } else {
-                                0x6b665c
+                                0x6e5e4e
                             }
                         } else {
                             let slab = h2(x.div_euclid(5) ^ 0x2c5, y.div_euclid(4));
                             let base = match slab % 5 {
-                                0 => 0x9c968a,
-                                1 => 0x948e82,
-                                2 => 0x9f998d,
-                                3 => 0x918b7f,
-                                _ => 0xa39d91,
+                                0 => 0xb6a284,
+                                1 => 0xac987c,
+                                2 => 0xbba889,
+                                3 => 0xa79276,
+                                _ => 0xc1ad8f,
                             };
                             let grain = h2(x, y);
                             if grain % 173 == 0 {
-                                0x6b665c
+                                0x6e5e4e
                             } else if grain % 257 == 0 {
-                                0x73805f
+                                0x7b8856
                             } else if !p(x - 2, y) || !p(x + 2, y) || !p(x, y - 2) || !p(x, y + 2) {
-                                mix_colors(base, 0xd8d2c4, 0.25)
+                                mix_colors(base, 0xebd8ae, 0.25)
                             } else {
                                 base
                             }
                         }
                     } else if on {
                         if !m(x - 1, y) || !m(x + 1, y) || !m(x, y - 1) || !m(x, y + 1) {
-                            0x5e3d24
+                            0x51452f
                         } else if !m(x - 2, y) || !m(x + 2, y) || !m(x, y - 2) || !m(x, y + 2) {
-                            0x7d5535
+                            0x69563a
                         } else {
                             let grain = h2(x, y);
                             if grain % 211 == 0 {
-                                0x8b6845
+                                0x786645
                             } else if grain % 241 == 0 {
-                                0x4d6135
+                                0x496c3e
                             } else {
                                 path_px(x, y)
                             }
                         }
                     } else {
                         if m(x - 1, y) || m(x + 1, y) || m(x, y - 1) || m(x, y + 1) {
-                            0x2a5f29
+                            0x2f5f30
                         } else if m(x - 2, y) || m(x + 2, y) || m(x, y - 2) || m(x, y + 2) {
-                            0x33702f
+                            0x366d37
                         } else {
                             grass_px(x, y)
                         }
@@ -1125,13 +1125,13 @@ impl Game {
                 if !inside_walls(x as i32, y as i32) {
                     continue;
                 }
-                terr[y * w + x] = 0x2a6428;
+                terr[y * w + x] = 0x306331;
                 if y > 0 {
                     if x > 0 {
-                        terr[(y - 1) * w + x - 1] = 0x66b958;
+                        terr[(y - 1) * w + x - 1] = 0x5ba455;
                     }
                     if x + 1 < w {
-                        terr[(y - 1) * w + x + 1] = 0x66b958;
+                        terr[(y - 1) * w + x + 1] = 0x5ba455;
                     }
                 }
             }
@@ -1144,11 +1144,11 @@ impl Game {
                 if !inside_walls(x as i32, y as i32) {
                     continue;
                 }
-                let flower = [0xd8d3a8u32, 0xf6cc4a, 0xe673a8, 0xe9503f, 0xb8a0ff]
+                let flower = [0xded28eu32, 0xe8bf63, 0xd888a7, 0xbb6551, 0xb194c4]
                     [rng.next_u32() as usize % 5];
                 terr[y * w + x] = flower;
                 if y + 1 < h {
-                    terr[(y + 1) * w + x] = 0x2a6428;
+                    terr[(y + 1) * w + x] = 0x306331;
                 }
             }
             for _ in 0..w * h / 500 {
@@ -1160,10 +1160,10 @@ impl Game {
                     && (x >= 2 && mask[y * w + x - 2])
                     && mask[y * w + x + 3]
                 {
-                    terr[y * w + x] = 0x9a9488;
-                    terr[y * w + x + 1] = 0xb4aea2;
+                    terr[y * w + x] = 0xa7917a;
+                    terr[y * w + x + 1] = 0xb39b83;
                     if y + 1 < h {
-                        terr[(y + 1) * w + x] = 0x6c675f;
+                        terr[(y + 1) * w + x] = 0x706051;
                     }
                 }
             }

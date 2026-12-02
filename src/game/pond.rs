@@ -6,10 +6,10 @@ use crate::world::{grass_px, h2, smooth_noise, Pond, World};
 // Framebuffer tag consumed by the final terrain darkness pass.
 pub(super) const POND_PIXEL: u32 = 1 << 24;
 pub(super) const WATER_COLORS: [u32; 7] = [
-    0x285776, 0x316380, 0x3b7088, 0x457d91, 0x538b98, 0x669b9f, 0x79a8af,
+    0x214b57, 0x285b66, 0x306d77, 0x367e86, 0x3e8790, 0x49949d, 0x60a9ad,
 ];
-pub(super) const SAND_COLORS: [u32; 3] = [0x5e563b, 0x7c6c4d, 0x9b845e];
-pub(super) const PAD_COLORS: [u32; 3] = [0x3b7959, 0x78a66f, 0xafcb91];
+pub(super) const SAND_COLORS: [u32; 3] = [0x69563e, 0x8d7452, 0xa99065];
+pub(super) const PAD_COLORS: [u32; 3] = [0x4c7953, 0x89a85f, 0xbecb7e];
 
 const FIRST_SAND: u8 = WATER_COLORS.len() as u8;
 pub(super) const SURFACE_COLORS: [u32; WATER_COLORS.len() + SAND_COLORS.len()] = {
@@ -238,9 +238,9 @@ impl ShoreLap {
         if start == end {
             return None;
         }
-        let water = palette_index(mix_colors(base, 0x508b9b, 0.74), &WATER_COLORS[..5]);
+        let water = palette_index(mix_colors(base, 0x408590, 0.74), &WATER_COLORS[..5]);
         let foam = palette_index(
-            mix_colors(WATER_COLORS[water as usize], 0xb9d8d8, 0.2),
+            mix_colors(WATER_COLORS[water as usize], 0xb3ded4, 0.2),
             &WATER_COLORS,
         );
         Some(Self {
@@ -498,7 +498,7 @@ fn corner_rounding(pond: &Pond, x: i32, y: i32) -> f32 {
 fn surface_pixel(pond: &Pond, x: i32, y: i32, shore: f32) -> Option<u8> {
     let (fx, fy) = (x as f32, y as f32);
     let silt = smooth_noise(fx * 0.19 + 15.0, fy * 0.24 - 21.0);
-    let sand = mix_colors(0x887658, 0xcbaf7c, (0.54 + silt * 0.45).clamp(0.0, 1.0));
+    let sand = mix_colors(0x8e764f, 0xc2a575, (0.54 + silt * 0.45).clamp(0.0, 1.0));
     if shore <= 0.0 {
         let bank = smooth_noise(fx * 0.11 - 18.0, fy * 0.11 + 42.0);
         let distance = -shore;
@@ -513,27 +513,27 @@ fn surface_pixel(pond: &Pond, x: i32, y: i32, shore: f32) -> Option<u8> {
         if progress * progress * 1.8 + patches >= 0.825 {
             return None;
         }
-        let wet_earth = mix_colors(0x494f36, sand, (0.31 + bank * 1.45).clamp(0.12, 0.92));
+        let wet_earth = mix_colors(0x525b38, sand, (0.31 + bank * 1.45).clamp(0.12, 0.92));
         let dry_sand = mix_colors(wet_earth, sand, ((distance - 1.0) / 5.0).clamp(0.0, 0.75));
         return Some(FIRST_SAND + palette_index(dry_sand, &SAND_COLORS));
     }
     // The bed fades into opaque water, with a broad sky reflection stretching
     // across open water and fine horizontal mottling close to the bank.
     let depth = (shore / 18.0).clamp(0.0, 1.0);
-    let mut color = mix_colors(0x609f97, 0x265775, depth);
+    let mut color = mix_colors(0x67aeb0, 0x204955, depth);
     let bed_visibility = (1.0 - shore / 5.0).max(0.0);
     color = mix_colors(color, sand, bed_visibility * (0.57 + 0.19 * silt));
     let sky = smooth_noise(fx * 0.025 + fy * 0.018, fy * 0.043 + 29.0);
     let shimmer = smooth_noise(fx * 0.09, fy * 0.26 + 17.0);
     color = mix_colors(
         color,
-        0x85aebc,
+        0x8cc5c7,
         (0.13 + sky * 0.17 + shimmer * 0.065).clamp(0.02, 0.29),
     );
     for &(a, b, north) in &pond.north_edges {
         let dy = y - north;
         if (0..=4).contains(&dy) && (a - 2..=b + 2).contains(&x) {
-            color = mix_colors(color, 0x1d3e1f, (1.0 - dy as f32 / 5.0) * 0.32);
+            color = mix_colors(color, 0x294333, (1.0 - dy as f32 / 5.0) * 0.32);
             break;
         }
     }

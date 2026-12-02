@@ -235,7 +235,7 @@ impl Game {
                 boss.hp.max(0.0) as i32,
                 boss.maxhp as i32
             );
-            fb.text(2, 1, &bar, 0xff8a7a, UI_BG);
+            fb.text(2, 1, &bar, 0xff9e85, UI_BG);
         }
 
         let cards = self.tower_card_rects();
@@ -245,7 +245,7 @@ impl Game {
             let (fg, bg) = if i == self.sel && !self.observing {
                 (UI_BG, UI_GOLD)
             } else {
-                (if self.gold >= d.cost { UI_FG } else { 0x8a5a5a }, 0x2a2238)
+                (if self.gold >= d.cost { UI_FG } else { 0xd09987 }, 0x281e30)
             };
             let rect = cards[i];
             fb.text(rect.y0, rect.x0, &label, fg, bg);
@@ -582,7 +582,7 @@ impl Game {
             let (fg, bg) = if focused {
                 (UI_BG, color)
             } else {
-                (UI_FG, 0x2a2238)
+                (UI_FG, 0x281e30)
             };
             fb.text(row, left, &text, fg, bg);
         }
@@ -763,7 +763,7 @@ impl Game {
                     {
                         let dc = dirt_px(gx_, gy_);
                         if y == pph - 13 || y == pph - 12 {
-                            0x7d5535
+                            0x69563a
                         } else {
                             dc
                         }
@@ -777,7 +777,7 @@ impl Game {
                     }
                 }
             }
-            rect_outline(fb, px0, py0, px0 + cw, py0 + pph, 0x6b5a8a, full);
+            rect_outline(fb, px0, py0, px0 + cw, py0 + pph, 0x6f6086, full);
 
             let sp = sprites.get_mut(entry.key).unwrap();
             let spw = sp.w;
@@ -803,14 +803,14 @@ impl Game {
                 );
                 0
             } else {
-                ellipse_fill(fb, cxm, feet - s, 8 * s, 3 * s / 2 + 1, 0x5f5c58, pcl);
+                ellipse_fill(fb, cxm, feet - s, 8 * s, 3 * s / 2 + 1, 0x6b6051, pcl);
                 ellipse_fill(
                     fb,
                     cxm,
                     feet - 2 * s + 1,
                     7 * s,
                     (3 * s / 2 - 1).max(1),
-                    0x8a8780,
+                    0x978972,
                     pcl,
                 );
                 0

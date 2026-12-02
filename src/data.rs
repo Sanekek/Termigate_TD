@@ -79,7 +79,7 @@ pub const RAT: EnemyData = EnemyData {
     attack: 1,
     attack_cd: 1.5,
     fly: 0.0,
-    poof: [0xd8cbb0, 0x9a8c74, 0x5a5040],
+    poof: [0xd2c6ac, 0x9b8c75, 0x5c5446],
     gore_amount: 0.6,
     gore_spread: 0.6,
     lore: "A tiny, skittish scavenger. Barely a threat alone, but they come in swarms.",
@@ -95,7 +95,7 @@ pub const KIKIMORA: EnemyData = EnemyData {
     attack: 3,
     attack_cd: 1.2,
     fly: 0.0,
-    poof: [0x4b692f, 0x35372b, 0x222034],
+    poof: [0x59713f, 0x3d462e, 0x2d283c],
     gore_amount: 0.8,
     gore_spread: 0.7,
     lore: "A malicious swamp spirit and rodent terror. Fiercer than rats and inflicts heavy gate damage in hoards.",
@@ -111,7 +111,7 @@ pub const WOLF: EnemyData = EnemyData {
     attack: 6,
     attack_cd: 0.8,
     fly: 0.0,
-    poof: [0xd8cbb0, 0x9a8c74, 0x5a5040],
+    poof: [0xd2c6ac, 0x9b8c75, 0x5c5446],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Fenrir's lesser kin, hunting in the dark forests. Fast but fragile.",
@@ -127,7 +127,7 @@ pub const BOAR: EnemyData = EnemyData {
     attack: 6,
     attack_cd: 1.1,
     fly: 0.0,
-    poof: [0xd8cbb0, 0x9a8c74, 0x5a5040],
+    poof: [0xd2c6ac, 0x9b8c75, 0x5c5446],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "A sturdy wild boar. Tougher than a wolf, but no match for its legendary kin.",
@@ -143,7 +143,7 @@ pub const ERYMANTHIAN_BOAR: EnemyData = EnemyData {
     attack: 10,
     attack_cd: 1.0,
     fly: 0.0,
-    poof: [0xd8cbb0, 0x9a7a54, 0x5a4030],
+    poof: [0xd2c6ac, 0x9e8262, 0x5a4639],
     gore_amount: 2.0,
     gore_spread: 1.2,
     lore: "Bristling tusker of the old myths. Thick hide, mad charge — it never flees, and charges 50% faster below a third of its health.",
@@ -159,7 +159,7 @@ pub const BROWN_BEAR: EnemyData = EnemyData {
     attack: 16,
     attack_cd: 1.2,
     fly: 0.0,
-    poof: [0xd8cbb0, 0x9a7a54, 0x5a4030],
+    poof: [0xd2c6ac, 0x9e8262, 0x5a4639],
     gore_amount: 1.5,
     gore_spread: 1.2,
     lore: "A powerful forest bear. Slow but hard to kill. Dozes 5s after every 15s awake, taking half damage.",
@@ -175,7 +175,7 @@ pub const WEREWOLF: EnemyData = EnemyData {
     attack: 13,
     attack_cd: 0.9,
     fly: 0.0,
-    poof: [0xe0c8a0, 0x8a6a50, 0x4a3a30],
+    poof: [0xdac3a1, 0x8d7058, 0x4d4034],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Cursed man of the full moon. Tireless and hungry.",
@@ -191,7 +191,7 @@ pub const DRAUGR: EnemyData = EnemyData {
     attack: 11,
     attack_cd: 1.1,
     fly: 0.0,
-    poof: [0xc8ffff, 0x62d8e8, 0x2e6f8a],
+    poof: [0xbff4ed, 0x86d8dc, 0x397789],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Barrow guardian of the North, returning to defend its rusted treasure.",
@@ -207,7 +207,7 @@ pub const TROLL: EnemyData = EnemyData {
     attack: 22,
     attack_cd: 1.4,
     fly: 0.0,
-    poof: [0xd8e0c0, 0x7f9a52, 0x56703a],
+    poof: [0xd7e4b6, 0x90a45c, 0x657841],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Stone-skinned bridge-dweller. Slow, enormous, and cross about it.",
@@ -223,7 +223,7 @@ pub const HARPY: EnemyData = EnemyData {
     attack: 8,
     attack_cd: 0.9,
     fly: 7.0,
-    poof: [0xf0e0d0, 0xb98550, 0x7a4a30],
+    poof: [0xe7d9c6, 0xbd8b57, 0x77573e],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Storm-winged hag of the Aegean. Flies over walls; catapults cannot touch her.",
@@ -239,7 +239,7 @@ pub const BANSHEE: EnemyData = EnemyData {
     attack: 10,
     attack_cd: 1.0,
     fly: 4.0,
-    poof: [0xffffff, 0xe0d4ff, 0x62d8e8],
+    poof: [0xfff5de, 0xead5f3, 0x86d8dc],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Wailing herald of death from the Celtic marsh-mist. Drifts above the ground.",
@@ -255,7 +255,7 @@ pub const DRAKE: EnemyData = EnemyData {
     attack: 28,
     attack_cd: 1.3,
     fly: 9.0,
-    poof: [0xfff0a0, 0xff9030, 0xd23b2e],
+    poof: [0xfde6a0, 0xeb9b58, 0xdc644a],
     gore_amount: 1.0,
     gore_spread: 1.0,
     lore: "Mountain dragon of the northern sagas. Burns all it passes. A true boss.",
@@ -271,7 +271,7 @@ pub const MINOTAUR: EnemyData = EnemyData {
     attack: 85,
     attack_cd: 1.2,
     fly: 0.0,
-    poof: [0xe8d0a0, 0xa06030, 0x5a2a18],
+    poof: [0xe1cda7, 0x956948, 0x5c3b2a],
     gore_amount: 1.6,
     gore_spread: 1.3,
     lore:
@@ -288,7 +288,7 @@ pub const HYDRA: EnemyData = EnemyData {
     attack: 75,
     attack_cd: 1.3,
     fly: 0.0,
-    poof: [0xd8f0b0, 0x5f9a4a, 0x2c5a34],
+    poof: [0xd5e7a2, 0x7e9e52, 0x42633b],
     gore_amount: 2.0,
     gore_spread: 1.5,
     lore: "Many-headed swamp beast. Its wounds close whenever the defenders pause.",
@@ -304,7 +304,7 @@ pub const LICH: EnemyData = EnemyData {
     attack: 110,
     attack_cd: 1.0,
     fly: 0.0,
-    poof: [0xe0d4ff, 0x8a5ad8, 0x3a1f6a],
+    poof: [0xead5f3, 0x9f70cc, 0x4a346b],
     gore_amount: 1.8,
     gore_spread: 1.4,
     lore: "The crowned corpse of a drowned king. Raises rats from the road as he advances.",
@@ -636,21 +636,21 @@ pub const TORDER: &[TowerKind] = &[
 ];
 
 // UI colours
-pub const UI_BG: u32 = 0x120e1a;
-pub const UI_PANEL: u32 = 0x1d1828;
-pub const UI_FG: u32 = 0xd9d2e9;
-pub const UI_DIM: u32 = 0x8a819e;
+pub const UI_BG: u32 = 0x100d18;
+pub const UI_PANEL: u32 = 0x191321;
+pub const UI_FG: u32 = 0xf1e5c9;
+pub const UI_DIM: u32 = 0xbdb2a9;
 /// Dimmer than `UI_DIM`, used for locked/disabled content.
-pub const UI_LOCKED: u32 = 0x6f687e;
-/// Neutral bar behind the selected War Map row.
-pub const UI_SELECT: u32 = 0x3a3448;
-pub const UI_GOLD: u32 = 0xe8c872;
-pub const UI_RED: u32 = 0xe8604c;
+pub const UI_LOCKED: u32 = 0x93879b;
+/// Background of the selected War Map row.
+pub const UI_SELECT: u32 = 0x352644;
+pub const UI_GOLD: u32 = 0xefc576;
+pub const UI_RED: u32 = 0xf5876d;
 /// Enemy spawn markers in the War Map preview.
-pub const UI_SPAWN: u32 = 0xb71c1c;
+pub const UI_SPAWN: u32 = 0xd05b52;
 /// Gate marker in the War Map preview.
-pub const UI_GATE: u32 = 0x5a8cff;
-pub const UI_GREEN: u32 = 0x8fd694;
-pub const UI_CYAN: u32 = 0x7fdcea;
+pub const UI_GATE: u32 = 0x83b4df;
+pub const UI_GREEN: u32 = 0xacce82;
+pub const UI_CYAN: u32 = 0x91d7ce;
 
 pub const TILE: i32 = 16;

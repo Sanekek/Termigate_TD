@@ -44,10 +44,10 @@ impl Game {
         let rx = (right - left) / 2 - 2;
         let ry = (bottom - top) / 2 - 5;
         let bevel = (ry / 2).clamp(2, 7);
-        let edge = stone(0x675d54);
-        let face = stone(0x8c7d6e);
-        let cap = stone(0xc5b79f);
-        let light = stone(0xe2d2b3);
+        let edge = stone(0x786652);
+        let face = stone(0xa38a6e);
+        let cap = stone(0xd5c1a0);
+        let light = stone(0xeddaba);
 
         // Offset the front masonry below the coping to show the basin's height.
         for (offset, color) in [(5, edge), (4, face), (1, edge), (-1, cap)] {
@@ -68,8 +68,8 @@ impl Game {
         let pool_rx = rx - 3;
         let pool_ry = ry - 2;
         let pool_bevel = (bevel - 1).max(1);
-        let lip = water(0x315d63, 0x233c4d);
-        let deep = water(0x286e7a, 0x204e67);
+        let lip = water(0x286573, 0x243e52);
+        let deep = water(0x317d89, 0x255368);
         for dy in -ry..=0 {
             let half = octagon_half_width(rx, ry, bevel, dy);
             let width = if dy == -ry { half } else { 1 };
@@ -93,7 +93,7 @@ impl Game {
             rect_fill(fb, cx - half, y, cx + half + 1, y + 1, lip, clip);
             if dy.abs() < pool_ry {
                 let color = if dy <= -pool_ry + 2 {
-                    water(0x245e6c, 0x1d4359)
+                    water(0x296676, 0x25485e)
                 } else {
                     deep
                 };
@@ -101,7 +101,7 @@ impl Game {
             }
         }
 
-        let crest = water(0x65a9a2, 0x477e91);
+        let crest = water(0x75c3bb, 0x538e9e);
         for (dx, dy, rate, phase_offset) in [
             (-17, -6, 1.15, 0.6),
             (-18, 0, 1.40, 2.2),
@@ -124,7 +124,7 @@ impl Game {
                     put_blended(fb, cx + x, y, crest, opacity, clip);
                     if !self.night && dx < 0 && offset == 1 && pulse > 0.85 {
                         let gleam = (pulse - 0.85) * 1.6;
-                        put_blended(fb, cx + x, y, 0xe2e5bb, gleam, clip);
+                        put_blended(fb, cx + x, y, 0xe1e6b8, gleam, clip);
                     }
                 }
             }
@@ -132,10 +132,10 @@ impl Game {
 
         let cascade_y = cy - 2;
         let bowl_y = cascade_y - 5;
-        let surface = water(0x488f90, 0x356e80);
-        let flow = water(0x7ac8bf, 0x65aabb);
-        let foam = water(0xd8f3dc, 0xb7dfe6);
-        let ripple_color = water(0x448887, 0x326b7b);
+        let surface = water(0x4c9e9a, 0x386e83);
+        let flow = water(0x82d0c4, 0x6ab5c5);
+        let foam = water(0xd8f1db, 0xb6e0e5);
+        let ripple_color = water(0x48908f, 0x356981);
 
         // Offset the submerged shadow toward the shaded side of the pedestal.
         ellipse_fill(fb, cx + 2, cascade_y + 6, 8, 2, lip, clip);

@@ -188,7 +188,7 @@ impl Game {
                 .saturating_sub(inner_left + 1);
             if title_room >= 8 {
                 let title = Self::fit_hub_text(selected_tree.title, title_room);
-                fb.text(progress_row, inner_left, &title, 0xb8aec8, UI_PANEL);
+                fb.text(progress_row, inner_left, &title, 0xc7b7cd, UI_PANEL);
             }
             // A faint vertical hint that both trees live in this one list.
             let room_after_badge = inner_right
@@ -437,7 +437,7 @@ impl Game {
         let (content_color, prefix_color, cost_color) = match status {
             NodeStatus::Owned => (UI_GREEN, UI_DIM, UI_DIM),
             NodeStatus::Ready => (UI_FG, tree.accent, UI_GOLD),
-            NodeStatus::Unaffordable { .. } => (0xb8aec8, UI_DIM, UI_RED),
+            NodeStatus::Unaffordable { .. } => (0xc7b7cd, UI_DIM, UI_RED),
             NodeStatus::Locked { .. } => (HUB_LOCKED, HUB_LOCKED, HUB_LOCKED),
         };
         let content_color = if selected && !matches!(status, NodeStatus::Owned) {

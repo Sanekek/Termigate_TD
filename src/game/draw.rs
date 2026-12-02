@@ -15,14 +15,14 @@ use super::pond::{
 };
 use super::{Game, Scene, TOWER_RANGE_HEIGHT_RATIO};
 
-const ENEMY_DAMAGE_TINT: u32 = 0x5a0010;
-const PLACEMENT_OK: u32 = 0xfff0a0;
-const PLACEMENT_BLOCKED: u32 = 0xe8604c;
-const PLACEMENT_UNAFFORDABLE: u32 = 0xa8a8a8;
-const TOWER_HOVER_RANGE: u32 = 0x5aa8ff;
-const TARGET_MARKER: u32 = 0xff3b30;
-const RIFT_PULSE: u32 = 0x5e2c92;
-const RIFT_RITUAL: u32 = 0x9c3268;
+const ENEMY_DAMAGE_TINT: u32 = 0x68222a;
+const PLACEMENT_OK: u32 = 0xfde6a0;
+const PLACEMENT_BLOCKED: u32 = UI_RED;
+const PLACEMENT_UNAFFORDABLE: u32 = 0xb3b3b3;
+const TOWER_HOVER_RANGE: u32 = 0x7acbe7;
+const TARGET_MARKER: u32 = 0xfa6f5c;
+const RIFT_PULSE: u32 = 0x67448d;
+const RIFT_RITUAL: u32 = 0xaf4c7d;
 
 /// Colour for the placement frame, range ellipse and barracks spawn marker.
 pub(in crate::game) fn placement_color(buildable: bool, affordable: bool) -> u32 {
@@ -559,7 +559,7 @@ impl Game {
         let scale = fb.coord_scale;
         // Follow the background's sampling grid as the camera moves. Only the
         // wet channels catch the traveling red pulse, beneath all scenery.
-        let blood_glint = if night { 0x9c3544 } else { 0xb03e38 };
+        let blood_glint = if night { 0xa14756 } else { 0xb34c3e };
         for &(wx, wy, phase) in &self.spawn_blood {
             let (x, y) = (ox + wx, oy + wy);
             if x.rem_euclid(scale) == 0 && y.rem_euclid(scale) == 0 && clip.contains(x, y) {
@@ -783,12 +783,12 @@ impl Game {
                     for tx_ in [3i32, 12] {
                         let fx_ = x0 + tx_;
                         let fy_ = y0 + 8;
-                        put(fb, fx_, fy_, self.night_c(0x57331c), clip);
+                        put(fb, fx_, fy_, self.night_c(0x553a28), clip);
                         let f = (t * 14.0 + tx_ as f32) as i32 % 3;
-                        put(fb, fx_, fy_ - 1, 0xffe080, clip);
-                        put(fb, fx_, fy_ - 2, 0xffa030, clip);
-                        put(fb, fx_ + f - 1, fy_ - 2, 0xff8020, clip);
-                        put(fb, fx_, fy_ - 3 - (f & 1), 0xff6020, clip);
+                        put(fb, fx_, fy_ - 1, 0xfcd487, clip);
+                        put(fb, fx_, fy_ - 2, 0xffaf5b, clip);
+                        put(fb, fx_ + f - 1, fy_ - 2, 0xf38f43, clip);
+                        put(fb, fx_, fy_ - 3 - (f & 1), 0xe37a3e, clip);
                         lights.push(Light {
                             x: fx_,
                             y: fy_ - 2,
@@ -1073,7 +1073,7 @@ impl Game {
 
         const CREST: [u8; 16] = [4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3];
         const GUST: [u8; 8] = [2, 2, 3, 4, 4, 3, 2, 2];
-        let sheen = color_value(self.night_c(0x90bfd4)) as f32;
+        let sheen = color_value(self.night_c(0x93c9cb)) as f32;
         let first = art
             .breeze
             .partition_point(|b| b.y + BreezeRipples::HEIGHT <= y0);
@@ -1098,7 +1098,7 @@ impl Game {
             }
         }
 
-        let highlight = color_value(self.night_c(0xa2d5e0)) as f32;
+        let highlight = color_value(self.night_c(0xb3e0d9)) as f32;
         let feather = 0.8 + 0.5 * scale as f32;
         for ripple in &art.ripples {
             let age = water_tick.wrapping_add(ripple.phase) % RIPPLE_PERIOD;
@@ -1189,7 +1189,7 @@ impl Game {
 
         // Scenery & structure reflections (trees, rocks, bushes, walls) on northern shore
         // 1. Walls directly north of the pond
-        let wall_tone = color_value(self.night_c(0x7c776d)) as f32;
+        let wall_tone = color_value(self.night_c(0x8d7e66)) as f32;
         for &(wx, wy) in &art.walls {
             let wall_base_y = (wy + 1) * TILE;
             for dy in 1..=8 {
@@ -1207,7 +1207,7 @@ impl Game {
 
         // 2. Decor items (trees, rocks, bushes)
         if let Some(ref mut sm) = sprites {
-            let tint = color_value(self.night_c(0x276063)) as f32;
+            let tint = color_value(self.night_c(0x376064)) as f32;
             for &index in &art.decor {
                 let d = &self.world.decor[index];
                 if let Some(sp) = sm.get_mut(d.name) {
@@ -1314,7 +1314,7 @@ impl Game {
             }
             TowerKind::Archer => {
                 if recoil > 0.12 {
-                    put(fb, x0 + 8, y0 + 8, 0xffffff, clip);
+                    put(fb, x0 + 8, y0 + 8, 0xfff5de, clip);
                 }
                 lights.push(Light {
                     x: x0 + 7,
@@ -1449,11 +1449,11 @@ impl Game {
         let px = sp.get(frame, e.flip, night, false);
         let hp_fraction = e.hp / e.maxhp;
         let y0 = yb - sph + 1 - lift + emerge_rise;
-        let emerge_shadow = 0x1a1022;
+        let emerge_shadow = 0x2b2038;
         let emerge_tint = |color: u32| mix_colors(color, emerge_shadow, (1.0 - emerge) * 0.78);
         let slow_tint = |color: u32| {
             if e.slow_timer > 0.0 {
-                mix_colors(color, 0x7fd8ff, 0.22)
+                mix_colors(color, 0x94d7ea, 0.22)
             } else {
                 color
             }
@@ -1521,11 +1521,11 @@ impl Game {
             let bar_x = center_x - BAR_WIDTH / 2;
             let frac = (e.hp / e.maxhp).clamp(0.0, 1.0);
             let color = if frac > 0.5 {
-                0x6fd04a
+                0xb0d16e
             } else if frac > 0.25 {
-                0xf0c030
+                0xefc75f
             } else {
-                0xe0402e
+                0xf07b63
             };
 
             rect_fill(
@@ -1534,7 +1534,7 @@ impl Game {
                 bar_pixel_y,
                 bar_x + BAR_WIDTH,
                 bar_pixel_y + 1,
-                0x120e1a,
+                UI_BG,
                 clip,
             );
             rect_fill(
@@ -1555,7 +1555,7 @@ impl Game {
                     text_x.max(0) as usize,
                     hp,
                     color,
-                    0x120e1a,
+                    UI_BG,
                 );
             }
         }
@@ -1575,7 +1575,7 @@ impl Game {
                 bar_pixel_y,
                 bar_x + BAR_WIDTH,
                 bar_pixel_y + 1,
-                0x120e1a,
+                UI_BG,
                 clip,
             );
             rect_fill(
@@ -1584,7 +1584,7 @@ impl Game {
                 bar_pixel_y,
                 bar_x + (BAR_WIDTH as f32 * frac).max(1.0) as i32,
                 bar_pixel_y + 1,
-                0x4a9cff,
+                0x7cb8dc,
                 clip,
             );
             if self.show_enemy_hp {
@@ -1595,8 +1595,8 @@ impl Game {
                     (bar_y / 2).max(0) as usize,
                     text_x.max(0) as usize,
                     hp,
-                    0x4a9cff,
-                    0x120e1a,
+                    0x7cb8dc,
+                    UI_BG,
                 );
             }
         }
@@ -1616,7 +1616,7 @@ impl Game {
             let color = if a > 0.3 {
                 f.color
             } else {
-                mix_colors(f.color, 0x303030, 0.5)
+                mix_colors(f.color, 0x3b3e37, 0.5)
             };
             for (offset, ch) in f.text.chars().enumerate() {
                 let char_col = col + offset as i32;
@@ -1651,11 +1651,11 @@ impl Game {
                 let (px, py) = (ox + *x as i32, oy + *y as i32);
                 for i in 0..5i32 {
                     let c = if i == 0 {
-                        0xcfd2da
+                        0xd5c8ae
                     } else if i < 4 {
-                        0xb98550
+                        0xbd8b57
                     } else {
-                        0xf4f1e8
+                        0xf9ecd1
                     };
                     put(
                         fb,
@@ -1672,22 +1672,22 @@ impl Game {
                 ellipse_shade(fb, px, py, 3, 1, 0.55, clip);
                 let (bx, by) = (px, py - hh);
                 for &(ddx, ddy, c) in &[
-                    (-1i32, -2i32, 0x8b909eu32),
-                    (0, -2, 0xb2afa6),
-                    (1, -2, 0x8b909e),
-                    (-2, -1, 0x76736f),
-                    (-1, -1, 0xcfd2da),
-                    (0, -1, 0xb2afa6),
-                    (1, -1, 0x8b909e),
-                    (2, -1, 0x585d6f),
-                    (-2, 0, 0x76736f),
-                    (-1, 0, 0x8b909e),
-                    (0, 0, 0x76736f),
-                    (1, 0, 0x585d6f),
-                    (2, 0, 0x363a4d),
-                    (-1, 1, 0x585d6f),
-                    (0, 1, 0x363a4d),
-                    (1, 1, 0x363a4d),
+                    (-1i32, -2i32, 0xa09884u32),
+                    (0, -2, 0xc2b49a),
+                    (1, -2, 0xa09884),
+                    (-2, -1, 0x867962),
+                    (-1, -1, 0xd5c8ae),
+                    (0, -1, 0xc2b49a),
+                    (1, -1, 0xa09884),
+                    (2, -1, 0x73746c),
+                    (-2, 0, 0x867962),
+                    (-1, 0, 0xa09884),
+                    (0, 0, 0x867962),
+                    (1, 0, 0x73746c),
+                    (2, 0, 0x444b4b),
+                    (-1, 1, 0x73746c),
+                    (0, 1, 0x444b4b),
+                    (1, 1, 0x444b4b),
                 ] {
                     put(
                         fb,
@@ -1877,7 +1877,7 @@ impl Game {
         if k == TowerKind::Barracks && ok && !observing {
             if let Some((path_x, path_y)) = self.world.closest_path_tile(tile) {
                 let blocked = self.barracks_spawn_tile_occupied((path_x, path_y));
-                let marker_color = if blocked { 0xe8604c } else { col };
+                let marker_color = if blocked { PLACEMENT_BLOCKED } else { col };
                 let marker_opacity = if blocked { 1.0 } else { 0.5 };
                 draw_spawn_marker(
                     fb,
