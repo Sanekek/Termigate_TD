@@ -245,6 +245,7 @@ pub struct Game {
     pub observing: bool, // observation mode: inspect towers instead of building
     pub observed_tower: Option<(i32, i32)>,
     pub gallery_scroll: i32, // first visible card row in gallery scenes
+    gallery_from_hub: bool,
     pub gold: i32,
     pub lives: i32,
     pub kills: i32,
@@ -364,6 +365,7 @@ impl Game {
             observing: false,
             observed_tower: None,
             gallery_scroll: 0,
+            gallery_from_hub: false,
             gold: 200,
             lives: BASE_LIVES,
             kills: 0,
@@ -594,11 +596,11 @@ impl Game {
         }
     }
 
-    /// Switch to a non-hub view. This is the only supported way to change
-    /// scenes; it also restores the battle world when leaving the hub.
+    /// Switch views, returning from galleries to their originating scene.
     pub fn go_to_scene(&mut self, scene: Scene) {
         self.close_menu();
         match scene {
+            Scene::Battle if self.in_hub_gallery() => self.open_kingdom(),
             // Returning to the battlefield with no live run starts the next
             // objective instead of showing an abandoned board.
             Scene::Battle => self.open_battle(),
@@ -623,8 +625,9 @@ impl Game {
         if !scene.is_gallery() {
             return;
         }
-        // Galleries are part of the battle-side flow. Restore the battle world
-        // immediately so a later "battle" tab can never inherit the hub map.
+        if !self.scene.is_gallery() {
+            self.gallery_from_hub = self.scene == Scene::Hub;
+        }
         self.enter_battle_world();
         self.close_tower_menu();
         self.close_hub_upgrade_menu();
@@ -634,6 +637,10 @@ impl Game {
         self.clear_hub_hover();
         self.scene = scene;
         self.gallery_scroll = 0;
+    }
+
+    fn in_hub_gallery(&self) -> bool {
+        self.scene.is_gallery() && self.gallery_from_hub
     }
 
     pub fn open_kingdom(&mut self) {

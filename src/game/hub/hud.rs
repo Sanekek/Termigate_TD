@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use crate::campaign::{upgrade_tree, CampaignBuilding};
+use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{TILE, UI_BG, UI_CYAN, UI_DIM, UI_FG, UI_GOLD};
 use crate::game::{CellRect, Game};
 use crate::gfx::*;
@@ -96,11 +96,19 @@ impl Game {
         }
 
         fb.text(0, 1, " KINGDOM HUB ", UI_BG, UI_GOLD);
-        let owned = CampaignBuilding::ALL
-            .iter()
-            .filter(|building| self.campaign.level(**building) > 0)
-            .count();
-        let stats = format!("Peasants {}  Built {owned}/4", self.campaign.currency);
+        let mut purchased = 0;
+        let mut total = 0;
+        for building in CampaignBuilding::ALL {
+            for kind in UpgradeTreeKind::ALL {
+                let (tree_purchased, tree_total) = self.campaign.tree_progress_in(building, kind);
+                purchased += tree_purchased;
+                total += tree_total;
+            }
+        }
+        let stats = format!(
+            "Peasants {}  Upgrades {purchased}/{total}",
+            self.campaign.currency
+        );
         fb.text(0, 16, &stats, UI_GOLD, UI_BG);
         let cleared = (0..LEVELS.len())
             .filter(|&index| self.campaign.level_cleared(index))
@@ -151,7 +159,7 @@ impl Game {
                 )
             }
         } else if ready > 0 {
-            format!("{ready} upgrade(s) affordable - press Tab to jump to the next")
+            format!("Affordable upgrades  {ready}")
         } else {
             "Clear a new battlefield or play Endless to earn peasants.".to_string()
         };
@@ -199,9 +207,14 @@ impl Game {
             self.hub_text(fb, toast_row, &self.toast.0, UI_GOLD);
         }
 
-        self.draw_nav_bar(
+        self.draw_nav_bar_with_shortcuts(
             fb,
-            Some("1-4 building | G gate | M war map | Tab next upgrade | Enter open | Esc menu"),
+            &[
+                (" 1–4 ", "Building"),
+                (" M ", "War Map"),
+                (" Enter ", "Open"),
+            ],
+            &[("1–4", "Plot"), ("M", "War Map"), ("Enter", "Open")],
         );
     }
 

@@ -209,7 +209,7 @@ fn pal(ch: char) -> Option<u32> {
         '(' => Some(0x6b6150),
         ')' => Some(0xc88278),
         '+' => Some(0x98916f),
-        ';' => Some(0x684032),
+        ';' => Some(0x613c2f),
         '[' => Some(0xda9cb8),
         ']' => Some(0xa4668a),
         '{' => Some(0x4b435f),
@@ -217,7 +217,7 @@ fn pal(ch: char) -> Option<u32> {
         ':' => Some(0x8f5547),
         '?' => Some(UI_FG),
         '~' => Some(0xe7bdac),
-        '=' => Some(0x6c4130),
+        '=' => Some(0x653d2d),
         '<' => Some(0x58364e),
         '>' => Some(0x3d443c),
         '0' => Some(0x7f9560),
@@ -485,7 +485,7 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         "..==DAA8D..",
         ".DAAADDDQQ8",
         "=DDDAADDDQD",
-        ".BBDDDDBB<<",
+        ".==DDDD==<<",
         ".=D===D==..",
         "..D.=.D.=..",
         "..>.>.>.>..",
@@ -495,7 +495,7 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         "..==DAA8D..",
         ".DAAADDDQQ8",
         "=DDDAADDDQD",
-        ".BBDDDDBB<<",
+        ".==DDDD==<<",
         ".=D===D==..",
         "..>.=.>.=..",
         "....>...>..",
@@ -505,7 +505,7 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         "..==DAA8D..",
         ".DAAADDDQQ8",
         "=DDDAADDDQD",
-        ".BBDDDDBB<<",
+        ".==DDDD==<<",
         ".=D===D==..",
         "..D.=.D.=..",
         "..>.>.>.>..",
@@ -515,7 +515,7 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         "..==DAA8D..",
         ".DAAADDDQQ8",
         "=DDDAADDDQD",
-        ".BBDDDDBB<<",
+        ".==DDDD==<<",
         ".=D===D==..",
         "..D.>.D.>..",
         "..>...>....",
@@ -1767,7 +1767,7 @@ mod tests {
             .collect();
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[1], frames[2]);
-        for color in [0x8f5547, 0x684032, 0x704436, UI_FG] {
+        for color in [0x8f5547, 0x613c2f, 0x704436, UI_FG] {
             assert!(
                 frames[0]
                     .iter()
@@ -1815,7 +1815,7 @@ mod tests {
         assert_eq!(frames[3].iter().map(|&(_, y, _)| y).min(), Some(0));
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[2], frames[3]);
-        for color in [0x8f5547, 0x704436, 0x684032, 0xb34339, UI_FG, 0xe7bdac] {
+        for color in [0x8f5547, 0x704436, 0x613c2f, 0xb34339, UI_FG, 0xe7bdac] {
             assert!(
                 frames[0]
                     .iter()
@@ -1847,7 +1847,7 @@ mod tests {
         assert_eq!(frames[0], frames[2]);
         assert_ne!(frames[0], frames[1]);
         assert_ne!(frames[2], frames[3]);
-        for color in [0x6c4130, 0x704436, 0x58364e, 0x3d443c, 0x000000] {
+        for color in [0x653d2d, 0x704436, 0x58364e, 0x3d443c, 0x000000] {
             assert!(
                 frames[0]
                     .iter()

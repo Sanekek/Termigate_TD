@@ -289,9 +289,8 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
             "2" => game.focus_hub_building(1),
             "3" => game.focus_hub_building(2),
             "4" => game.focus_hub_building(3),
-            "0" | "g" | "G" => game.focus_hub_gate(),
+            "0" => game.focus_hub_gate(),
             "m" | "M" => game.open_war_table(),
-            "tab" | "u" | "U" => game.hub_next_ready_upgrade(),
             "n" => game.night = !game.night,
             "enter" | "space" => game.activate_hub_focus(),
             _ => {}
@@ -1607,19 +1606,14 @@ mod tests {
 
         assert!(click_rect(&mut game, tabs[1].1));
         assert_eq!(game.scene, Scene::Bestiary);
-        // Leaving the hub restores the battle world immediately.
         assert_eq!(game.world.castle, battle_castle);
         assert_eq!(game.world.segs.len(), battle_segments);
 
-        // In a gallery, the strip is the battle/bestiary/armory strip again.
+        // The first gallery tab returns to the courtyard.
         let view_tabs = game.view_tab_rects();
         assert!(click_rect(&mut game, view_tabs[0].1));
-        assert_eq!(game.scene, Scene::Battle);
-        assert_eq!(game.world.castle, battle_castle);
-        assert_eq!(game.world.segs.len(), battle_segments);
-
-        // The hub world is still intact when we go back.
-        game.open_kingdom();
+        assert_eq!(game.scene, Scene::Hub);
+        assert!(!game.run_started);
         assert_eq!(game.world.castle, hub_castle);
         assert!(game.world.segs.is_empty());
 
@@ -1627,6 +1621,28 @@ mod tests {
         handle_event(&mut game, &Event::Key("m".into()));
         assert!(game.war_table_open());
         assert_eq!(game.scene, Scene::Hub);
+    }
+
+    #[test]
+    fn keyboard_tab_cycle_returns_hub_galleries_to_the_courtyard() {
+        for (entry, key, next_view) in [(1, "tab", Scene::Armory), (2, "backtab", Scene::Bestiary)]
+        {
+            let mut game = Game::new(128, 43);
+            game.open_kingdom();
+            let hub_castle = game.world.castle;
+            handle_event(&mut game, &Event::Key("esc".into()));
+            for _ in 0..entry {
+                handle_event(&mut game, &Event::Key("down".into()));
+            }
+            handle_event(&mut game, &Event::Key("enter".into()));
+
+            handle_event(&mut game, &Event::Key(key.into()));
+            assert_eq!(game.scene, next_view);
+            handle_event(&mut game, &Event::Key(key.into()));
+            assert_eq!(game.scene, Scene::Hub);
+            assert_eq!(game.world.castle, hub_castle);
+            assert!(!game.run_started);
+        }
     }
 
     #[test]

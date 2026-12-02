@@ -193,31 +193,11 @@ impl Game {
         }
     }
 
-    /// Select the gate by hotkey (G / 0) and bring it into view.
+    /// Select the gate and bring it into view.
     pub fn focus_hub_gate(&mut self) {
         self.clear_hub_hover();
         self.campaign.selected = None;
         self.reveal_hub_focus();
-    }
-
-    /// Jump to the next affordable upgrade across all plots. This is the
-    /// one-key answer to "I have peasants, what can I improve?".
-    pub fn hub_next_ready_upgrade(&mut self) {
-        let start = self
-            .campaign
-            .selected
-            .map(|building| building.index())
-            .unwrap_or(3);
-        for offset in 1..=CampaignBuilding::ALL.len() {
-            let building = CampaignBuilding::ALL[(start + offset) % CampaignBuilding::ALL.len()];
-            if self.campaign.ready_node_count_all(building) > 0 {
-                self.clear_hub_hover();
-                self.campaign.selected = Some(building);
-                self.open_hub_upgrade_menu(building);
-                return;
-            }
-        }
-        self.say("No affordable upgrade - clear a level for peasants");
     }
 
     pub fn hub_ready_upgrade_total(&self) -> usize {

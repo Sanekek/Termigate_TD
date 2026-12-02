@@ -380,11 +380,12 @@ fn chapel_bonus_applies_once_per_run_and_the_hub_abandons_the_run() {
     assert!(!game.has_live_run());
     assert_eq!(game.scene, Scene::Hub);
 
-    // A detour through a gallery and back starts a fresh run, not the old one.
+    // Visiting a gallery from the hub leaves the campaign between runs.
     game.go_to_scene(Scene::Bestiary);
     assert!(!game.has_live_run());
     game.go_to_scene(Scene::Battle);
-    assert_eq!(game.lives, 25);
+    assert_eq!(game.scene, Scene::Hub);
+    assert!(!game.has_live_run());
 
     // A fresh run applies the campaign bonus again.
     game.restart_level();
@@ -1101,6 +1102,30 @@ fn battle_darkness_keeps_roads_lit_and_darkens_the_far_wilds() {
     );
     let far = (far.0 & !1, far.1 & !1);
     assert_eq!(sample(far.0, far.1), 0x604020);
+}
+
+#[test]
+fn hub_hud_counts_purchased_tower_and_kingdom_upgrades() {
+    let (cols, rows) = (72, 24);
+    let mut game = Game::new(cols, rows);
+    game.open_kingdom();
+    game.campaign = Default::default();
+    game.campaign.currency = 100;
+    let mut screen = Screen::new(cols, rows);
+
+    game.draw_kingdom_ui(&mut screen);
+    assert!(text_position_on_row(&screen, 0, "Upgrades 0/58").is_some());
+
+    let building = CampaignBuilding::TrainingCamp;
+    game.campaign.purchase_node(building, 0).unwrap();
+    game.campaign.purchase_node(building, 1).unwrap();
+    game.campaign
+        .purchase_node_in(building, UpgradeTreeKind::Kingdom, 0)
+        .unwrap();
+
+    screen.tx.clear();
+    game.draw_kingdom_ui(&mut screen);
+    assert!(text_position_on_row(&screen, 0, "Upgrades 3/58").is_some());
 }
 
 #[test]

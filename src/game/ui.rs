@@ -10,15 +10,16 @@ use super::draw::blit_scaled_sprite_pixels;
 use super::{CellRect, Game};
 
 const MENU_ICON: &str = "[menu]";
-const BATTLE_MENU_CAP: &str = " Esc ";
-const BATTLE_MENU_LABEL: &str = "Menu";
-const BATTLE_SHORTCUT_BG: u32 = 0x34323a;
+const MENU_CAP: &str = " Esc ";
+const MENU_LABEL: &str = "Menu";
+const SHORTCUT_BG: u32 = 0x34323a;
 const TOWER_DESCRIPTION_FG: u32 = 0xa59b94;
 const VIEW_TABS: [&str; 3] = ["[battle]", "[bestiary]", "[armory]"];
+const HUB_GALLERY_TABS: [&str; 3] = ["[hub]", "[bestiary]", "[armory]"];
 const HUB_TABS: [&str; 3] = ["[war map]", "[bestiary]", "[armory]"];
 
 fn draw_shortcut(fb: &mut Screen, row: usize, col: usize, cap: &str, label: &str) {
-    fb.text_bold(row, col, cap, UI_DIM, BATTLE_SHORTCUT_BG);
+    fb.text_bold(row, col, cap, UI_DIM, SHORTCUT_BG);
     fb.text(row, col + cap.chars().count() + 1, label, UI_FG, UI_BG);
 }
 
@@ -37,10 +38,10 @@ impl Game {
 
     pub fn menu_icon_rect(&self) -> CellRect {
         let row = self.viewport_rows.saturating_sub(1);
-        let width = if self.scene == super::Scene::Battle {
-            BATTLE_MENU_CAP.len() + 1 + BATTLE_MENU_LABEL.len()
-        } else {
+        let width = if self.scene.is_gallery() {
             MENU_ICON.len()
+        } else {
+            MENU_CAP.len() + 1 + MENU_LABEL.len()
         };
         CellRect {
             x0: 0,
@@ -52,20 +53,32 @@ impl Game {
 
     pub(super) fn draw_menu_icon(&self, fb: &mut Screen) {
         let row = self.menu_icon_rect().y0;
-        if self.scene == super::Scene::Battle {
-            draw_shortcut(fb, row, 0, BATTLE_MENU_CAP, BATTLE_MENU_LABEL);
-        } else {
+        if self.scene.is_gallery() {
             let (fg, bg) = if self.menu_open() {
                 (UI_BG, UI_GOLD)
             } else {
                 (UI_GOLD, UI_PANEL)
             };
             fb.text(row, 0, MENU_ICON, fg, bg);
+        } else {
+            draw_shortcut(fb, row, 0, MENU_CAP, MENU_LABEL);
         }
     }
 
     pub fn view_tab_rects(&self) -> Vec<(usize, CellRect)> {
-        Self::tab_rects(&VIEW_TABS, self.viewport_cols, self.viewport_rows)
+        Self::tab_rects(
+            self.view_tab_labels(),
+            self.viewport_cols,
+            self.viewport_rows,
+        )
+    }
+
+    fn view_tab_labels(&self) -> &[&str; 3] {
+        if self.in_hub_gallery() {
+            &HUB_GALLERY_TABS
+        } else {
+            &VIEW_TABS
+        }
     }
 
     /// Hub navigation strip. War Map replaces the battle tab, because the gate
@@ -166,6 +179,37 @@ impl Game {
         });
     }
 
+    pub(in crate::game) fn draw_nav_bar_with_shortcuts(
+        &self,
+        fb: &mut Screen,
+        padded: &[(&str, &str)],
+        compact: &[(&str, &str)],
+    ) {
+        const PADDED_GAP: usize = 3;
+        const COMPACT_GAP: usize = 2;
+        let padded_width = padded
+            .iter()
+            .map(|(cap, label)| cap.chars().count() + 1 + label.chars().count())
+            .sum::<usize>()
+            + PADDED_GAP * padded.len().saturating_sub(1);
+        self.draw_nav_bar_with_help(fb, |fb, row, mut col, room| {
+            let end = col + room;
+            let (shortcuts, gap) = if room >= padded_width {
+                (padded, PADDED_GAP)
+            } else {
+                (compact, COMPACT_GAP)
+            };
+            for &(cap, label) in shortcuts {
+                let width = cap.chars().count() + 1 + label.chars().count();
+                if col + width > end {
+                    break;
+                }
+                draw_shortcut(fb, row, col, cap, label);
+                col += width + gap;
+            }
+        });
+    }
+
     fn draw_nav_bar_with_help(
         &self,
         fb: &mut Screen,
@@ -195,7 +239,7 @@ impl Game {
         let (labels, tabs) = if hub {
             (&HUB_TABS[..], self.hub_tab_rects())
         } else {
-            (&VIEW_TABS[..], self.view_tab_rects())
+            (&self.view_tab_labels()[..], self.view_tab_rects())
         };
         let tabs_start = tabs.first().map_or(self.viewport_cols, |(_, rect)| rect.x0);
         let room = tabs_start.saturating_sub(1).saturating_sub(content_x);
@@ -341,37 +385,16 @@ impl Game {
         if self.tower_menu_open() {
             self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
         } else {
-            self.draw_nav_bar_with_help(fb, |fb, row, mut col, room| {
-                let end = col + room;
-                let enter = if self.observing { "Inspect" } else { "Build" };
-                let padded = [
+            let enter = if self.observing { "Inspect" } else { "Build" };
+            self.draw_nav_bar_with_shortcuts(
+                fb,
+                &[
                     (" Enter ", enter),
                     (" 1–4 ", "Select tower"),
                     (" Shift+arrows ", "Pan"),
-                ];
-                const GAP: usize = 3;
-                let padded_width = padded
-                    .iter()
-                    .map(|(cap, label)| cap.chars().count() + 1 + label.len())
-                    .sum::<usize>()
-                    + GAP * (padded.len() - 1);
-                let (shortcuts, gap) = if room >= padded_width {
-                    (padded, GAP)
-                } else {
-                    (
-                        [("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
-                        2,
-                    )
-                };
-                for (cap, label) in shortcuts {
-                    let width = cap.chars().count() + 1 + label.len();
-                    if col + width > end {
-                        break;
-                    }
-                    draw_shortcut(fb, row, col, cap, label);
-                    col += width + gap;
-                }
-            });
+                ],
+                &[("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
+            );
         }
     }
 

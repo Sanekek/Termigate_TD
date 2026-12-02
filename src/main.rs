@@ -398,7 +398,7 @@ fn main() {
                 println!("Leaving a battle for the hub ends that run; campaign progress is kept.");
                 println!("A new run starts in the Prepare phase; wave 1 arrives only when you");
                 println!("press e / click the wave bar, so you can build and upgrade first.");
-                println!("Hub keys: 1-4 plots, G gate, M War Map, Tab next affordable upgrade,");
+                println!("Hub keys: 1-4 plots, M War Map.");
                 println!("Enter opens the focused plot, arrow keys move, Esc opens the menu.");
                 println!("Tree keys: arrows move (left/right = parent/child), Enter unlocks, Tab");
                 println!(
