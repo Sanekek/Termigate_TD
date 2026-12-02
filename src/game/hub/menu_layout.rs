@@ -315,6 +315,16 @@ pub(super) struct HubUpgradeLayout {
 impl Game {
     // Layout
 
+    pub(in crate::game) fn hub_upgrade_panel_width(cols: usize) -> usize {
+        if cols >= 92 {
+            88
+        } else if cols >= 48 {
+            cols.saturating_sub(2)
+        } else {
+            cols
+        }
+    }
+
     pub(super) fn hub_upgrade_layout_for(
         &self,
         building: CampaignBuilding,
@@ -349,14 +359,7 @@ impl Game {
             (HubMenuMode::Tiny, max_height)
         };
 
-        let width = if cols >= 92 {
-            88
-        } else if cols >= 48 {
-            cols.saturating_sub(2)
-        } else {
-            cols
-        };
-        let width = width.min(cols);
+        let width = Self::hub_upgrade_panel_width(cols);
         let height = height.min(rows);
         let x0 = cols.saturating_sub(width) / 2;
         let y0 = rows.saturating_sub(height) / 2;
@@ -434,6 +437,14 @@ impl Game {
             && self
                 .hub_upgrade_layout()
                 .is_some_and(|layout| layout.panel.contains(col, row))
+    }
+
+    pub(in crate::game) fn hub_upgrade_panel_rect(&self) -> Option<CellRect> {
+        let menu = self.hub_upgrade_menu.as_ref()?;
+        Some(
+            self.hub_upgrade_layout_for(menu.building, menu.scroll)
+                .panel,
+        )
     }
 
     /// The unlock button, when it is drawn: the selected node is ready, there

@@ -163,7 +163,7 @@ impl Game {
             };
         self.hub_text(fb, 2, &banner, banner_color);
 
-        self.draw_hub_nameplates(fb);
+        self.draw_hub_nameplates(fb, None);
         self.draw_hub_gate_label(fb);
 
         let detail_row = self.viewport_rows.saturating_sub(2);
@@ -207,9 +207,16 @@ impl Game {
 
     /// A readable plate under every visible building. The name and purchase
     /// state are always shown, without requiring the player to click a plot.
-    fn draw_hub_nameplates(&self, fb: &mut Screen) {
+    pub(in crate::game) fn draw_hub_nameplates(
+        &self,
+        fb: &mut Screen,
+        only: Option<CampaignBuilding>,
+    ) {
         let max_row = self.viewport_rows.saturating_sub(2);
         for &(building, (tx, ty)) in &self.world.kingdom_buildings {
+            if only.is_some_and(|selected| selected != building) {
+                continue;
+            }
             let x = self.ox + tx * TILE;
             let y = self.oy + ty * TILE;
             if x + building_tiles_w(building) * TILE <= 0 || x >= self.viewport_cols as i32 * 2 {
@@ -262,7 +269,7 @@ impl Game {
     }
 
     /// A signboard centered one terminal row above the gatehouse.
-    fn draw_hub_gate_label(&self, fb: &mut Screen) {
+    pub(in crate::game) fn draw_hub_gate_label(&self, fb: &mut Screen) {
         let (x, y, w, _h) = self.hub_gatehouse_px();
         if x + w <= 0 || x >= self.viewport_cols as i32 * 2 {
             return;

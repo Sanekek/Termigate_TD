@@ -1,7 +1,7 @@
 //! A frozen playthrough of The Green Road, drawn by the gameplay renderer.
 
 use super::menu::MenuPage;
-use super::{Game, FIRST_CLEAR_REWARD};
+use super::{CellRect, Game, FIRST_CLEAR_REWARD};
 use crate::data::{TILE, UI_BG, UI_DIM, UI_FG, UI_GOLD, UI_PANEL};
 use crate::gfx::Screen;
 use crate::levels::LEVELS;
@@ -70,26 +70,101 @@ const SHOTS: [Shot; 10] = [
 pub(crate) struct Tutorial {
     page: usize,
     hidden: bool,
+    nav_row: usize,
     playthrough: Option<Box<Playthrough>>,
 }
 
 // Keep visited frames for instant Back/Next. Only the private game advances.
 struct Playthrough {
     demo: Game,
-    frames: Vec<Screen>,
+    frames: Vec<(Screen, Vec<CellRect>)>,
 }
 
 impl Playthrough {
-    fn frame(&mut self, page: usize, sprites: &mut SpriteMap) -> &Screen {
+    fn frame(&mut self, page: usize, sprites: &mut SpriteMap) -> &(Screen, Vec<CellRect>) {
         let (cols, rows) = (self.demo.viewport_cols, self.demo.viewport_rows);
         while self.frames.len() <= page {
             stage(&mut self.demo, self.frames.len());
             let mut output = Screen::new(cols, rows);
             let mut terrain = Screen::new_scaled(cols, rows, 2);
             self.demo.draw(&mut output, &mut terrain, sprites);
-            self.frames.push(output);
+            let page = self.frames.len();
+            let regions = shot_regions(&self.demo, page);
+            // Gameplay HUD text is a separate layer over the original world pixels.
+            match page {
+                1 | 6 | 9 => output.tx.retain(|&(y, x), _| regions[0].contains(x, y)),
+                3 | 4 => output.tx.retain(|&(y, x), _| regions[1].contains(x, y)),
+                _ => {
+                    output.tx.clear();
+                    match page {
+                        0 => self.demo.draw_hub_gate_label(&mut output),
+                        7 => self.demo.draw_float_labels(&mut output),
+                        8 => self
+                            .demo
+                            .draw_hub_nameplates(&mut output, self.demo.campaign.selected),
+                        _ => {}
+                    }
+                }
+            }
+            self.frames.push((output, regions));
         }
         &self.frames[page]
+    }
+}
+
+// Store the framing alongside the still, while the camera and menus match it.
+fn shot_regions(game: &Game, page: usize) -> Vec<CellRect> {
+    let (cols, rows) = (game.viewport_cols, game.viewport_rows);
+    let subject = |(x, y): (i32, i32), width: usize, height: usize| {
+        let width = width.min(cols);
+        let height = height.min(rows - 4);
+        let cx = (game.ox + x * TILE + TILE / 2) / 2;
+        let cy = (game.oy + y * TILE + TILE / 2) / 4;
+        let x0 = (cx - width as i32 / 2).clamp(0, (cols - width) as i32) as usize;
+        let y0 = (cy - height as i32 / 2).clamp(2, (rows - 2 - height) as i32) as usize;
+        CellRect {
+            x0,
+            y0,
+            x1: x0 + width,
+            y1: y0 + height,
+        }
+    };
+    let tower = (9, 5);
+    match page {
+        0 | 2 => vec![subject(game.world.castle, 40, 13)],
+        1 => vec![game.war_panel_rect(cols, rows)],
+        3 => vec![subject(tower, 32, 10), game.tower_card_rects()[0]],
+        4 => vec![subject(tower, 36, 10), game.wave_button_rect()],
+        5 => vec![subject(tower, 46, 14)],
+        6 => vec![game.tower_menu_panel_rect()],
+        7 => vec![subject(tower, 30, 10)],
+        8 => {
+            let (_, (x, y)) = game
+                .world
+                .kingdom_buildings
+                .iter()
+                .find(|(plot, _)| Some(*plot) == game.campaign.selected)
+                .unwrap();
+            vec![subject((x + 2, y + 1), 44, 14)]
+        }
+        9 => vec![game.hub_upgrade_panel_rect().unwrap()],
+        _ => unreachable!(),
+    }
+}
+
+fn blit_crop(dst: &mut Screen, src: &Screen, rect: CellRect, row: usize) {
+    let width = rect.x1 - rect.x0;
+    let col = (dst.cols - width) / 2;
+    for y in 0..(rect.y1 - rect.y0) * 2 {
+        let from = (rect.y0 * 2 + y) * src.cols + rect.x0;
+        let to = (row * 2 + y) * dst.cols + col;
+        dst.cur[to..to + width].copy_from_slice(&src.cur[from..from + width]);
+    }
+    for (&(y, x), cell) in &src.tx {
+        if rect.contains(x, y) {
+            dst.tx
+                .insert((row + y - rect.y0, col + x - rect.x0), cell.clone());
+        }
     }
 }
 
@@ -208,7 +283,7 @@ impl Game {
             "tab" if compact(self.viewport_rows) => guide.hidden = !guide.hidden,
             "left" | "up" => guide.page = guide.page.saturating_sub(1),
             "right" | "down" | "enter" | "space" if guide.page + 1 < SHOTS.len() => guide.page += 1,
-            "esc" | "right" | "down" | "enter" | "space" => {
+            "esc" | "enter" | "space" => {
                 self.tutorial = None;
                 if !self.tutorial_seen {
                     self.tutorial_seen = true;
@@ -227,10 +302,10 @@ impl Game {
         let small = compact(self.viewport_rows);
         if small && guide.hidden {
             self.tutorial_key("tab");
-        } else if row + 1 == self.viewport_rows {
-            for (start, end, _, key) in controls(self.viewport_cols, guide.page, small) {
-                if (start..end).contains(&col) {
-                    self.tutorial_key(key);
+        } else if row == guide.nav_row {
+            for control in controls(self.viewport_cols, guide.page, small) {
+                if (control.start..control.end()).contains(&col) {
+                    self.tutorial_key(control.key);
                     break;
                 }
             }
@@ -240,70 +315,113 @@ impl Game {
     pub(super) fn draw_tutorial(&mut self, fb: &mut Screen, sprites: &mut SpriteMap) {
         let guide = self.tutorial.as_mut().unwrap();
         let small = compact(fb.rows);
-        let rows = if small { fb.rows } else { fb.rows - 3 };
+        // Each terminal column holds one framebuffer pixel and each row holds two.
+        const EXTRA_PIXELS_PER_EDGE: usize = 16;
+        let base_cols = fb.cols.clamp(40, 84);
+        let base_rows = fb.rows.saturating_sub(5).clamp(10, 24);
+        let base_width = Self::hub_upgrade_panel_width(base_cols).max(46.min(base_cols));
+        let cols = (base_cols + 2 * EXTRA_PIXELS_PER_EDGE).min(fb.cols);
+        let footer_rows = if small { 4 } else { 7 };
+        let visible_rows = fb.rows - footer_rows;
+        let rows = (base_rows + EXTRA_PIXELS_PER_EDGE).min(visible_rows.max(10));
+        let width = (base_width + 2 * EXTRA_PIXELS_PER_EDGE).min(cols);
         if guide
             .playthrough
             .as_ref()
-            .is_none_or(|run| (run.demo.viewport_cols, run.demo.viewport_rows) != (fb.cols, rows))
+            .is_none_or(|run| (run.demo.viewport_cols, run.demo.viewport_rows) != (cols, rows))
         {
             guide.playthrough = Some(Box::new(Playthrough {
                 demo: {
-                    let mut demo = Game::new(fb.cols, rows);
+                    let mut demo = Game::new(cols, rows);
                     demo.fps = self.fps;
                     demo
                 },
                 frames: Vec::new(),
             }));
         }
-        let frame = guide
+        let (frame, regions) = guide
             .playthrough
             .as_mut()
             .unwrap()
             .frame(guide.page, sprites);
-        fb.cur[..frame.cur.len()].copy_from_slice(&frame.cur);
-        fb.cur[frame.cur.len()..].fill(UI_PANEL);
-        fb.tx.clone_from(&frame.tx);
-        if small && guide.hidden {
+        fb.cur.fill(UI_BG);
+        fb.tx.clear();
+        let hidden = small && guide.hidden;
+        let footer = if hidden { 0 } else { footer_rows };
+        // Reserve the same image area on every slide so Next stays under the pointer.
+        let space = (fb.rows - footer).min(rows);
+        let top = (fb.rows - space - footer) / 2;
+        let focus = regions
+            .iter()
+            .copied()
+            .reduce(|a, b| CellRect {
+                x0: a.x0.min(b.x0),
+                y0: a.y0.min(b.y0),
+                x1: a.x1.max(b.x1),
+                y1: a.y1.max(b.y1),
+            })
+            .unwrap();
+        let x0 = (focus.x0 + focus.x1).saturating_sub(width) / 2;
+        let x0 = x0.min(cols - width);
+        let y0 = if focus.y1 - focus.y0 > space {
+            // Keep the action rows when a compact terminal clips a menu.
+            focus.y1 - space
+        } else {
+            ((focus.y0 + focus.y1).saturating_sub(space) / 2).min(rows - space)
+        };
+        let mut crop = CellRect {
+            x0,
+            y0,
+            x1: x0 + width,
+            y1: y0 + space,
+        };
+        if matches!(guide.page, 1 | 9) {
+            // The modal backdrop includes dark strips where the world HUD normally sits.
+            // Composite only the actual panel into the shared tutorial image area.
+            crop.x0 = crop.x0.max(focus.x0);
+            crop.x1 = crop.x1.min(focus.x1);
+            crop.y0 = crop.y0.max(focus.y0);
+            crop.y1 = crop.y1.min(focus.y1);
+        }
+        let image_row = top + (space - (crop.y1 - crop.y0)) / 2;
+        blit_crop(fb, frame, crop, image_row);
+        if hidden {
             return;
         }
-
+        let mut row = top + space;
         let shot = &SHOTS[guide.page];
         let progress = format!("{}/{}", guide.page + 1, SHOTS.len());
+        if !small {
+            row += 1;
+            let title = format!("{}   {}", progress, shot.title);
+            fb.text(row, (fb.cols - title.len()) / 2, &title, UI_GOLD, UI_BG);
+            row += 2;
+        }
         let caption = if shot.instruction.len() + 2 <= fb.cols {
             shot.instruction
         } else {
             shot.short
         };
-        let caption_row = if small && matches!(guide.page, 1 | 3 | 9) {
-            0
-        } else {
-            fb.rows - 2
-        };
+        fb.text(
+            row,
+            (fb.cols - caption.chars().count()) / 2,
+            caption,
+            UI_FG,
+            UI_BG,
+        );
+        let nav = row + 3;
+        guide.nav_row = nav;
         if small {
-            fb.text(caption_row, 0, &" ".repeat(fb.cols), UI_FG, UI_PANEL);
-        } else {
-            fb.text(
-                rows,
-                1,
-                &format!("Tutorial   {}   {}", progress, shot.title),
-                UI_GOLD,
-                UI_PANEL,
-            );
+            fb.text(nav, 0, &progress, UI_DIM, UI_BG);
         }
-        fb.text(caption_row, 1, caption, UI_FG, UI_PANEL);
-        let nav = fb.rows - 1;
-        fb.text(nav, 0, &" ".repeat(fb.cols), UI_FG, UI_PANEL);
-        if small {
-            fb.text(nav, 0, &progress, UI_DIM, UI_PANEL);
-        }
-        for (start, end, label, key) in controls(fb.cols, guide.page, small) {
-            let x = start + (end - start - label.chars().count()) / 2;
-            let (fg, bg) = match key {
-                "enter" => (UI_BG, UI_GOLD),
-                "left" if guide.page == 0 => (UI_DIM, UI_PANEL),
-                _ => (UI_FG, UI_PANEL),
+        for control in controls(fb.cols, guide.page, small) {
+            let (cap_bg, label_fg) = if control.key == "left" && guide.page == 0 {
+                (UI_PANEL, UI_DIM)
+            } else {
+                (UI_GOLD, UI_FG)
             };
-            fb.text(nav, x, label, fg, bg);
+            fb.text(nav, control.start, &control.cap, UI_BG, cap_bg);
+            fb.text(nav, control.label_col(), control.label, label_fg, UI_BG);
         }
     }
 }
@@ -312,35 +430,61 @@ fn compact(rows: usize) -> bool {
     rows < 13
 }
 
-// The full segment around each label is clickable.
-fn controls(
-    cols: usize,
-    page: usize,
-    small: bool,
-) -> Vec<(usize, usize, &'static str, &'static str)> {
-    let next = if page + 1 == SHOTS.len() {
-        "Done ↵"
-    } else {
-        "Next →"
-    };
-    let mut labels = vec![("← Back", "left"), (next, "enter"), ("Esc Skip", "esc")];
-    if small {
-        labels.push(("Tab Hide", "tab"));
+struct Control {
+    start: usize,
+    cap: String,
+    label: &'static str,
+    key: &'static str,
+}
+
+impl Control {
+    fn label_col(&self) -> usize {
+        self.start + self.cap.chars().count() + 1
     }
-    let left = if small { 5 } else { 0 };
-    let width = cols - left;
-    labels
-        .iter()
-        .enumerate()
-        .map(|(i, &(label, key))| {
-            (
-                left + width * i / labels.len(),
-                left + width * (i + 1) / labels.len(),
+
+    fn end(&self) -> usize {
+        self.label_col() + self.label.len()
+    }
+}
+
+fn controls(cols: usize, page: usize, small: bool) -> Vec<Control> {
+    let last = page + 1 == SHOTS.len();
+    let next = if last { "Done" } else { "Next" };
+    let next_cap = if last { "↵" } else { "→" };
+    let mut labels = vec![
+        ("←", "Back", "left"),
+        (next_cap, next, "enter"),
+        ("Esc", "Skip", "esc"),
+    ];
+    if small {
+        labels.push(("Tab", "Hide", "tab"));
+    }
+    let gap = if small { 2 } else { 3 };
+    let mut end = 0;
+    let mut controls: Vec<_> = labels
+        .into_iter()
+        .map(|(cap, label, key)| {
+            let cap = if small {
+                cap.to_owned()
+            } else {
+                format!(" {cap} ")
+            };
+            let control = Control {
+                start: end,
+                cap,
                 label,
                 key,
-            )
+            };
+            end = control.end() + gap;
+            control
         })
-        .collect()
+        .collect();
+    let left = if small { 5 } else { 0 };
+    let start = left + (cols - left - (end - gap)) / 2;
+    for control in &mut controls {
+        control.start += start;
+    }
+    controls
 }
 
 #[cfg(test)]
@@ -363,9 +507,16 @@ mod tests {
             game.activate_menu_item(4);
             let camera = game.camera;
             let mut fb = Screen::new(cols, rows);
+            let mut previous_nav = None;
             for page in 0..SHOTS.len() {
                 game.draw_tutorial(&mut fb, &mut sprites);
+                let nav = game.tutorial.as_ref().unwrap().nav_row;
+                assert_eq!(previous_nav.replace(nav).unwrap_or(nav), nav);
+                assert!(fb.tx.keys().all(|&(row, _)| !(nav - 2..nav).contains(&row)));
                 let small = compact(rows);
+                if !small {
+                    assert!(fb.tx.keys().all(|&(row, _)| row != nav - 4));
+                }
                 if small {
                     game.tutorial_key("tab");
                     game.draw_tutorial(&mut fb, &mut sprites);
@@ -390,14 +541,24 @@ mod tests {
                     9 => assert!(demo.hub_upgrade_menu_open()),
                     _ => {}
                 }
-                let height = demo.viewport_rows;
-                let mut reference = Screen::new(cols, height);
-                let mut scene = Screen::new_scaled(cols, height, 2);
+                let (image, regions) = &run.frames[page];
+                let mut reference = Screen::new(image.cols, image.rows);
+                let mut scene = Screen::new_scaled(image.cols, image.rows, 2);
                 demo.draw(&mut reference, &mut scene, &mut sprites);
-                assert_eq!(&fb.cur[..reference.cur.len()], &reference.cur);
-                let mut text = fb.tx.clone();
-                text.retain(|(row, _), _| *row < height);
-                assert!(text == reference.tx, "text differs on shot {}", page + 1);
+                if matches!(page, 1 | 3 | 4 | 6 | 9) {
+                    let control = regions.last().unwrap();
+                    reference.tx.retain(|&(y, x), _| control.contains(x, y));
+                    assert!(!image.tx.is_empty() && image.tx == reference.tx);
+                } else {
+                    assert!(image
+                        .tx
+                        .keys()
+                        .all(|&(row, _)| row > 1 && row < image.rows - 1));
+                }
+                assert_eq!(image.cur, reference.cur);
+                assert!(regions
+                    .iter()
+                    .all(|r| r.x1 <= image.cols && r.y1 <= image.rows));
                 if small {
                     game.tutorial_click(4, 4);
                     assert!(!game.tutorial.as_ref().unwrap().hidden);
@@ -408,13 +569,14 @@ mod tests {
                     assert_eq!(game.tutorial.as_ref().unwrap().page, page);
                 }
                 game.update(0.1);
-                let (start, _, _, _) = controls(cols, page, small)[1];
+                let start = controls(cols, page, small)[1].label_col();
+                let nav = game.tutorial.as_ref().unwrap().nav_row;
                 handle_event(
                     &mut game,
                     &Event::Mouse {
                         btn: 0,
                         col: start as u32 + 1,
-                        row: rows as u32,
+                        row: nav as u32 + 1,
                         press: true,
                     },
                 );
@@ -426,6 +588,23 @@ mod tests {
                 (game.gold, game.campaign.currency, game.camera),
                 (200, 0, camera)
             );
+        }
+    }
+
+    #[test]
+    fn last_slide_stays_open_until_confirmed() {
+        let mut game = Game::new(80, 24);
+        for confirm in ["enter", "space"] {
+            game.open_tutorial();
+            for _ in 1..SHOTS.len() {
+                game.tutorial_key("right");
+            }
+            for key in ["right", "down"] {
+                game.tutorial_key(key);
+                assert_eq!(game.tutorial.as_ref().unwrap().page, SHOTS.len() - 1);
+            }
+            game.tutorial_key(confirm);
+            assert!(!game.tutorial_active());
         }
     }
 
