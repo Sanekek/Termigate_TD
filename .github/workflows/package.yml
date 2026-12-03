@@ -1,5 +1,8 @@
 name: Package Termigate TD
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
 permissions:
   contents: read
 
@@ -40,6 +43,40 @@ jobs:
           path: target/dist/*.tar.gz
 
       - run: cargo test --locked
+
+  draft-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: draft-release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Termigate-TD-*
+          path: dist
+          merge-multiple: true
+      - name: Create or update draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          assets=(dist/Termigate-TD-linux-x86_64.tar.gz dist/Termigate-TD-linux-arm64.tar.gz dist/Termigate-TD-macOS.zip)
+          for asset in "${assets[@]}"; do
+            [[ -s "$asset" ]] || { echo "Missing or empty asset: $asset" >&2; exit 1; }
+          done
+
+          draft=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' |
+            jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .draft')
+          case "$draft" in
+            "") gh release create "$TAG" --verify-tag --draft --generate-notes "${assets[@]}" ;;
+            true) gh release upload "$TAG" --clobber "${assets[@]}" ;;
+            false) echo "Release $TAG is already published." ;;
+            *) echo "Ambiguous release state for $TAG" >&2; exit 1 ;;
+          esac
 
   macos:
     runs-on: macos-15

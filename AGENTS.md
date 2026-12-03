@@ -16,6 +16,12 @@ Termigate TD is a Rust 2021 terminal tower defense game for Linux and macOS.
 - `cargo fmt --all -- --check` verifies formatting. `cargo test --all-targets --locked` runs the Rust test suite.
 - After a release build, run `python3 packaging/smoke.py "$PWD/target/release/termigate-td"` to check startup and exit in a pseudo-terminal. The script launches the game from a temporary directory.
 
+## GitHub Releases
+
+Tag the chosen release commit and push that tag. For example, to release the current commit as `v0.3`, run `git tag v0.3 HEAD && git push origin refs/tags/v0.3`. GitHub Actions builds and tests both Linux archives and the universal macOS zip, then attaches them to a draft with generated release notes.
+
+Find the run with `gh run list --workflow package.yml --event push --commit "$(git rev-list -1 v0.3)"` and check it with `gh run watch RUN_ID --exit-status`. Review the assets and notes in GitHub Releases and click **Publish release** when ready. To retry after a failure, rerun the failed jobs on the original tag-push run. Manual workflow dispatch builds and tests the packages only.
+
 ## Coding Style & Naming Conventions
 
 Use rustfmt defaults with four-space indentation. Use `snake_case` for modules and functions, `UpperCamelCase` for types, and `UPPER_SNAKE_CASE` for constants. Preserve the character grid and palette conventions when editing sprites or hub textures.
