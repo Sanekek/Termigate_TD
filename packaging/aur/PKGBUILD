@@ -1,0 +1,38 @@
+# Maintainer: Sanekek
+
+pkgname=termigate-td
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='Terminal tower defense game'
+arch=('x86_64')
+url='https://github.com/Sanekek/Termigate_TD'
+license=('MIT')
+depends=('glibc' 'libgcc')
+makedepends=('cargo')
+_tag=v0.3
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('0c20da973267846a0ac232e2d7ee11bf087eb72d6e6c5203b2f81b6c37a9418d')
+
+prepare() {
+    cd "Termigate_TD-${_tag#v}"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target host-tuple
+}
+
+build() {
+    cd "Termigate_TD-${_tag#v}"
+    export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+    CARGO_PROFILE_RELEASE_STRIP=false cargo build --frozen --release
+}
+
+check() {
+    cd "Termigate_TD-${_tag#v}"
+    export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+    cargo test --frozen --all-targets
+}
+
+package() {
+    cd "Termigate_TD-${_tag#v}"
+    install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
