@@ -4,7 +4,7 @@
 
 Build towers, hold the gate, and upgrade your defenses between battles. Play through six campaign levels or see how long you can last on five Endless maps, using a mouse or keyboard.
 
-[Download and play](#download-and-play) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
+[Download and play](#download-and-play) · [Gameplay video](#gameplay-video) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
 
 ## Download and play
 
@@ -21,6 +21,10 @@ You can also [build the game from source](docs/guide.md#build-from-source).
 Press **Q** to open the quit confirmation or **Ctrl+C** to exit immediately. The game saves campaign progress and settings automatically.
 
 Read the [player guide](docs/guide.md) for help opening the game, a walkthrough of your first battle, and a controls reference.
+
+## Gameplay video
+
+[Watch the Termigate TD gameplay video](docs/termigate-td-gameplay.mp4)
 
 ## Screenshots
 
