@@ -1,5 +1,7 @@
 //! Termigate TD state and gameplay systems.
 
+mod asset_preview;
+mod bestiary;
 mod bonuses;
 mod combat;
 mod darkness;
@@ -59,6 +61,8 @@ pub const FPS_LIMITS: [u16; 10] = [30, 60, 75, 90, 120, 144, 165, 180, 240, 0];
 pub const BASE_LIVES: i32 = 20;
 /// Peasants paid the first time a level is cleared.
 pub const FIRST_CLEAR_REWARD: i32 = 30;
+
+const UPGRADE_FLASH_DURATION: f32 = 0.2;
 
 pub(in crate::game) const TOWER_RANGE_HEIGHT_RATIO: f32 = 0.75;
 /// Enemies advance along vertical path segments at three quarters of their
@@ -164,20 +168,14 @@ pub(in crate::game) fn load_level_data(index: usize) -> (World, WaveSet) {
 pub enum Scene {
     Battle,
     Bestiary,
-    Armory,
     Hub,
 }
 
 impl Scene {
-    pub fn is_gallery(self) -> bool {
-        matches!(self, Self::Bestiary | Self::Armory)
-    }
-
     pub fn tab_index(self) -> Option<usize> {
         match self {
             Self::Battle => Some(0),
             Self::Bestiary => Some(1),
-            Self::Armory => Some(2),
             Self::Hub => None,
         }
     }
@@ -186,24 +184,14 @@ impl Scene {
         match index {
             0 => Some(Self::Battle),
             1 => Some(Self::Bestiary),
-            2 => Some(Self::Armory),
             _ => None,
         }
     }
 
-    pub fn next_tab(self) -> Self {
+    pub fn other_tab(self) -> Self {
         match self {
-            Self::Battle => Self::Bestiary,
-            Self::Bestiary => Self::Armory,
-            Self::Armory | Self::Hub => Self::Battle,
-        }
-    }
-
-    pub fn previous_tab(self) -> Self {
-        match self {
-            Self::Battle => Self::Armory,
+            Self::Battle | Self::Hub => Self::Bestiary,
             Self::Bestiary => Self::Battle,
-            Self::Armory | Self::Hub => Self::Bestiary,
         }
     }
 }
@@ -244,8 +232,11 @@ pub struct Game {
     pub sel: usize,      // selected tower index
     pub observing: bool, // observation mode: inspect towers instead of building
     pub observed_tower: Option<(i32, i32)>,
-    pub gallery_scroll: i32, // first visible card row in gallery scenes
-    gallery_from_hub: bool,
+    pub discoveries: Vec<EnemyKind>,
+    pub bestiary_scroll: i32, // first visible row of the Bestiary
+    pub dev_key_prefix: u8,
+    pub asset_preview: Option<asset_preview::AssetPreview>,
+    bestiary_from_hub: bool,
     pub gold: i32,
     pub lives: i32,
     pub kills: i32,
@@ -364,8 +355,11 @@ impl Game {
             sel: 0,
             observing: false,
             observed_tower: None,
-            gallery_scroll: 0,
-            gallery_from_hub: false,
+            discoveries: Vec::new(),
+            bestiary_scroll: 0,
+            dev_key_prefix: 0,
+            asset_preview: None,
+            bestiary_from_hub: false,
             gold: 200,
             lives: BASE_LIVES,
             kills: 0,
@@ -484,7 +478,9 @@ impl Game {
         let level_index = self.level_index;
         let cols = self.viewport_cols;
         let rows = self.viewport_rows;
+        let discoveries = std::mem::take(&mut self.discoveries);
         *self = Game::new(cols, rows);
+        self.discoveries = discoveries;
         self.tutorial_seen = tutorial_seen;
         self.night = night;
         self.show_enemy_hp = show_enemy_hp;
@@ -596,16 +592,16 @@ impl Game {
         }
     }
 
-    /// Switch views, returning from galleries to their originating scene.
+    /// Switch views, returning from the Bestiary to its originating scene.
     pub fn go_to_scene(&mut self, scene: Scene) {
         self.close_menu();
         match scene {
-            Scene::Battle if self.in_hub_gallery() => self.open_kingdom(),
+            Scene::Battle if self.in_hub_bestiary() => self.open_kingdom(),
             // Returning to the battlefield with no live run starts the next
             // objective instead of showing an abandoned board.
             Scene::Battle => self.open_battle(),
             Scene::Hub => self.open_kingdom(),
-            Scene::Bestiary | Scene::Armory => self.open_gallery(scene),
+            Scene::Bestiary => self.open_bestiary(),
         }
     }
 
@@ -621,12 +617,9 @@ impl Game {
         self.scene = Scene::Battle;
     }
 
-    pub fn open_gallery(&mut self, scene: Scene) {
-        if !scene.is_gallery() {
-            return;
-        }
-        if !self.scene.is_gallery() {
-            self.gallery_from_hub = self.scene == Scene::Hub;
+    pub fn open_bestiary(&mut self) {
+        if self.scene != Scene::Bestiary {
+            self.bestiary_from_hub = self.scene == Scene::Hub;
         }
         self.enter_battle_world();
         self.close_tower_menu();
@@ -635,12 +628,14 @@ impl Game {
         self.close_menu();
         self.campaign.selected = None;
         self.clear_hub_hover();
-        self.scene = scene;
-        self.gallery_scroll = 0;
+        self.dev_key_prefix = 0;
+        self.asset_preview = None;
+        self.scene = Scene::Bestiary;
+        self.bestiary_scroll = 0;
     }
 
-    fn in_hub_gallery(&self) -> bool {
-        self.scene.is_gallery() && self.gallery_from_hub
+    fn in_hub_bestiary(&self) -> bool {
+        self.scene == Scene::Bestiary && self.bestiary_from_hub
     }
 
     pub fn open_kingdom(&mut self) {
@@ -731,6 +726,7 @@ impl Game {
         }
         crate::save::save(&crate::save::SavedProgress {
             tutorial_seen: self.tutorial_seen,
+            discoveries: self.discoveries.clone(),
             campaign: self.campaign.clone(),
             show_enemy_hp: self.show_enemy_hp,
             auto: self.auto,
@@ -746,6 +742,7 @@ impl Game {
             return false;
         };
         self.tutorial_seen = progress.tutorial_seen;
+        self.discoveries = progress.discoveries;
         self.campaign = progress.campaign;
         self.show_enemy_hp = progress.show_enemy_hp;
         self.auto = progress.auto;

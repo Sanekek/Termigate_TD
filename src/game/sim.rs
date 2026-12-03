@@ -1014,6 +1014,12 @@ impl Game {
         if self.tutorial.is_some() || self.too_small {
             return;
         }
+        if self.scene == Scene::Bestiary {
+            if let Some(preview) = &mut self.asset_preview {
+                preview.elapsed += dt;
+                return;
+            }
+        }
         if self.scene == Scene::Hub {
             self.update_ambient_motion(dt);
             self.t += dt;

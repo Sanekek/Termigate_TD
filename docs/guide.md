@@ -27,7 +27,9 @@ The first visit to the courtyard opens a ten-shot gameplay tutorial. Use the arr
 | Barracks | Sends a defender onto the road to hold enemies in place. A fallen defender returns after a delay. |
 | Holy Chapel | Prioritizes flying enemies and ignores half of a target's armor. |
 
-Press **Tab** during battle to cycle through views, including the Bestiary and Armory.
+## Bestiary
+
+Choose **Bestiary** from the battle or courtyard menu, or click its tab. During battle, **Tab** switches between the battlefield and the Bestiary. The Bestiary records each enemy kind after your first kill. Scroll through the illustrated entries with **Up/Down** or the mouse wheel. Press **Esc** to return to the battlefield or courtyard.
 
 ## Campaign progress and Endless
 

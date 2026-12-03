@@ -9,12 +9,11 @@ use crate::gfx::*;
 
 use super::entities::TargetMode;
 use super::fx::Fx;
-use super::{CellRect, Game};
+use super::{CellRect, Game, UPGRADE_FLASH_DURATION};
 
 const UPGRADE_UNAFFORDABLE_BG: u32 = 0x505050;
 const UPGRADE_AFFORDABLE_BG: u32 = 0x243b2b;
 const UPGRADE_AFFORDABLE_SELECTED_BG: u32 = 0x3a6044;
-const UPGRADE_FLASH_DURATION: f32 = 0.2;
 
 #[derive(Clone, Copy, Debug)]
 enum UpgradeFlash {

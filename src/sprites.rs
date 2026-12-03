@@ -1232,15 +1232,15 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
     let chapel_tier_3 = &[
         "....6....",
         "...ÿyy...",
-        ".y..y..y.",
-        ".H.hMI.I.",
-        "HhIŵ4sHIğ",
-        "w6š264s1š",
-        "ŵçgs2sgçš",
-        ".sŵŵŵsgš.",
-        ".ŵsBDssš.",
-        ".wsBnsŵš.",
-        "šssgggsšğ",
+        "....y....",
+        "...HhI...",
+        "..HhwûI..",
+        ".Hhŵ2sûI.",
+        "Hhh24cûûI",
+        ".wŵsçsŵš.",
+        ".wcŵBsçš.",
+        ".wçDBBçš.",
+        "šsŵgggsšğ",
     ];
 
     let gate = &[

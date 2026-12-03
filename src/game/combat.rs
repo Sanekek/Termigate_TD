@@ -111,6 +111,10 @@ impl Game {
         let (ax, ay) = e.aim();
         let kind = e.kind;
         let ground_y = e.y + 2.0;
+        if !self.discoveries.contains(&kind) {
+            self.discoveries.push(kind);
+            self.save_progress();
+        }
         let data = kind.data();
         let poof: &'static [u32] = &data.poof;
         let n = if matches!(kind, EnemyKind::Drake | EnemyKind::Troll) {

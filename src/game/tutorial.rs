@@ -589,7 +589,7 @@ mod tests {
             game.begin_run(0);
             game.paused = true;
             game.open_menu();
-            game.activate_menu_item(4);
+            game.activate_menu_item(5);
             let camera = game.camera;
             let mut fb = Screen::new(cols, rows);
             let mut previous_nav = None;

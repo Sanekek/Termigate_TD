@@ -10,6 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::campaign::CampaignState;
+use crate::data::EnemyKind;
 use crate::levels::LEVELS;
 
 const VERSION: u32 = 2;
@@ -17,6 +18,7 @@ const FILE_NAME: &str = "progress.txt";
 
 #[derive(Clone, Debug)]
 pub struct SavedProgress {
+    pub discoveries: Vec<EnemyKind>,
     pub tutorial_seen: bool,
     pub campaign: CampaignState,
     pub show_enemy_hp: bool,
@@ -28,6 +30,7 @@ pub struct SavedProgress {
 impl Default for SavedProgress {
     fn default() -> Self {
         Self {
+            discoveries: Vec::new(),
             tutorial_seen: false,
             campaign: CampaignState::default(),
             show_enemy_hp: true,
@@ -82,6 +85,13 @@ pub fn save_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
     }
     let mut text = String::new();
     text.push_str(&format!("version={VERSION}\n"));
+    let discoveries = progress
+        .discoveries
+        .iter()
+        .map(|kind| kind.sprite_name())
+        .collect::<Vec<_>>()
+        .join(",");
+    text.push_str(&format!("bestiary={discoveries}\n"));
     text.push_str(&format!("currency={}\n", progress.campaign.currency));
     text.push_str(&format!("next_level={}\n", progress.campaign.next_level));
     text.push_str(&format!("cleared={}\n", progress.campaign.cleared));
@@ -171,6 +181,13 @@ fn parse(text: &str) -> io::Result<SavedProgress> {
         let value = value.trim();
         match key.trim() {
             "version" => version = value.parse::<u32>().ok(),
+            "bestiary" => {
+                for kind in value.split(',').filter_map(EnemyKind::from_id) {
+                    if !progress.discoveries.contains(&kind) {
+                        progress.discoveries.push(kind);
+                    }
+                }
+            }
             "currency" => progress.campaign.currency = value.parse().unwrap_or(0),
             "next_level" => progress.campaign.next_level = value.parse().unwrap_or(0),
             "cleared" => progress.campaign.cleared = value.parse().unwrap_or(0),
@@ -277,6 +294,20 @@ mod tests {
     }
 
     #[test]
+    fn old_saves_start_with_an_empty_book_and_unknown_ids_are_skipped() {
+        assert!(parse("version=2\ncurrency=10")
+            .unwrap()
+            .discoveries
+            .is_empty());
+        assert_eq!(
+            parse("version=2\nbestiary=wolf,unknown,rat,wolf")
+                .unwrap()
+                .discoveries,
+            [EnemyKind::Wolf, EnemyKind::Rat]
+        );
+    }
+
+    #[test]
     fn progress_round_trips_through_disk() {
         let mut progress = SavedProgress {
             show_enemy_hp: false,
@@ -285,6 +316,7 @@ mod tests {
             fps_limit: 144,
             ..Default::default()
         };
+        progress.discoveries = vec![EnemyKind::Wolf, EnemyKind::Rat];
         progress.campaign.currency = 240;
         progress.campaign.cleared = 0b11;
         progress.campaign.next_level = 2;
@@ -296,6 +328,7 @@ mod tests {
         let path = temp_path("roundtrip");
         save_to(&path, &progress).unwrap();
         let loaded = load_from(&path).unwrap();
+        assert_eq!(loaded.discoveries, progress.discoveries);
         let _ = fs::remove_file(&path);
 
         assert_eq!(loaded.campaign.currency, 240);

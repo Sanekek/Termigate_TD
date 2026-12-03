@@ -211,6 +211,29 @@ pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
 fn handle_key(game: &mut Game, key: &str) -> bool {
     use crate::data::TILE;
 
+    // Match the literal sequence before WASD is translated to arrows.
+    if game.scene == Scene::Bestiary && !game.menu_open() && !game.tutorial_active() {
+        if let Some(preview) = &mut game.asset_preview {
+            match key {
+                "esc" => game.asset_preview = None,
+                "up" | "w" => preview.scroll(-1),
+                "down" | "s" => preview.scroll(1),
+                "ctrl+c" => return false,
+                "q" | "Q" => game.open_quit_confirmation(),
+                _ => {}
+            }
+            return true;
+        }
+        game.dev_key_prefix = match (game.dev_key_prefix, key) {
+            (_, "d") => 1,
+            (1, "e") => 2,
+            (2, "v") => {
+                game.asset_preview = Some(Default::default());
+                0
+            }
+            _ => 0,
+        };
+    }
     // The terminal sends shifted letters as uppercase in its default key mode.
     let key = match key {
         "w" => "up",
@@ -272,7 +295,11 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
         return game.handle_hub_upgrade_menu_key(key);
     }
     if key == "esc" {
-        game.open_menu();
+        if game.scene == Scene::Bestiary {
+            game.go_to_scene(Scene::Battle);
+        } else {
+            game.open_menu();
+        }
         return true;
     }
     if game.scene == Scene::Hub {
@@ -299,8 +326,7 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
     }
 
     match key {
-        "tab" => game.go_to_scene(game.scene.next_tab()),
-        "backtab" => game.go_to_scene(game.scene.previous_tab()),
+        "tab" | "backtab" => game.go_to_scene(game.scene.other_tab()),
         "n" => game.night = !game.night,
         "p" => game.paused = !game.paused,
         "enter" | "space" if game.level_state != crate::game::LevelState::Playing => {
@@ -312,11 +338,11 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
         "r" | "R" if game.level_state != crate::game::LevelState::Playing => {
             game.restart_level();
         }
-        "up" if game.scene.is_gallery() => {
-            game.gallery_scroll = (game.gallery_scroll - 1).max(0);
+        "up" if game.scene == Scene::Bestiary => {
+            game.bestiary_scroll = (game.bestiary_scroll - 1).max(0);
         }
-        "down" if game.scene.is_gallery() => {
-            game.gallery_scroll = game.gallery_scroll.saturating_add(1);
+        "down" if game.scene == Scene::Bestiary => {
+            game.bestiary_scroll = game.bestiary_scroll.saturating_add(1);
         }
         "shift+left" if game.scene == Scene::Battle && !game.too_small => game.pan_camera(-TILE, 0),
         "shift+right" if game.scene == Scene::Battle && !game.too_small => game.pan_camera(TILE, 0),
@@ -400,6 +426,19 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
             }
         }
         return true;
+    }
+
+    if game.scene == Scene::Bestiary {
+        if let Some(preview) = &mut game.asset_preview {
+            if press && is_wheel {
+                match btn & 3 {
+                    0 => preview.scroll(-1),
+                    1 => preview.scroll(1),
+                    _ => {}
+                }
+            }
+            return true;
+        }
     }
 
     if game.war_table_open() {
@@ -491,7 +530,6 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
                 match tab {
                     0 => game.open_war_table(),
                     1 => game.go_to_scene(Scene::Bestiary),
-                    2 => game.go_to_scene(Scene::Armory),
                     _ => {}
                 }
                 return true;
@@ -544,12 +582,12 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     // pan. Alt turns the vertical wheel into horizontal panning, which covers
     // terminals that never send horizontal wheel buttons.
     if is_wheel {
-        if game.scene.is_gallery() {
+        if game.scene == Scene::Bestiary {
             if press {
                 if (btn & 3) == 0 {
-                    game.gallery_scroll = (game.gallery_scroll - 1).max(0);
+                    game.bestiary_scroll = (game.bestiary_scroll - 1).max(0);
                 } else {
-                    game.gallery_scroll = game.gallery_scroll.saturating_add(1);
+                    game.bestiary_scroll = game.bestiary_scroll.saturating_add(1);
                 }
             }
             return true;
@@ -574,13 +612,13 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         return true;
     }
 
-    if game.scene.is_gallery() {
+    if game.scene == Scene::Bestiary {
         if left_click {
-            let [up, down] = game.gallery_scroll_rects();
+            let [up, down] = game.bestiary_scroll_rects();
             if up.contains(cell_col, cell_row) {
-                game.gallery_scroll = (game.gallery_scroll - 1).max(0);
+                game.bestiary_scroll = (game.bestiary_scroll - 1).max(0);
             } else if down.contains(cell_col, cell_row) {
-                game.gallery_scroll = game.gallery_scroll.saturating_add(1);
+                game.bestiary_scroll = game.bestiary_scroll.saturating_add(1);
             }
         }
         return true;
@@ -1090,7 +1128,54 @@ mod tests {
     }
 
     #[test]
-    fn gallery_scroll_keys_move_and_reset_when_changing_views() {
+    fn battle_menu_opens_the_bestiary_with_keyboard_or_mouse() {
+        let mut game = Game::new(80, 24);
+        game.begin_run(0);
+        game.lives = 7;
+        for use_mouse in [false, true] {
+            handle_event(&mut game, &Event::Key("esc".into()));
+            let index = game
+                .menu_item_labels()
+                .iter()
+                .position(|label| label == "Bestiary")
+                .unwrap();
+            if use_mouse {
+                let rect = game.menu_item_rect(index, game.viewport_cols, game.viewport_rows);
+                assert!(click_rect(&mut game, rect));
+            } else {
+                for _ in 0..index {
+                    handle_event(&mut game, &Event::Key("down".into()));
+                }
+                handle_event(&mut game, &Event::Key("enter".into()));
+            }
+            assert_eq!(game.scene, Scene::Bestiary);
+            assert!(!game.menu_open());
+            handle_event(&mut game, &Event::Key("esc".into()));
+            assert_eq!(game.scene, Scene::Battle);
+            assert_eq!(game.lives, 7);
+        }
+    }
+
+    #[test]
+    fn escape_returns_from_the_bestiary_without_opening_the_menu() {
+        let mut game = Game::new(128, 43);
+        game.begin_run(0);
+        game.lives = 7;
+        game.open_bestiary();
+        handle_event(&mut game, &Event::Key("esc".into()));
+        assert_eq!(game.scene, Scene::Battle);
+        assert_eq!(game.lives, 7);
+        assert!(!game.menu_open());
+
+        game.open_kingdom();
+        game.open_bestiary();
+        handle_event(&mut game, &Event::Key("esc".into()));
+        assert_eq!(game.scene, Scene::Hub);
+        assert!(!game.menu_open());
+    }
+
+    #[test]
+    fn bestiary_scroll_keys_move_and_reset_when_changing_views() {
         let mut game = Game::new(128, 43);
 
         handle_event(&mut game, &Event::Key("tab".into()));
@@ -1098,22 +1183,17 @@ mod tests {
         for _ in 0..5 {
             handle_event(&mut game, &Event::Key("s".into()));
         }
-        assert_eq!(game.gallery_scroll, 5);
+        assert_eq!(game.bestiary_scroll, 5);
         handle_event(&mut game, &Event::Key("w".into()));
-        assert_eq!(game.gallery_scroll, 4);
+        assert_eq!(game.bestiary_scroll, 4);
         handle_event(&mut game, &Event::Key("k".into()));
-        assert_eq!(game.gallery_scroll, 4);
+        assert_eq!(game.bestiary_scroll, 4);
 
         handle_event(&mut game, &Event::Key("tab".into()));
-        assert_eq!(game.scene, Scene::Armory);
-        assert_eq!(game.gallery_scroll, 0);
-        handle_event(&mut game, &Event::Key("j".into()));
-        assert_eq!(game.gallery_scroll, 0);
-        handle_event(&mut game, &Event::Key("down".into()));
-        assert_eq!(game.gallery_scroll, 1);
+        assert_eq!(game.scene, Scene::Battle);
         handle_event(&mut game, &Event::Key("backtab".into()));
         assert_eq!(game.scene, Scene::Bestiary);
-        assert_eq!(game.gallery_scroll, 0);
+        assert_eq!(game.bestiary_scroll, 0);
     }
 
     #[test]
@@ -1289,7 +1369,8 @@ mod tests {
         handle_event(&mut game, &Event::Key("down".into()));
         handle_event(&mut game, &Event::Key("down".into()));
         handle_event(&mut game, &Event::Key("down".into()));
-        assert_eq!(game.menu_selected(), 3);
+        handle_event(&mut game, &Event::Key("down".into()));
+        assert_eq!(game.menu_selected(), 4);
         handle_event(&mut game, &Event::Key("enter".into()));
         assert_eq!(game.menu_page(), MenuPage::Settings);
         assert_eq!(game.menu_selected(), 0);
@@ -1312,16 +1393,16 @@ mod tests {
 
         // Quit from the main menu opens the prompt and defaults to Cancel.
         handle_event(&mut game, &Event::Key("esc".into()));
-        for _ in 0..5 {
+        for _ in 0..6 {
             handle_event(&mut game, &Event::Key("down".into()));
         }
-        assert_eq!(game.menu_selected(), 5);
+        assert_eq!(game.menu_selected(), 6);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         assert_eq!(game.menu_selected(), 0);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::Main);
-        assert_eq!(game.menu_selected(), 5);
+        assert_eq!(game.menu_selected(), 6);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert!(handle_event(&mut game, &Event::Key("down".into())));
         assert!(!handle_event(&mut game, &Event::Key("enter".into())));
@@ -1363,7 +1444,7 @@ mod tests {
         assert!(click_rect(&mut game, icon));
         assert!(game.menu_open());
 
-        let settings = game.menu_item_rect(3, game.viewport_cols, game.viewport_rows);
+        let settings = game.menu_item_rect(4, game.viewport_cols, game.viewport_rows);
         assert!(click_rect(&mut game, settings));
         assert_eq!(game.menu_page(), MenuPage::Settings);
 
@@ -1394,7 +1475,7 @@ mod tests {
 
         let icon = game.menu_icon_rect();
         assert!(click_rect(&mut game, icon));
-        let quit = game.menu_item_rect(5, game.viewport_cols, game.viewport_rows);
+        let quit = game.menu_item_rect(6, game.viewport_cols, game.viewport_rows);
         assert!(click_rect(&mut game, quit));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);
@@ -1498,23 +1579,59 @@ mod tests {
     }
 
     #[test]
-    fn mouse_tabs_switch_views_and_scroll_the_gallery() {
+    fn preview_requires_literal_dev_in_one_bestiary_visit() {
+        let mut game = Game::new(80, 24);
+        game.open_bestiary();
+        let key = |game: &mut Game, k: &str| handle_event(game, &Event::Key(k.into()));
+        for k in ["right", "e", "v", "d", "tab", "backtab", "e", "v"] {
+            key(&mut game, k);
+        }
+        assert!(game.asset_preview.is_none());
+        game.bestiary_scroll = 2;
+        for k in ["d", "e", "v"] {
+            key(&mut game, k);
+        }
+        assert!(game.asset_preview.is_some());
+        let battle_time = game.t;
+        game.update(0.5);
+        assert_eq!(game.t, battle_time);
+        wheel_event(&mut game, 65);
+        key(&mut game, "esc");
+        assert!(game.asset_preview.is_none());
+        assert_eq!(game.scene, Scene::Bestiary);
+        assert_eq!(game.bestiary_scroll, 2);
+    }
+
+    #[test]
+    fn bestiary_wheel_and_arrows_scroll_the_same_catalog() {
+        let mut game = Game::new(80, 24);
+        game.discoveries = crate::data::ORDER.to_vec();
+        game.open_bestiary();
+        wheel_event(&mut game, 65);
+        assert_eq!(game.bestiary_scroll, 1);
+        handle_event(&mut game, &Event::Key("down".into()));
+        assert_eq!(game.bestiary_scroll, 2);
+        wheel_event(&mut game, 64);
+        handle_event(&mut game, &Event::Key("up".into()));
+        assert_eq!(game.bestiary_scroll, 0);
+    }
+
+    #[test]
+    fn mouse_tabs_switch_views_and_scroll_the_bestiary() {
         let mut game = Game::new(128, 43);
 
         let tabs = game.view_tab_rects();
-        assert_eq!(tabs.len(), 3);
+        assert_eq!(tabs.len(), 2);
         assert!(click_rect(&mut game, tabs[1].1));
         assert_eq!(game.scene, Scene::Bestiary);
-        assert!(click_rect(&mut game, tabs[2].1));
-        assert_eq!(game.scene, Scene::Armory);
 
-        let [up, down] = game.gallery_scroll_rects();
+        let [up, down] = game.bestiary_scroll_rects();
         assert!(click_rect(&mut game, down));
-        assert_eq!(game.gallery_scroll, 1);
+        assert_eq!(game.bestiary_scroll, 1);
         assert!(click_rect(&mut game, up));
-        assert_eq!(game.gallery_scroll, 0);
+        assert_eq!(game.bestiary_scroll, 0);
 
-        // Mouse wheel scrolls the gallery as well.
+        // Mouse wheel scrolls the Bestiary as well.
         handle_event(
             &mut game,
             &Event::Mouse {
@@ -1524,7 +1641,7 @@ mod tests {
                 press: true,
             },
         );
-        assert_eq!(game.gallery_scroll, 1);
+        assert_eq!(game.bestiary_scroll, 1);
 
         assert!(click_rect(&mut game, tabs[0].1));
         assert_eq!(game.scene, Scene::Battle);
@@ -1609,7 +1726,7 @@ mod tests {
         assert_eq!(game.world.castle, battle_castle);
         assert_eq!(game.world.segs.len(), battle_segments);
 
-        // The first gallery tab returns to the courtyard.
+        // The first Bestiary tab returns to the courtyard.
         let view_tabs = game.view_tab_rects();
         assert!(click_rect(&mut game, view_tabs[0].1));
         assert_eq!(game.scene, Scene::Hub);
@@ -1624,20 +1741,16 @@ mod tests {
     }
 
     #[test]
-    fn keyboard_tab_cycle_returns_hub_galleries_to_the_courtyard() {
-        for (entry, key, next_view) in [(1, "tab", Scene::Armory), (2, "backtab", Scene::Bestiary)]
-        {
+    fn keyboard_tabs_return_from_the_bestiary_to_the_courtyard() {
+        for key in ["tab", "backtab"] {
             let mut game = Game::new(128, 43);
             game.open_kingdom();
             let hub_castle = game.world.castle;
             handle_event(&mut game, &Event::Key("esc".into()));
-            for _ in 0..entry {
-                handle_event(&mut game, &Event::Key("down".into()));
-            }
+            handle_event(&mut game, &Event::Key("down".into()));
             handle_event(&mut game, &Event::Key("enter".into()));
+            assert_eq!(game.scene, Scene::Bestiary);
 
-            handle_event(&mut game, &Event::Key(key.into()));
-            assert_eq!(game.scene, next_view);
             handle_event(&mut game, &Event::Key(key.into()));
             assert_eq!(game.scene, Scene::Hub);
             assert_eq!(game.world.castle, hub_castle);
@@ -1792,6 +1905,51 @@ mod tests {
         assert!(click_rect(&mut game, root));
         assert_eq!(game.campaign.currency, 193);
         assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 1);
+    }
+
+    #[test]
+    fn hub_upgrade_tree_flashes_dark_red_for_failed_purchase_attempts() {
+        use crate::data::UI_FG;
+        use crate::gfx::Screen;
+
+        let failure_colors = (UI_FG, 0x842b3b);
+        let mut game = Game::new(128, 43);
+        game.campaign.currency = 0;
+        game.open_kingdom();
+        game.open_hub_upgrade_menu(CampaignBuilding::Chapel);
+
+        let mut screen = Screen::new(128, 43);
+        let mut row_colors = |game: &Game, node| {
+            let rect = game.hub_upgrade_menu_node_rect(node);
+            game.draw_hub_upgrade_menu(&mut screen);
+            let cell = &screen.tx[&(rect.y0, rect.x0)];
+            (cell.fg, cell.bg)
+        };
+        let root = game.hub_upgrade_menu_node_rect(0);
+        assert!(click_rect(&mut game, root));
+        let normal_colors = row_colors(&game, 0);
+        assert_ne!(normal_colors, failure_colors);
+
+        assert!(click_rect(&mut game, root));
+        assert_eq!(row_colors(&game, 0), failure_colors);
+        assert_eq!(game.campaign.currency, 0);
+        assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 0);
+        game.update(0.19);
+        assert_eq!(row_colors(&game, 0), failure_colors);
+        game.update(0.02);
+        assert_eq!(row_colors(&game, 0), normal_colors);
+
+        handle_event(&mut game, &Event::Key("enter".into()));
+        assert_eq!(row_colors(&game, 0), failure_colors);
+        let child = game.hub_upgrade_menu_node_rect(1);
+        assert!(click_rect(&mut game, child));
+        let locked_colors = row_colors(&game, 1);
+        assert!(click_rect(&mut game, child));
+        assert_eq!(row_colors(&game, 1), failure_colors);
+        game.update(0.19);
+        assert_eq!(row_colors(&game, 1), failure_colors);
+        game.update(0.02);
+        assert_eq!(row_colors(&game, 1), locked_colors);
     }
 
     #[test]
@@ -1956,10 +2114,10 @@ mod tests {
         assert!(!game.menu_open());
         assert_eq!(game.scene, Scene::Bestiary);
 
-        // Settings is the fourth entry; Back is the eighth settings row.
+        // Settings is the third entry; Back is the eighth settings row.
         game.open_kingdom();
         handle_event(&mut game, &Event::Key("esc".into()));
-        for _ in 0..3 {
+        for _ in 0..2 {
             handle_event(&mut game, &Event::Key("down".into()));
         }
         handle_event(&mut game, &Event::Key("enter".into()));
@@ -1971,7 +2129,7 @@ mod tests {
         }
         handle_event(&mut game, &Event::Key("enter".into()));
         assert_eq!(game.menu_page(), MenuPage::Hub);
-        assert_eq!(game.menu_selected(), 3);
+        assert_eq!(game.menu_selected(), 2);
     }
 
     #[test]
@@ -2007,7 +2165,7 @@ mod tests {
         game.invert_scroll = true;
         game.open_kingdom();
         game.open_menu();
-        assert!(game.activate_menu_item(3));
+        assert!(game.activate_menu_item(2));
         assert_eq!(game.menu_page(), MenuPage::Settings);
 
         // First activation arms the reset but changes nothing.
@@ -2258,11 +2416,9 @@ mod tests {
     #[test]
     fn tower_menu_tab_closes_popup_and_switches_view() {
         let (mut game, _) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
-        let scene = game.scene;
-
         handle_event(&mut game, &Event::Key("tab".into()));
         assert!(!game.tower_menu_open());
-        assert_eq!(game.scene, scene.next_tab());
+        assert_eq!(game.scene, Scene::Bestiary);
     }
 
     #[test]

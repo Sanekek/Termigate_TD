@@ -5,17 +5,16 @@ use crate::gfx::*;
 
 use super::{CellRect, Game, Scene};
 
-pub const MAIN_MENU_ITEMS: [&str; 6] = [
+pub const MAIN_MENU_ITEMS: [&str; 7] = [
     "Continue",
     "Restart",
     "Kingdom Hub",
+    "Bestiary",
     "Settings",
     "Tutorial",
     "Quit (Q)",
 ];
-pub const HUB_MENU_ITEMS: [&str; 6] = [
-    "War Map", "Bestiary", "Armory", "Settings", "Tutorial", "Quit (Q)",
-];
+pub const HUB_MENU_ITEMS: [&str; 5] = ["War Map", "Bestiary", "Settings", "Tutorial", "Quit (Q)"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuPage {
@@ -210,6 +209,10 @@ impl Game {
                     true
                 }
                 3 => {
+                    self.open_bestiary();
+                    true
+                }
+                4 => {
                     if let Some(menu) = &mut self.menu {
                         menu.page = MenuPage::Settings;
                         menu.sel = 0;
@@ -217,11 +220,11 @@ impl Game {
                     }
                     true
                 }
-                4 => {
+                5 => {
                     self.open_tutorial();
                     true
                 }
-                5 => {
+                6 => {
                     self.open_quit_confirmation();
                     true
                 }
@@ -234,16 +237,10 @@ impl Game {
                     true
                 }
                 1 => {
-                    self.close_menu();
-                    self.open_gallery(Scene::Bestiary);
+                    self.open_bestiary();
                     true
                 }
                 2 => {
-                    self.close_menu();
-                    self.open_gallery(Scene::Armory);
-                    true
-                }
-                3 => {
                     if let Some(menu) = &mut self.menu {
                         menu.page = MenuPage::Settings;
                         menu.sel = 0;
@@ -251,11 +248,11 @@ impl Game {
                     }
                     true
                 }
-                4 => {
+                3 => {
                     self.open_tutorial();
                     true
                 }
-                5 => {
+                4 => {
                     self.open_quit_confirmation();
                     true
                 }
@@ -326,7 +323,7 @@ impl Game {
                     };
                     if let Some(menu) = &mut self.menu {
                         menu.page = page;
-                        menu.sel = 3;
+                        menu.sel = if page == MenuPage::Hub { 2 } else { 4 };
                         menu.confirm_reset = false;
                     }
                     true
@@ -396,7 +393,7 @@ impl Game {
             clip,
         );
 
-        // The menu is modal: hide the HUD/gallery text underneath it.
+        // The menu is modal, so hide the underlying screen text.
         fb.tx.clear();
 
         // Keep the bottom-left menu button visible so a mouse can close the menu.

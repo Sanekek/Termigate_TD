@@ -1,12 +1,9 @@
-//! HUD and the bestiary / armory.
+//! HUD and navigation.
 
 use crate::data::*;
 use crate::gfx::*;
 use crate::levels::LEVELS;
-use crate::sprites::SpriteMap;
-use crate::world::{dirt_px, grass_px};
 
-use super::draw::blit_scaled_sprite_pixels;
 use super::{CellRect, Game};
 
 const MENU_ICON: &str = "[menu]";
@@ -14,9 +11,9 @@ const MENU_CAP: &str = " Esc ";
 const MENU_LABEL: &str = "Menu";
 const SHORTCUT_BG: u32 = 0x34323a;
 const TOWER_DESCRIPTION_FG: u32 = 0xa59b94;
-const VIEW_TABS: [&str; 3] = ["[battle]", "[bestiary]", "[armory]"];
-const HUB_GALLERY_TABS: [&str; 3] = ["[hub]", "[bestiary]", "[armory]"];
-const HUB_TABS: [&str; 3] = ["[war map]", "[bestiary]", "[armory]"];
+const VIEW_TABS: [&str; 2] = ["[battle]", "[bestiary]"];
+const HUB_BESTIARY_TABS: [&str; 2] = ["[hub]", "[bestiary]"];
+const HUB_TABS: [&str; 2] = ["[war map]", "[bestiary]"];
 
 fn draw_shortcut(fb: &mut Screen, row: usize, col: usize, cap: &str, label: &str) {
     fb.text_bold(row, col, cap, UI_DIM, SHORTCUT_BG);
@@ -38,7 +35,7 @@ impl Game {
 
     pub fn menu_icon_rect(&self) -> CellRect {
         let row = self.viewport_rows.saturating_sub(1);
-        let width = if self.scene.is_gallery() {
+        let width = if self.scene == super::Scene::Bestiary {
             MENU_ICON.len()
         } else {
             MENU_CAP.len() + 1 + MENU_LABEL.len()
@@ -53,7 +50,7 @@ impl Game {
 
     pub(super) fn draw_menu_icon(&self, fb: &mut Screen) {
         let row = self.menu_icon_rect().y0;
-        if self.scene.is_gallery() {
+        if self.scene == super::Scene::Bestiary {
             let (fg, bg) = if self.menu_open() {
                 (UI_BG, UI_GOLD)
             } else {
@@ -73,9 +70,9 @@ impl Game {
         )
     }
 
-    fn view_tab_labels(&self) -> &[&str; 3] {
-        if self.in_hub_gallery() {
-            &HUB_GALLERY_TABS
+    fn view_tab_labels(&self) -> &[&str; 2] {
+        if self.in_hub_bestiary() {
+            &HUB_BESTIARY_TABS
         } else {
             &VIEW_TABS
         }
@@ -108,7 +105,7 @@ impl Game {
         rects
     }
 
-    pub fn gallery_scroll_rects(&self) -> [CellRect; 2] {
+    pub fn bestiary_scroll_rects(&self) -> [CellRect; 2] {
         let row = self.viewport_rows.saturating_sub(1);
         [
             CellRect {
@@ -169,7 +166,7 @@ impl Game {
         }
     }
 
-    /// Bottom navigation strip: menu icon, optional help, gallery scrolling and view tabs.
+    /// Bottom navigation strip: menu icon, optional help, Bestiary scrolling and view tabs.
     pub(in crate::game) fn draw_nav_bar(&self, fb: &mut Screen, help: Option<&str>) {
         self.draw_nav_bar_with_help(fb, |fb, row, col, room| {
             if let Some(help) = help.filter(|_| room >= 8) {
@@ -223,14 +220,19 @@ impl Game {
         self.draw_menu_icon(fb);
 
         let mut content_x = self.menu_icon_rect().x1 + 1;
-        if self.scene.is_gallery() {
-            let [up, down] = self.gallery_scroll_rects();
-            let up_fg = if self.gallery_scroll > 0 {
-                UI_FG
-            } else {
-                UI_DIM
-            };
-            fb.text(row, up.x0, "▲", up_fg, UI_BG);
+        if self.scene == super::Scene::Bestiary {
+            let [up, down] = self.bestiary_scroll_rects();
+            fb.text(
+                row,
+                up.x0,
+                "▲",
+                if self.bestiary_scroll > 0 {
+                    UI_FG
+                } else {
+                    UI_DIM
+                },
+                UI_BG,
+            );
             fb.text(row, down.x0, "▼", UI_FG, UI_BG);
             content_x = down.x1 + 1;
         }
@@ -247,11 +249,7 @@ impl Game {
 
         for (index, rect) in tabs {
             let active = if hub {
-                if index == 0 {
-                    self.war_table_open()
-                } else {
-                    self.scene.tab_index() == Some(index)
-                }
+                index == 0 && self.war_table_open()
             } else {
                 self.scene.tab_index() == Some(index)
             };
@@ -721,269 +719,6 @@ impl Game {
             );
         }
     }
-
-    // Gallery
-
-    pub(in crate::game) fn draw_gallery(&mut self, fb: &mut Screen, sprites: &mut SpriteMap) {
-        fb.cur.fill(UI_BG);
-        let full = Clip::full(fb.pw, fb.ph);
-        let cols = fb.cols;
-        let rows = fb.rows;
-        let scene = self.scene;
-        let t = self.t;
-
-        struct GalleryEntry {
-            key: &'static str,
-            title: String,
-            lore: &'static str,
-            stats: String,
-            fly: f32,
-            is_monster: bool,
-        }
-
-        let entries: Vec<GalleryEntry> = if scene == super::Scene::Bestiary {
-            crate::data::ORDER
-                .iter()
-                .map(|&k| {
-                    let d = k.data();
-                    let stats = format!(
-                        "HP {} SPD {} {}g ARM {:.0}% GATE {}{}",
-                        d.hp as i32,
-                        d.spd as i32,
-                        d.bounty,
-                        d.armor * 100.0,
-                        d.gate_damage,
-                        if d.fly > 0.0 { " FLY" } else { "" }
-                    );
-                    GalleryEntry {
-                        key: k.sprite_name(),
-                        title: d.name.to_string(),
-                        lore: d.lore,
-                        stats,
-                        fly: d.fly,
-                        is_monster: true,
-                    }
-                })
-                .collect()
-        } else {
-            let mut v: Vec<GalleryEntry> = crate::data::TORDER
-                .iter()
-                .map(|&k| {
-                    let d = k.data();
-                    let stats = if k == TowerKind::Barracks {
-                        format!(
-                            "Cost {}g  HP {:.0}  Dmg {}  Reinforce 15s",
-                            d.cost,
-                            super::DEFENDER_HP,
-                            super::DEFENDER_DAMAGE
-                        )
-                    } else {
-                        format!(
-                            "Cost {}g  Rng {:.1}  Dmg {}  Rate {:.2}/s",
-                            d.cost,
-                            d.rng / TILE as f32,
-                            d.dmg,
-                            d.fire_rate().unwrap_or(0.0)
-                        )
-                    };
-                    GalleryEntry {
-                        key: k.sprite_name(),
-                        title: d.name.to_string(),
-                        lore: d.lore,
-                        stats,
-                        fly: 0.0,
-                        is_monster: false,
-                    }
-                })
-                .collect();
-            v.push(GalleryEntry {
-                key: "gate", title: "The Gate".into(),
-                lore: "Hold the gate. Leaks cost lives, and the greater the monster the harder the blow. Torches burn all night.",
-                stats: "Lives 20".into(), fly: 0.0, is_monster: false,
-            });
-            v
-        };
-
-        let title = if scene == super::Scene::Bestiary {
-            "BESTIARY  -  creatures of the old forests"
-        } else {
-            "ARMORY  -  the kingdom's defenders"
-        };
-        fb.text(0, 2, &format!(" {} ", title), UI_BG, UI_GOLD);
-        let n = entries.len();
-        let maxw = entries.iter().map(|e| sprites[e.key].w).max().unwrap_or(16);
-        let maxh = entries.iter().map(|e| sprites[e.key].h).max().unwrap_or(16);
-
-        let mut best = None;
-        for s in [3i32, 2, 1] {
-            let cw = (36i32).max(maxw * s + 6);
-            let cpr = 1i32.max((5i32).min((cols as i32 - 2) / (cw + 1)));
-            let pph = maxh * s + 10;
-            let ch = (pph + 1) / 2 + 6;
-            let rows_needed = ((n as i32 + cpr - 1) / cpr) * (ch + 1) + 3;
-            if rows_needed <= rows as i32
-                && (cw * cpr.min(n as i32) + (cpr.min(n as i32) - 1)) <= cols as i32 - 2
-            {
-                best = Some((s, cw, cpr, pph, ch));
-                break;
-            }
-        }
-        let (s, cw, cpr, pph, ch) = best.unwrap_or_else(|| {
-            let s = 1;
-            let cw = 34;
-            let cpr = 1i32.max((cols as i32 - 2) / 35);
-            let pph = maxh + 10;
-            let ch = (pph + 1) / 2 + 6;
-            (s, cw, cpr, pph, ch)
-        });
-
-        let ncols = cpr.min(n as i32);
-        let gx = (cols as i32 - (cw * ncols + (ncols - 1))) / 2;
-
-        // Card rows start at text row 2 and take `ch` rows. Keep the footer
-        // row clear and let Up/Down scroll through the remaining cards.
-        let total_rows = ((n as i32 + cpr - 1) / cpr).max(1);
-        let footer_row = rows.saturating_sub(1) as i32;
-        let visible_rows = (((footer_row - 2 - ch) / (ch + 1)) + 1).max(1);
-        let max_scroll = (total_rows - visible_rows).max(0);
-        self.gallery_scroll = self.gallery_scroll.clamp(0, max_scroll);
-        let scroll = self.gallery_scroll;
-
-        for (i, entry) in entries.iter().enumerate() {
-            let col = i as i32 % cpr;
-            let card_row = i as i32 / cpr;
-            if card_row < scroll {
-                continue;
-            }
-            if card_row >= scroll + visible_rows {
-                break;
-            }
-            let row = card_row - scroll;
-            let cx = gx + col * (cw + 1);
-            let cy = 2 + row * (ch + 1);
-            let px0 = cx;
-            let py0 = cy * 2;
-            // Clip every card to its own panel *and* to the framebuffer so
-            // partially visible rows can never index outside the screen.
-            let pcl = Clip {
-                x0: px0.max(0),
-                y0: py0.max(0),
-                x1: (px0 + cw).min(fb.pw as i32),
-                y1: (py0 + pph).min(fb.ph as i32),
-            };
-
-            // Diorama background
-            for y in 0..pph {
-                for x in 0..cw {
-                    let (gx_, gy_) = (x + i as i32 * 37, y + i as i32 * 19);
-                    let c = if entry.is_monster
-                        && y >= pph - 13 + if (x / 5 + i as i32) % 3 == 0 { 1 } else { 0 }
-                    {
-                        let dc = dirt_px(gx_, gy_);
-                        if y == pph - 13 || y == pph - 12 {
-                            0x69563a
-                        } else {
-                            dc
-                        }
-                    } else {
-                        grass_px(gx_, gy_)
-                    };
-                    let yy = py0 + y;
-                    let xx = px0 + x;
-                    if yy >= 0 && (yy as usize) < fb.ph && xx >= 0 && (xx as usize) < fb.pw {
-                        fb.cur[yy as usize * fb.pw + xx as usize] = c;
-                    }
-                }
-            }
-            rect_outline(fb, px0, py0, px0 + cw, py0 + pph, 0x6f6086, full);
-
-            let sp = sprites.get_mut(entry.key).unwrap();
-            let spw = sp.w;
-            let sph = sp.h;
-            let feet = py0 + pph - 7;
-            let cxm = px0 + cw / 2;
-
-            let lift = if entry.fly > 0.0 {
-                let lft = (entry.fly * s as f32 * 0.25
-                    + (t * 3.0 + i as f32).sin() * s as f32 * 0.6
-                    + s as f32 * 0.6) as i32;
-                ellipse_shade(fb, cxm, feet, 6 * s, 1.max(s), 0.7, pcl);
-                lft
-            } else if entry.is_monster {
-                ellipse_shade(
-                    fb,
-                    cxm,
-                    feet - 1,
-                    (spw * s) / 2 - s,
-                    2.max(s * 2 - 1),
-                    0.62,
-                    pcl,
-                );
-                0
-            } else {
-                ellipse_fill(fb, cxm, feet - s, 8 * s, 3 * s / 2 + 1, 0x6b6051, pcl);
-                ellipse_fill(
-                    fb,
-                    cxm,
-                    feet - 2 * s + 1,
-                    7 * s,
-                    (3 * s / 2 - 1).max(1),
-                    0x978972,
-                    pcl,
-                );
-                0
-            };
-
-            let frame = if entry.key == "catapult" {
-                if (t * 0.8) as i32 % 3 == 0 && (t * 0.8).fract() < 0.3 {
-                    1
-                } else {
-                    0
-                }
-            } else {
-                (t * 3.0 + i as f32) as usize % sp.nframes
-            };
-
-            let raw = sp.get(frame, false, false, false);
-            blit_scaled_sprite_pixels(
-                fb,
-                raw,
-                cxm - (spw * s) / 2,
-                feet + 1 - sph * s - lift,
-                s,
-                pcl,
-                |color| color,
-            );
-
-            let r = cy + (pph + 1) / 2;
-            let title_line = format!(" {}", entry.title);
-            let padded = format!("{:<width$}", title_line, width = cw as usize);
-            fb.text(r as usize, cx as usize, &padded, UI_GOLD, UI_PANEL);
-
-            let wrapped = word_wrap(entry.lore, (cw - 2) as usize);
-            for j in 0..3 {
-                let ln = wrapped.get(j).map(|s| s.as_str()).unwrap_or("");
-                let line = format!("{:<width$}", format!(" {}", ln), width = cw as usize);
-                fb.text(
-                    (r + 1 + j as i32) as usize,
-                    cx as usize,
-                    &line,
-                    UI_FG,
-                    UI_PANEL,
-                );
-            }
-            let stats_ln = format!(
-                "{:<width$}",
-                format!(" {}", entry.stats),
-                width = cw as usize
-            );
-            fb.text((r + 4) as usize, cx as usize, &stats_ln, UI_CYAN, UI_PANEL);
-        }
-        self.draw_nav_bar(
-            fb,
-            Some("↑/↓ or wheel scroll  •  Tab next view  •  Esc menu"),
-        );
-    }
 }
 
 fn tower_card_label(index: usize, kind: TowerKind) -> String {
@@ -1018,27 +753,4 @@ fn draw_tower_details(
         fb.text(row, col, "  ", TOWER_DESCRIPTION_FG, UI_BG);
         fb.text(row, col + 2, description, TOWER_DESCRIPTION_FG, UI_BG);
     }
-}
-
-fn word_wrap(s: &str, width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut cur = String::new();
-    for word in s.split_whitespace() {
-        if cur.is_empty() {
-            cur.push_str(word);
-        } else if cur.len() + 1 + word.len() <= width {
-            cur.push(' ');
-            cur.push_str(word);
-        } else {
-            lines.push(cur.clone());
-            cur = word.to_string();
-        }
-        if lines.len() >= 3 {
-            break;
-        }
-    }
-    if !cur.is_empty() && lines.len() < 3 {
-        lines.push(cur);
-    }
-    lines
 }

@@ -1,8 +1,10 @@
 //! Upgrade-menu state machine: selection, scrolling, clicking, purchasing.
 //! No drawing and no layout math lives here (see `menu_layout` / `menu_draw`).
 
-use crate::campaign::{upgrade_tree_kind, CampaignBuilding, NodeStatus, UpgradeTreeKind};
-use crate::game::Game;
+use crate::campaign::{
+    upgrade_tree_kind, CampaignBuilding, NodeStatus, PurchaseError, UpgradeTreeKind,
+};
+use crate::game::{Game, UPGRADE_FLASH_DURATION};
 
 use super::menu_layout::{
     nearest_visible_node, node_slot, slot_kind, slot_node, tree_cache, HubTreeRow,
@@ -19,6 +21,7 @@ pub(crate) struct HubUpgradeMenuState {
     pub feedback_ok: bool,
     pub flash_node: Option<usize>,
     pub flash_until: f32,
+    pub failure_flash: Option<(usize, f32, PurchaseError)>,
     /// Node armed by a first click. Hovering must not arm a purchase, so the
     /// first deliberate click on a new node only selects it.
     pub armed: Option<usize>,
@@ -58,6 +61,7 @@ impl Game {
             feedback_ok: true,
             flash_node: None,
             flash_until: 0.0,
+            failure_flash: None,
             armed: None,
         });
         self.hub_upgrade_menu_ensure_visible();
@@ -320,6 +324,13 @@ impl Game {
             Err(error) => {
                 let message = error.message();
                 if let Some(menu) = self.hub_upgrade_menu.as_mut() {
+                    if matches!(
+                        error,
+                        PurchaseError::NotEnoughPeasants { .. } | PurchaseError::RequiresParent(_)
+                    ) {
+                        menu.failure_flash =
+                            Some((menu.selected, self.t + UPGRADE_FLASH_DURATION, error));
+                    }
                     menu.feedback = Some(message.clone());
                     menu.feedback_ok = false;
                     menu.armed = None;

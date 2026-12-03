@@ -82,7 +82,7 @@ pub const RAT: EnemyData = EnemyData {
     poof: [0xd2c6ac, 0x9b8c75, 0x5c5446],
     gore_amount: 0.6,
     gore_spread: 0.6,
-    lore: "A tiny, skittish scavenger. Barely a threat alone, but they come in swarms.",
+    lore: "One rat fits under my cap. The whole grain sack moved.",
 };
 pub const KIKIMORA: EnemyData = EnemyData {
     name: "Kikimora",
@@ -98,7 +98,7 @@ pub const KIKIMORA: EnemyData = EnemyData {
     poof: [0x59713f, 0x3d462e, 0x2d283c],
     gore_amount: 0.8,
     gore_spread: 0.7,
-    lore: "A malicious swamp spirit and rodent terror. Fiercer than rats and inflicts heavy gate damage in hoards.",
+    lore: "It came out of the rushes with pondweed in its teeth. Mind the gate latch.",
 };
 pub const WOLF: EnemyData = EnemyData {
     name: "Grey Wolf",
@@ -114,7 +114,7 @@ pub const WOLF: EnemyData = EnemyData {
     poof: [0xd2c6ac, 0x9b8c75, 0x5c5446],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Fenrir's lesser kin, hunting in the dark forests. Fast but fragile.",
+    lore: "Only the ears showed above the rye. By the time I saw the tail it was past me.",
 };
 pub const BOAR: EnemyData = EnemyData {
     name: "Boar",
@@ -130,7 +130,7 @@ pub const BOAR: EnemyData = EnemyData {
     poof: [0xd2c6ac, 0x9b8c75, 0x5c5446],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "A sturdy wild boar. Tougher than a wolf, but no match for its legendary kin.",
+    lore: "Found tusk marks in the lower rail. I'd been watching the upper one.",
 };
 pub const ERYMANTHIAN_BOAR: EnemyData = EnemyData {
     name: "Erymanthian Boar",
@@ -146,7 +146,7 @@ pub const ERYMANTHIAN_BOAR: EnemyData = EnemyData {
     poof: [0xd2c6ac, 0x9e8262, 0x5a4639],
     gore_amount: 2.0,
     gore_spread: 1.2,
-    lore: "Bristling tusker of the old myths. Thick hide, mad charge — it never flees, and charges 50% faster below a third of its health.",
+    lore: "Once down to a third of its strength it runs half as fast again. Lost a good fence that way.",
 };
 pub const BROWN_BEAR: EnemyData = EnemyData {
     name: "Brown Bear",
@@ -162,7 +162,7 @@ pub const BROWN_BEAR: EnemyData = EnemyData {
     poof: [0xd2c6ac, 0x9e8262, 0x5a4639],
     gore_amount: 1.5,
     gore_spread: 1.2,
-    lore: "A powerful forest bear. Slow but hard to kill. Dozes 5s after every 15s awake, taking half damage.",
+    lore: "Awake fifteen counts, asleep five. Our arrows barely bite while it sleeps.",
 };
 pub const WEREWOLF: EnemyData = EnemyData {
     name: "Werewolf",
@@ -178,7 +178,7 @@ pub const WEREWOLF: EnemyData = EnemyData {
     poof: [0xdac3a1, 0x8d7058, 0x4d4034],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Cursed man of the full moon. Tireless and hungry.",
+    lore: "A man's tracks went up to the stile. A wolf's came down the other side.",
 };
 pub const DRAUGR: EnemyData = EnemyData {
     name: "Draugr",
@@ -194,7 +194,7 @@ pub const DRAUGR: EnemyData = EnemyData {
     poof: [0xbff4ed, 0x86d8dc, 0x397789],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Barrow guardian of the North, returning to defend its rusted treasure.",
+    lore: "I knew the buckle we buried old Olav in. I have spared his wife the drawing.",
 };
 pub const TROLL: EnemyData = EnemyData {
     name: "Mountain Troll",
@@ -210,7 +210,7 @@ pub const TROLL: EnemyData = EnemyData {
     poof: [0xd7e4b6, 0x90a45c, 0x657841],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Stone-skinned bridge-dweller. Slow, enormous, and cross about it.",
+    lore: "I took the grey hump for a milestone till it scratched behind its ear.",
 };
 pub const HARPY: EnemyData = EnemyData {
     name: "Harpy",
@@ -226,7 +226,7 @@ pub const HARPY: EnemyData = EnemyData {
     poof: [0xe7d9c6, 0xbd8b57, 0x77573e],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Storm-winged hag of the Aegean. Flies over walls; catapults cannot touch her.",
+    lore: "I drew her from under the hay cart. Our stones went clean beneath her wings.",
 };
 pub const BANSHEE: EnemyData = EnemyData {
     name: "Banshee",
@@ -242,7 +242,7 @@ pub const BANSHEE: EnemyData = EnemyData {
     poof: [0xfff5de, 0xead5f3, 0x86d8dc],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Wailing herald of death from the Celtic marsh-mist. Drifts above the ground.",
+    lore: "The cup shook on its peg before we heard her. She left no tracks in the mud.",
 };
 pub const DRAKE: EnemyData = EnemyData {
     name: "Fell Wyvern",
@@ -258,7 +258,7 @@ pub const DRAKE: EnemyData = EnemyData {
     poof: [0xfde6a0, 0xeb9b58, 0xdc644a],
     gore_amount: 1.0,
     gore_spread: 1.0,
-    lore: "Mountain dragon of the northern sagas. Burns all it passes. A true boss.",
+    lore: "Its shadow crossed the yard and every hen went under the steps.",
 };
 pub const MINOTAUR: EnemyData = EnemyData {
     name: "Minotaur",
@@ -274,8 +274,7 @@ pub const MINOTAUR: EnemyData = EnemyData {
     poof: [0xe1cda7, 0x956948, 0x5c3b2a],
     gore_amount: 1.6,
     gore_spread: 1.3,
-    lore:
-        "Bull-headed warden of the labyrinth. Enrages when wounded, trampling the road in a fury.",
+    lore: "One horn chipped like our milk jug. Wound him and he runs the harder.",
 };
 pub const HYDRA: EnemyData = EnemyData {
     name: "Lernaean Hydra",
@@ -291,7 +290,7 @@ pub const HYDRA: EnemyData = EnemyData {
     poof: [0xd5e7a2, 0x7e9e52, 0x42633b],
     gore_amount: 2.0,
     gore_spread: 1.5,
-    lore: "Many-headed swamp beast. Its wounds close whenever the defenders pause.",
+    lore: "Watched a cut close on the middle neck while our archers found fresh arrows.",
 };
 pub const LICH: EnemyData = EnemyData {
     name: "Lich King",
@@ -307,7 +306,7 @@ pub const LICH: EnemyData = EnemyData {
     poof: [0xead5f3, 0x9f70cc, 0x4a346b],
     gore_amount: 1.8,
     gore_spread: 1.4,
-    lore: "The crowned corpse of a drowned king. Raises rats from the road as he advances.",
+    lore: "A crown sits queerly on bare bone. Rats clawed up through his footprints.",
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -588,6 +587,19 @@ impl TowerKind {
             Self::Catapult => "catapult",
             Self::Barracks => "barracks",
             Self::Chapel => "chapel",
+        }
+    }
+    pub fn sprite_at_level(self, level: u8) -> &'static str {
+        match (self, level) {
+            (TowerKind::Archer, 3..) => "archer_tier_3",
+            (TowerKind::Archer, 2) => "archer_tier_2",
+            (TowerKind::Catapult, 3..) => "catapult_tier_3",
+            (TowerKind::Catapult, 2) => "catapult_tier_2",
+            (TowerKind::Barracks, 3..) => "barracks_tier_3",
+            (TowerKind::Barracks, 2) => "barracks_tier_2",
+            (TowerKind::Chapel, 3..) => "chapel_tier_3",
+            (TowerKind::Chapel, 2) => "chapel_tier_2",
+            _ => self.sprite_name(),
         }
     }
     pub fn index(self) -> usize {

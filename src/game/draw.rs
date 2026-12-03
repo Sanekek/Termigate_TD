@@ -419,7 +419,10 @@ impl Game {
                 self.draw_tower_menu(fb);
                 self.draw_level_banner(fb);
             }
-            Scene::Bestiary | Scene::Armory => self.draw_gallery(fb, sprites),
+            Scene::Bestiary if self.asset_preview.is_some() => {
+                self.asset_preview.as_mut().unwrap().draw(fb, sprites);
+            }
+            Scene::Bestiary => self.draw_bestiary(fb, sprites),
         }
         self.draw_menu(fb);
     }
@@ -1269,17 +1272,7 @@ impl Game {
         let oy = self.oy;
         let clip = self.clip;
 
-        let sprite_name = match (kind, tw.level) {
-            (TowerKind::Archer, 3..) => "archer_tier_3",
-            (TowerKind::Archer, 2) => "archer_tier_2",
-            (TowerKind::Catapult, 3..) => "catapult_tier_3",
-            (TowerKind::Catapult, 2) => "catapult_tier_2",
-            (TowerKind::Barracks, 3..) => "barracks_tier_3",
-            (TowerKind::Barracks, 2) => "barracks_tier_2",
-            (TowerKind::Chapel, 3..) => "chapel_tier_3",
-            (TowerKind::Chapel, 2) => "chapel_tier_2",
-            _ => kind.sprite_name(),
-        };
+        let sprite_name = kind.sprite_at_level(tw.level);
         let sp = sprites.get_mut(sprite_name).unwrap();
         let (spw, sph) = (sp.w, sp.h * 2);
         let scale = fb.coord_scale;

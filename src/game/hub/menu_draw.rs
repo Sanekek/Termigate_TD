@@ -1,7 +1,7 @@
 //! Upgrade-menu rendering. Reads menu state and the cached layout; owns no
 //! state of its own.
 
-use crate::campaign::{upgrade_tree_kind, NodeStatus, UpgradeTree, UpgradeTreeKind};
+use crate::campaign::{upgrade_tree_kind, NodeStatus, PurchaseError, UpgradeTree, UpgradeTreeKind};
 use crate::data::{UI_BG, UI_DIM, UI_FG, UI_GOLD, UI_GREEN, UI_PANEL, UI_RED};
 use crate::game::{CellRect, Game};
 use crate::gfx::*;
@@ -11,8 +11,9 @@ use super::menu_layout::{
 };
 use super::menu_state::HubUpgradeMenuState;
 use super::{
-    HUB_LOCKED, HUB_ROW_FLASH_BG, HUB_ROW_OWNED_BG, HUB_ROW_OWNED_SELECTED_BG, HUB_ROW_READY_BG,
-    HUB_ROW_READY_SELECTED_BG, HUB_ROW_SELECTED_BG, HUB_TREE_BG,
+    HUB_LOCKED, HUB_ROW_FAILURE_FLASH_BG, HUB_ROW_OWNED_BG, HUB_ROW_OWNED_SELECTED_BG,
+    HUB_ROW_PURCHASE_FLASH_BG, HUB_ROW_READY_BG, HUB_ROW_READY_SELECTED_BG, HUB_ROW_SELECTED_BG,
+    HUB_TREE_BG,
 };
 
 /// Everything a node row needs besides the row itself.
@@ -76,8 +77,8 @@ impl Game {
 
     fn hub_status_glyph(status: NodeStatus) -> (char, u32) {
         match status {
-            NodeStatus::Owned => ('✓', UI_GREEN),
-            NodeStatus::Ready => ('◆', UI_GOLD),
+            NodeStatus::Owned => ('✓', UI_GOLD),
+            NodeStatus::Ready => ('◆', UI_GREEN),
             NodeStatus::Unaffordable { .. } => ('◇', UI_RED),
             NodeStatus::Locked { .. } => ('·', HUB_LOCKED),
         }
@@ -85,8 +86,8 @@ impl Game {
 
     fn hub_status_word(status: NodeStatus) -> (&'static str, u32) {
         match status {
-            NodeStatus::Owned => ("owned", UI_GREEN),
-            NodeStatus::Ready => ("ready", UI_GOLD),
+            NodeStatus::Owned => ("owned", UI_GOLD),
+            NodeStatus::Ready => ("ready", UI_GREEN),
             NodeStatus::Unaffordable { .. } => ("need peasants", UI_RED),
             NodeStatus::Locked { .. } => ("locked", HUB_LOCKED),
         }
@@ -347,12 +348,12 @@ impl Game {
                         .unwrap_or_else(|| node.effect.to_string());
                     let color = if menu.feedback.is_some() {
                         if menu.feedback_ok {
-                            UI_GREEN
+                            UI_GOLD
                         } else {
                             UI_RED
                         }
                     } else {
-                        UI_GOLD
+                        Self::hub_status_word(status).1
                     };
                     fb.text(
                         layout.controls_row,
@@ -394,8 +395,24 @@ impl Game {
             .unwrap_or(NodeStatus::Locked { parent: "" });
         let selected = menu.selected == slot;
         let flashing = menu.flash_node == Some(slot) && self.t < menu.flash_until;
-        let bg = if flashing {
-            HUB_ROW_FLASH_BG
+        let failure = menu
+            .failure_flash
+            .filter(|&(node, until, _)| node == slot && self.t < until)
+            .map(|(_, _, error)| error);
+        let flashing_failure = matches!(
+            (failure, status),
+            (
+                Some(PurchaseError::NotEnoughPeasants { .. }),
+                NodeStatus::Unaffordable { .. }
+            ) | (
+                Some(PurchaseError::RequiresParent(_)),
+                NodeStatus::Locked { .. }
+            )
+        );
+        let bg = if flashing_failure {
+            HUB_ROW_FAILURE_FLASH_BG
+        } else if flashing {
+            HUB_ROW_PURCHASE_FLASH_BG
         } else if matches!(status, NodeStatus::Owned) {
             if selected {
                 HUB_ROW_OWNED_SELECTED_BG
@@ -413,12 +430,17 @@ impl Game {
         } else {
             HUB_TREE_BG
         };
-        if selected || flashing || matches!(status, NodeStatus::Owned | NodeStatus::Ready) {
+        if selected
+            || flashing
+            || flashing_failure
+            || matches!(status, NodeStatus::Owned | NodeStatus::Ready)
+        {
             fb.text(y, content_x, &" ".repeat(content_width + 2), UI_FG, bg);
         }
 
+        let foreground = |color| if flashing_failure { UI_FG } else { color };
         if selected {
-            fb.text(y, content_x, "▶", tree.accent, bg);
+            fb.text(y, content_x, "▶", foreground(tree.accent), bg);
         }
 
         let (prefix, prefix_width) = layout.cache.prefix(slot);
@@ -435,29 +457,30 @@ impl Game {
         let name_width = available.saturating_sub(effect_width + usize::from(effect_width > 0));
 
         let (content_color, prefix_color, cost_color) = match status {
-            NodeStatus::Owned => (UI_GREEN, UI_DIM, UI_DIM),
-            NodeStatus::Ready => (UI_FG, tree.accent, UI_GOLD),
-            NodeStatus::Unaffordable { .. } => (0xc7b7cd, UI_DIM, UI_RED),
-            NodeStatus::Locked { .. } => (HUB_LOCKED, HUB_LOCKED, HUB_LOCKED),
-        };
-        let content_color = if selected && !matches!(status, NodeStatus::Owned) {
-            UI_FG
-        } else {
-            content_color
+            NodeStatus::Owned => (UI_GOLD, UI_DIM, UI_DIM),
+            NodeStatus::Ready => (UI_GREEN, tree.accent, UI_GREEN),
+            NodeStatus::Unaffordable { .. } => {
+                (if selected { UI_FG } else { 0xc7b7cd }, UI_DIM, UI_RED)
+            }
+            NodeStatus::Locked { .. } => (
+                if selected { UI_FG } else { HUB_LOCKED },
+                HUB_LOCKED,
+                HUB_LOCKED,
+            ),
         };
 
         let (marker, marker_color) = Self::hub_status_glyph(status);
-        fb.text(y, prefix_x, prefix, prefix_color, bg);
+        fb.text(y, prefix_x, prefix, foreground(prefix_color), bg);
         let mut marker_buf = [0u8; 4];
         fb.text(
             y,
             marker_x,
             marker.encode_utf8(&mut marker_buf),
-            marker_color,
+            foreground(marker_color),
             bg,
         );
         let name = Self::fit_hub_text(node.name, name_width);
-        fb.text(y, name_x, &name, content_color, bg);
+        fb.text(y, name_x, &name, foreground(content_color), bg);
         if effect_width > 0 {
             let effect = Self::fit_hub_text(node.effect, effect_width);
             let effect_color = if matches!(status, NodeStatus::Locked { .. }) {
@@ -465,13 +488,19 @@ impl Game {
             } else {
                 UI_DIM
             };
-            fb.text(y, name_x + name_width + 1, &effect, effect_color, bg);
+            fb.text(
+                y,
+                name_x + name_width + 1,
+                &effect,
+                foreground(effect_color),
+                bg,
+            );
         }
 
         let cost = format!("{} {}", node.cost, super::HUB_CURRENCY_GLYPH);
         let cost = Self::fit_hub_text(&cost, cost_width);
         let cost_col = cost_end.saturating_sub(cost.chars().count());
-        fb.text(y, cost_col.max(cost_x), &cost, cost_color, bg);
+        fb.text(y, cost_col.max(cost_x), &cost, foreground(cost_color), bg);
     }
 
     fn draw_hub_upgrade_detail(
@@ -512,7 +541,7 @@ impl Game {
                 Some(feedback) => feedback.clone(),
                 None => format!("{} — {}", node.name, action),
             };
-            let feedback_color = if menu.feedback_ok { UI_GREEN } else { UI_RED };
+            let feedback_color = if menu.feedback_ok { UI_GOLD } else { UI_RED };
             let color = if menu.feedback.is_some() {
                 feedback_color
             } else {
@@ -548,7 +577,7 @@ impl Game {
 
         let row = layout.detail_top + lines - 1;
         if let Some(feedback) = &menu.feedback {
-            let color = if menu.feedback_ok { UI_GREEN } else { UI_RED };
+            let color = if menu.feedback_ok { UI_GOLD } else { UI_RED };
             fb.text(
                 row,
                 x,
@@ -561,7 +590,7 @@ impl Game {
             // says it is clickable. When it does not fit, show plain text.
             match self.hub_upgrade_menu_buy_rect() {
                 Some(rect) => {
-                    fb.text(row, rect.x0, &unlock_label(node.cost), UI_BG, UI_GOLD);
+                    fb.text(row, rect.x0, &unlock_label(node.cost), UI_BG, UI_GREEN);
                     let hint = "  Enter";
                     if rect.x1 + hint.len() < layout.panel.x1.saturating_sub(1) {
                         fb.text(row, rect.x1, hint, UI_DIM, HUB_TREE_BG);
@@ -577,7 +606,7 @@ impl Game {
                         row,
                         x,
                         &Self::fit_hub_text(&text, width),
-                        UI_GOLD,
+                        UI_GREEN,
                         HUB_TREE_BG,
                     );
                 }

@@ -380,7 +380,7 @@ fn chapel_bonus_applies_once_per_run_and_the_hub_abandons_the_run() {
     assert!(!game.has_live_run());
     assert_eq!(game.scene, Scene::Hub);
 
-    // Visiting a gallery from the hub leaves the campaign between runs.
+    // Visiting the Bestiary from the hub leaves the campaign between runs.
     game.go_to_scene(Scene::Bestiary);
     assert!(!game.has_live_run());
     game.go_to_scene(Scene::Battle);
@@ -609,7 +609,7 @@ fn hub_hides_battle_blood_and_effects() {
 }
 
 #[test]
-fn hub_feedback_toast_decays_and_nav_has_no_gallery_arrows() {
+fn hub_feedback_toast_decays_and_nav_has_no_bestiary_arrows() {
     let (cols, rows) = (128, 43);
     let mut game = Game::new(cols, rows);
     game.open_kingdom();
@@ -889,7 +889,13 @@ fn hub_upgrade_detail_shows_unlock_button_requirements_and_hides_the_hud() {
     let mut scene_screen = Screen::new_scaled(cols, rows, 2);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
 
-    assert!(screen_contains_text(&screen, "[ Unlock — 7 ⚒ ]"));
+    let unlock_cell = text_position(&screen, "[ Unlock — 7 ⚒ ]").unwrap();
+    assert_eq!(screen.tx[&unlock_cell].bg, UI_GREEN);
+    let root_row = game.hub_upgrade_menu_node_rect(0).y0;
+    assert!(screen
+        .tx
+        .iter()
+        .any(|(&(row, _), cell)| row == root_row && cell.ch == '◆' && cell.fg == UI_GREEN));
     assert!(!screen_contains_text(&screen, "KINGDOM HUB"));
     assert!(!screen_contains_text(
         &screen,
@@ -901,6 +907,16 @@ fn hub_upgrade_detail_shows_unlock_button_requirements_and_hides_the_hud() {
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     assert!(screen_contains_text(&screen, "Requires Morning Prayer."));
     assert!(!screen_contains_text(&screen, "[ Unlock — 12 ⚒ ]"));
+
+    game.hub_upgrade_menu_set_selected(0);
+    game.hub_upgrade_menu_confirm();
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert!(screen
+        .tx
+        .iter()
+        .any(|(&(row, _), cell)| row == root_row && cell.ch == '✓' && cell.fg == UI_GOLD));
+    let feedback_cell = text_position(&screen, "✓ Unlocked").unwrap();
+    assert_eq!(screen.tx[&feedback_cell].fg, UI_GOLD);
 }
 
 #[test]
@@ -1410,6 +1426,7 @@ fn alternate_routes_carry_enemies_all_the_way_to_the_gate() {
         lives - EnemyKind::Rat.data().gate_damage,
         "an enemy on an alternate route should damage the gate"
     );
+    assert!(game.discoveries.is_empty());
     assert!(game.enemies.is_empty());
 }
 
@@ -4170,32 +4187,10 @@ fn closer_decor_and_towers_render_on_top_of_gore_particles_and_organs() {
 }
 
 #[test]
-fn gate_tile_renders_and_gallery_shows_the_gate() {
+fn gate_tile_renders_on_the_battlefield() {
     let (cols, rows) = (160, 50);
     let mut game = Game::new(cols, rows);
     let mut sprites = crate::sprites::load_all();
-
-    game.scene = Scene::Armory;
-    let mut gallery_screen = Screen::new(cols, rows);
-    game.draw_gallery(&mut gallery_screen, &mut sprites);
-
-    // Verify "The Gate" text appears in gallery screen text
-    let mut found_gate_title = false;
-    for row in 0..rows {
-        let row_text: String = (0..cols)
-            .map(|col| {
-                gallery_screen
-                    .tx
-                    .get(&(row, col))
-                    .map_or(' ', |cell| cell.ch)
-            })
-            .collect();
-        if row_text.contains("The Gate") {
-            found_gate_title = true;
-            break;
-        }
-    }
-    assert!(found_gate_title, "Gallery should display 'The Gate'");
 
     let mut scene_screen = Screen::new_scaled(cols, rows, 2);
     game.draw_battle(&mut scene_screen, &mut sprites);
@@ -4250,26 +4245,36 @@ fn screen_contains_text(screen: &Screen, needle: &str) -> bool {
 }
 
 #[test]
-fn bestiary_renders_at_128_by_43_and_scrolls_to_the_last_card() {
-    let (cols, rows) = (128, 43);
-    let mut game = Game::new(cols, rows);
-    game.scene = Scene::Bestiary;
-    game.gallery_scroll = 0;
+fn bestiary_shows_recorded_kills_together_after_restart() {
+    let mut game = Game::new(128, 43);
     let mut sprites = load_all();
-
-    let mut screen = Screen::new(cols, rows);
-    game.draw_gallery(&mut screen, &mut sprites);
-    assert!(screen_contains_text(&screen, "Rat"));
-    assert!(screen_contains_text(&screen, "GATE 1"));
+    let mut screen = Screen::new(128, 43);
+    game.open_bestiary();
+    game.draw_bestiary(&mut screen, &mut sprites);
+    assert!(!screen_contains_text(&screen, "Rat"));
+    game.go_to_scene(Scene::Battle);
+    for kind in [EnemyKind::Wolf, EnemyKind::Rat, EnemyKind::Wolf] {
+        game.spawn(Some(kind));
+        let idx = game.enemies.len() - 1;
+        game.hit_enemy(idx, 9999, 1.0);
+    }
+    game.spawn(Some(EnemyKind::Boar));
+    let boar = game.enemies.last_mut().unwrap();
+    boar.bleed_timer = 2.0;
+    boar.bleed_dps = 9999.0;
+    game.update(0.1);
+    assert_eq!(
+        game.discoveries,
+        [EnemyKind::Wolf, EnemyKind::Rat, EnemyKind::Boar]
+    );
+    game.restart_level();
+    game.open_bestiary();
+    let mut screen = Screen::new(128, 43);
+    game.draw_bestiary(&mut screen, &mut sprites);
+    for name in ["Grey Wolf", "Rat", "Boar"] {
+        assert!(screen_contains_text(&screen, name));
+    }
     assert!(!screen_contains_text(&screen, "Fell Wyvern"));
-
-    // Scrolling past the end must clamp to the last card rather than
-    // rendering outside the framebuffer.
-    game.gallery_scroll = i32::MAX;
-    let mut screen = Screen::new(cols, rows);
-    game.draw_gallery(&mut screen, &mut sprites);
-    assert!(game.gallery_scroll > 0);
-    assert!(screen_contains_text(&screen, "Fell Wyvern"));
 }
 
 #[test]
@@ -4278,12 +4283,19 @@ fn bestiary_renders_small_viewports_without_panicking() {
         let mut game = Game::new(cols, rows);
         game.scene = Scene::Bestiary;
         let mut sprites = load_all();
-        for scroll in [0, i32::MAX] {
-            game.gallery_scroll = scroll;
-            let mut screen = Screen::new(cols, rows);
-            game.draw_gallery(&mut screen, &mut sprites);
-            assert!(game.gallery_scroll >= 0);
-        }
+        game.discoveries = crate::data::ORDER.to_vec();
+        let mut screen = Screen::new(cols, rows);
+        game.draw_bestiary(&mut screen, &mut sprites);
+        assert!(screen_contains_text(&screen, "Rat"));
+        game.bestiary_scroll = i32::MAX;
+        let mut screen = Screen::new(cols, rows);
+        game.draw_bestiary(&mut screen, &mut sprites);
+        assert!(game.bestiary_scroll > 0);
+        let last = game.discoveries.last().unwrap().data();
+        assert!(screen_contains_text(
+            &screen,
+            &format!("Gate {}", last.gate_damage)
+        ));
     }
 }
 
