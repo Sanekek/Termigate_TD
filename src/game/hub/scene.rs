@@ -9,6 +9,8 @@ use crate::sprites::SpriteMap;
 
 use super::art::{facade_rise, facade_runs, TEX_SCALE};
 
+pub(super) const WORKSHOP_SMOKE_RISE: i32 = 24;
+
 impl Game {
     pub(in crate::game) fn draw_building_pixels(
         &self,
@@ -20,7 +22,6 @@ impl Game {
     ) {
         let x = self.ox + tx * TILE;
         let y = self.oy + ty * TILE - facade_rise(building);
-        let built = self.campaign.level(building) > 0;
         let selected = self.campaign.selected == Some(building);
         let hovered = self.hub_hovered_building() == Some(building);
         // A warm wash reads as lantern light on the whole facade. The selected
@@ -35,7 +36,7 @@ impl Game {
 
         Self::draw_facade(fb, facade_runs(building, self.night), x, y, highlight, clip);
         self.draw_building_glow(fb, building, x, y, clip);
-        if building == CampaignBuilding::Workshop && built {
+        if building == CampaignBuilding::Workshop {
             self.draw_workshop_smoke(fb, x, y, clip);
         }
     }
@@ -69,7 +70,7 @@ impl Game {
         }
     }
 
-    /// Night-time window glow for the facades that have lit windows.
+    /// Flickering Chapel candles and the Workshop's nighttime forge glow.
     fn draw_building_glow(
         &self,
         fb: &mut Screen,
@@ -78,22 +79,28 @@ impl Game {
         y: i32,
         clip: Clip,
     ) {
-        if !self.night {
-            return;
-        }
         let windows: &[(i32, i32)] = match building {
             CampaignBuilding::Chapel => &[(8, 17), (14, 22), (21, 22), (28, 22)],
-            CampaignBuilding::ArcheryRange | CampaignBuilding::TrainingCamp => &[],
-            CampaignBuilding::Workshop => &[(24, 20)],
+            CampaignBuilding::Workshop if self.night => &[(24, 20)],
+            _ => return,
         };
         for &(wx, wy) in windows {
+            let strength = if building == CampaignBuilding::Chapel {
+                let phase = wx as f32;
+                let flicker = 1.0
+                    + 0.30 * (self.t * 4.1 + phase).sin()
+                    + 0.16 * (self.t * 9.3 + phase * 1.7).sin();
+                flicker * if self.night { 1.05 } else { 1.35 }
+            } else {
+                1.0
+            };
             let cx = x + wx * 2;
             let cy = y + wy * 2;
             for dy in (-6..=6).step_by(2) {
                 for dx in (-6..=6).step_by(2) {
                     let d = dx * dx + dy * dy;
                     if d <= 36 {
-                        let alpha = 0.10 + 0.12 * (1.0 - d as f32 / 36.0);
+                        let alpha = strength * (0.10 + 0.12 * (1.0 - d as f32 / 36.0));
                         put_blended(fb, cx + dx, cy + dy, 0xf1ba74, alpha, clip);
                     }
                 }
@@ -103,14 +110,14 @@ impl Game {
 
     /// The workshop chimney puffs a slow column of smoke above the roof.
     fn draw_workshop_smoke(&self, fb: &mut Screen, x: i32, y: i32, clip: Clip) {
-        let smoke = if self.night { 0x8e98a6 } else { 0xdfcfb7 };
+        let smoke = if self.night { 0x828c9a } else { 0xd0c0a8 };
         for i in 0..4 {
             let phase = (self.t * 0.24 + i as f32 * 0.25).fract();
             let drift = (phase * 5.0 + i as f32 * 1.7).sin() * 5.0;
             let sx = x + 49 + (phase * drift).round() as i32;
-            let sy = y + 10 - (phase * 24.0) as i32;
+            let sy = y + 10 - (phase * WORKSHOP_SMOKE_RISE as f32) as i32;
             let radius = (2.5 + phase * 5.0).round() as i32;
-            let alpha = 0.34 * (1.0 - phase * 0.8) + 0.08;
+            let alpha = 0.60 * (1.0 - phase * 0.8);
             for dy in (-radius..=radius).step_by(2) {
                 for dx in (-radius..=radius).step_by(2) {
                     if dx * dx + dy * dy <= radius * radius {

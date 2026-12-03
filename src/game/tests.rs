@@ -741,6 +741,45 @@ fn hub_building_textures_render_before_and_after_purchase() {
 }
 
 #[test]
+fn workshop_smoke_is_visible_when_focused_at_any_upgrade_level() {
+    let (cols, rows) = (80, 24);
+    let workshop = CampaignBuilding::Workshop;
+    let mut sprites = load_all();
+    let mut frame = Screen::new_scaled(cols, rows, 2);
+
+    for night in [false, true] {
+        let mut game = Game::new(cols, rows);
+        game.open_kingdom();
+        game.night = night;
+        game.t = 0.0;
+        game.focus_hub_building(1);
+        assert_eq!(game.campaign.selected, Some(workshop));
+
+        let &(_, (tx, ty)) = game
+            .world
+            .kingdom_buildings
+            .iter()
+            .find(|(building, _)| *building == workshop)
+            .unwrap();
+        let (x, y) = (game.ox + tx * TILE + 48, game.oy + ty * TILE - 2);
+        assert!(game.clip.contains(x, y) && y >= 12);
+        let sample = (y / 2) as usize * frame.pw + (x / 2) as usize;
+
+        game.draw_battle(&mut frame, &mut sprites);
+        let before = frame.cur[sample];
+        game.campaign.levels[workshop.index()] = 1;
+        game.draw_battle(&mut frame, &mut sprites);
+        assert_eq!(before, frame.cur[sample]);
+
+        game.world
+            .kingdom_buildings
+            .retain(|(building, _)| *building != workshop);
+        game.draw_battle(&mut frame, &mut sprites);
+        assert_ne!(before, frame.cur[sample], "missing smoke at night={night}");
+    }
+}
+
+#[test]
 fn hub_nameplates_identify_every_building_and_its_state() {
     let (cols, rows) = (160, 50);
     let mut game = Game::new(cols, rows);

@@ -6,6 +6,7 @@ use crate::data::TILE;
 use crate::game::Game;
 
 use super::art::facade_rise;
+use super::scene::WORKSHOP_SMOKE_RISE;
 use super::{building_tiles_w, BUILDING_HOTKEY_ORDER, BUILDING_TILES_H, GATEHOUSE_H, GATEHOUSE_W};
 
 impl Game {
@@ -145,11 +146,15 @@ impl Game {
                 .iter()
                 .find(|(known, _)| *known == building)
                 .map(|&(_, (tx, ty))| {
+                    let headroom = match building {
+                        CampaignBuilding::Workshop => WORKSHOP_SMOKE_RISE,
+                        _ => facade_rise(building),
+                    };
                     (
                         tx * TILE,
-                        ty * TILE - facade_rise(building),
+                        ty * TILE - headroom,
                         building_tiles_w(building) * TILE,
-                        BUILDING_TILES_H * TILE + facade_rise(building),
+                        BUILDING_TILES_H * TILE + headroom,
                     )
                 }),
             None => Some(self.gatehouse_local_rect()),
