@@ -24,7 +24,7 @@ Read the [player guide](docs/guide.md) for help opening the game, a walkthrough 
 
 ## Gameplay video
 
-[Watch the Termigate TD gameplay video](docs/termigate-td-gameplay.mp4)
+[Watch the Termigate TD gameplay video](https://cdn.jsdelivr.net/gh/Sanekek/Termigate_TD@8c3523f847c77d20aaa4432ef9bf43cf7e0115e7/docs/termigate-td-gameplay.mp4)
 
 ## Screenshots
 
