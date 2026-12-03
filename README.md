@@ -24,15 +24,15 @@ Read the [player guide](docs/guide.md) for help opening the game, a walkthrough 
 
 ## Screenshots
 
-![The Drowned Causeway](docs/screenshots/drowned-causeway.png)
+![Broken Crossroads, final wave](docs/screenshots/broken-crossroads.png)
 
-![Kingdom Hub](docs/screenshots/kingdom-hub.png)
+![Pine Pass in Endless mode](docs/screenshots/pine-pass.png)
 
-![Church upgrades](docs/screenshots/church-upgrades.png)
+![Archery Range upgrade tree](docs/screenshots/archery-range.png)
 
-![Throne of the Lich](docs/screenshots/throne-of-the-lich.png)
+![Barrow Road at night](docs/screenshots/barrow-road.png)
 
-![Old Ramparts in Endless mode](docs/screenshots/old-ramparts.png)
+![Bestiary](docs/screenshots/bestiary.png)
 
 ## License
 
