@@ -17,6 +17,7 @@ mod tests;
 
 pub(crate) use menu_state::HubUpgradeMenuState;
 pub(crate) use selection::HubTarget;
+pub(super) use selection::{MoteLayer, SelectionFade};
 
 use crate::campaign::CampaignBuilding;
 

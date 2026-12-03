@@ -34,7 +34,7 @@ impl Game {
 
     pub fn open_hub_upgrade_menu(&mut self, building: CampaignBuilding) {
         self.clear_hub_hover();
-        self.campaign.selected = Some(building);
+        self.select_hub_target(Some(building));
         let cache = tree_cache(building);
         let selected = cache
             .order

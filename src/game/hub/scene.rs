@@ -22,23 +22,17 @@ impl Game {
     ) {
         let x = self.ox + tx * TILE;
         let y = self.oy + ty * TILE - facade_rise(building);
-        let selected = self.campaign.selected == Some(building);
-        let hovered = self.hub_hovered_building() == Some(building);
-        // A warm wash reads as lantern light on the whole facade. The selected
-        // plot gets the stronger wash; a hovered plot only warms slightly.
-        let highlight = if selected {
-            0.16
-        } else if hovered {
-            0.08
-        } else {
-            0.0
-        };
+        let highlight = self.hub_facade_highlight(super::HubTarget::Building(building));
 
         Self::draw_facade(fb, facade_runs(building, self.night), x, y, highlight, clip);
         self.draw_building_glow(fb, building, x, y, clip);
         if building == CampaignBuilding::Workshop {
             self.draw_workshop_smoke(fb, x, y, clip);
         }
+    }
+
+    fn hub_facade_highlight(&self, target: super::HubTarget) -> f32 {
+        0.08 * self.hub_hover_opacity(target) + 0.16 * self.hub_selection_opacity(target)
     }
 
     /// Blit a building's baked texture. Each texture character covers a 2x2
@@ -138,13 +132,7 @@ impl Game {
         let (x0, y0, _, _) = self.hub_gatehouse_px();
         let sprite = sprites.get_mut("gatehouse").unwrap();
         let px = sprite.get(0, false, self.night, false);
-        let highlight = if self.hub_gate_focused() {
-            0.16
-        } else if self.hub_gate_hovered() {
-            0.08
-        } else {
-            0.0
-        };
+        let highlight = self.hub_facade_highlight(super::HubTarget::Gate);
         crate::game::draw::blit_sprite_pixels(fb, px, x0, y0, clip, false, |color| {
             if highlight > 0.0 {
                 mix_colors(color, 0xf5ca86, highlight)

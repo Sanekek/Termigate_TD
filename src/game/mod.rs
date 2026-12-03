@@ -286,6 +286,8 @@ pub struct Game {
     pub(crate) hub_upgrade_menu: Option<hub::HubUpgradeMenuState>,
     pub(crate) endless_map: usize,
     pub(crate) war_table: Option<war_table::WarTableState>,
+    hub_selection_fade: Option<hub::SelectionFade>,
+    hub_hover_fade: Option<hub::SelectionFade>,
     /// Building or gate currently under the mouse, used only for the hover
     /// preview. Selection remains `campaign.selected`.
     pub(crate) hub_hover: Option<HubTarget>,
@@ -401,6 +403,8 @@ impl Game {
             hub_upgrade_menu: None,
             endless_map: 0,
             war_table: None,
+            hub_selection_fade: None,
+            hub_hover_fade: None,
             hub_hover: None,
             world,
             kingdom_world: World::kingdom(),
@@ -647,7 +651,9 @@ impl Game {
         self.close_hub_upgrade_menu();
         self.close_war_table();
         self.campaign.selected = None;
-        self.clear_hub_hover();
+        self.hub_selection_fade = None;
+        self.hub_hover = None;
+        self.hub_hover_fade = None;
         self.drag = None;
         self.scene = Scene::Hub;
     }

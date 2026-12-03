@@ -18,6 +18,58 @@ use super::menu_layout::{
 };
 
 #[test]
+fn hub_hover_fades_and_hands_off_to_clicked_selection() {
+    let mut game = Game::new(200, 60);
+    game.open_kingdom();
+    let building = CampaignBuilding::Chapel;
+    let target = super::HubTarget::Building(building);
+
+    game.set_hub_hover(Some(target));
+    assert_eq!(game.hub_hover_opacity(target), 0.0);
+    game.update(0.04);
+    assert_eq!(game.hub_hover_opacity(target), 0.5);
+    game.clear_hub_hover();
+    assert_eq!(game.hub_hover_opacity(target), 0.5);
+    game.update(0.08);
+    assert_eq!(game.hub_hover_opacity(target), 0.0);
+
+    game.set_hub_hover(Some(target));
+    game.update(0.08);
+    game.open_hub_upgrade_menu(building);
+    assert_eq!(game.hub_hover_opacity(target), 1.0);
+    assert_eq!(game.hub_selection_opacity(target), 0.0);
+    game.update(0.04);
+    assert_eq!(game.hub_hover_opacity(target), 0.5);
+    assert_eq!(game.hub_selection_opacity(target), 0.5);
+}
+
+#[test]
+fn hub_selection_crossfade_continues_from_visible_opacities() {
+    use super::HubTarget::{Building, Gate};
+
+    let mut game = Game::new(200, 60);
+    game.open_kingdom();
+    let chapel = CampaignBuilding::Chapel;
+    let workshop = CampaignBuilding::Workshop;
+    game.select_hub_target(Some(chapel));
+    game.update(0.04);
+    assert_eq!(game.hub_selection_opacity(Gate), 0.5);
+    assert_eq!(game.hub_selection_opacity(Building(chapel)), 0.5);
+
+    game.select_hub_target(Some(workshop));
+    game.update(0.04);
+    assert_eq!(game.hub_selection_opacity(Gate), 0.25);
+    assert_eq!(game.hub_selection_opacity(Building(chapel)), 0.25);
+    assert_eq!(game.hub_selection_opacity(Building(workshop)), 0.5);
+
+    game.select_hub_target(Some(workshop));
+    game.update(0.04);
+    assert_eq!(game.hub_selection_opacity(Gate), 0.0);
+    assert_eq!(game.hub_selection_opacity(Building(chapel)), 0.0);
+    assert_eq!(game.hub_selection_opacity(Building(workshop)), 1.0);
+}
+
+#[test]
 fn art_is_well_formed() {
     let problems = validate_all();
     assert!(problems.is_empty(), "hub art problems: {problems:#?}");

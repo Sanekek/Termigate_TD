@@ -853,7 +853,7 @@ fn hub_hover_adds_a_ground_light_without_moving_the_selected_building() {
 }
 
 #[test]
-fn hub_selected_target_emits_motes_after_the_lighting_pass() {
+fn hub_selected_building_emits_four_single_pixel_motes_per_layer() {
     let (cols, rows) = (200, 60);
     let mut game = Game::new(cols, rows);
     game.open_kingdom();
@@ -862,11 +862,16 @@ fn hub_selected_target_emits_motes_after_the_lighting_pass() {
 
     let mut fb = Screen::new_scaled(cols, rows, 2);
     fb.cur.fill(0x101010);
-    game.draw_hub_selection_motes(&mut fb, game.clip);
-    assert!(
-        fb.cur.iter().any(|&pixel| pixel != 0x101010),
-        "the selected plot should have floating gold motes"
-    );
+    for (layer, expected_pixels) in [
+        (super::hub::MoteLayer::Behind, 4),
+        (super::hub::MoteLayer::Front, 8),
+    ] {
+        game.draw_hub_selection_motes(&mut fb, game.clip, layer);
+        assert_eq!(
+            fb.cur.iter().filter(|&&pixel| pixel != 0x101010).count(),
+            expected_pixels
+        );
+    }
 }
 
 #[test]

@@ -9,6 +9,7 @@ use crate::world::h2;
 
 use super::entities::*;
 use super::fx::*;
+use super::hub::MoteLayer;
 use super::pond::{
     color_value, BreezeRipples, LapFrame, PAD_COLORS, POND_PADDING, POND_PIXEL, RIPPLE_PERIOD,
     RIPPLE_TICKS, SURFACE_COLORS, WATER_COLORS, WATER_HZ,
@@ -675,6 +676,7 @@ impl Game {
             }
             self.draw_hub_building_shadows(fb, clip);
             self.draw_hub_ground_light(fb, clip);
+            self.draw_hub_selection_motes(fb, clip, MoteLayer::Behind);
         }
 
         // Y-sorted items
@@ -921,10 +923,10 @@ impl Game {
             _ => self.draw_battle_darkness(fb, clip),
         }
 
-        // Selection motes are drawn after the night lighting pass so they keep
+        // Foreground selection motes are drawn after the night lighting pass so they keep
         // their warm glow instead of being tinted by the surrounding dark.
         if self.scene == Scene::Hub {
-            self.draw_hub_selection_motes(fb, clip);
+            self.draw_hub_selection_motes(fb, clip, MoteLayer::Front);
         }
 
         if self.scene != Scene::Hub {

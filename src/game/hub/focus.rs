@@ -106,7 +106,7 @@ impl Game {
             }
         }
         if let Some(building) = best {
-            self.campaign.selected = building;
+            self.select_hub_target(building);
             self.reveal_hub_focus();
         }
     }
@@ -193,7 +193,7 @@ impl Game {
     pub fn focus_hub_building(&mut self, index: usize) {
         if let Some(&building) = BUILDING_HOTKEY_ORDER.get(index) {
             self.clear_hub_hover();
-            self.campaign.selected = Some(building);
+            self.select_hub_target(Some(building));
             self.reveal_hub_focus();
         }
     }
@@ -201,7 +201,7 @@ impl Game {
     /// Select the gate and bring it into view.
     pub fn focus_hub_gate(&mut self) {
         self.clear_hub_hover();
-        self.campaign.selected = None;
+        self.select_hub_target(None);
         self.reveal_hub_focus();
     }
 
