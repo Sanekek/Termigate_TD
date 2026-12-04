@@ -87,38 +87,29 @@ impl Villagers {
         villagers
     }
 
-    pub fn breach(&mut self, world: &World, kind: EnemyKind, damage: i32, broke_gate: bool) {
-        if damage <= 0 {
-            return;
-        }
+    pub fn breach(&mut self, world: &World, enemy: &super::Enemy, damage: i32, broke_gate: bool) {
         let total = self.damage_remainder + damage;
         self.damage_remainder = total % 5;
         let kills = (total / 5) as usize;
-        let entry = self
-            .sites
-            .iter()
-            .copied()
-            .filter(|p| !world.towers.contains_key(p))
-            .min_by_key(|&(x, y)| x.abs_diff(world.castle.0) + y.abs_diff(world.castle.1))
-            .or_else(|| broke_gate.then_some(world.castle));
-        if let Some(tile) = entry {
-            self.intruders.push(Intruder::new(
-                kind,
-                tile,
-                kills,
-                self.damage_remainder != 0,
-                broke_gate,
-            ));
-        } else {
-            for v in self
-                .people
-                .iter_mut()
-                .filter(|v| !v.dead && v.attackers == 0)
-                .take(kills)
-            {
-                v.dead = true;
-            }
-        }
+        let direction = world
+            .routes
+            .get(enemy.route)
+            .and_then(|r| r.segs.last())
+            .map_or((0, 1), |seg| {
+                let (dx, dy) = (seg.x1 - seg.x0, seg.y1 - seg.y0);
+                if dx.abs() > dy.abs() {
+                    (dx.signum() as i32, 0)
+                } else {
+                    (0, dy.signum() as i32)
+                }
+            });
+        self.intruders.push(Intruder::new(
+            enemy,
+            direction,
+            kills,
+            damage > 0 && self.damage_remainder != 0,
+            broke_gate,
+        ));
     }
 
     pub fn refresh_sites(&mut self, world: &World) {
@@ -273,7 +264,9 @@ mod tests {
     fn restart_repopulates_the_courtyard() {
         let mut game = Game::new(80, 30);
         game.lives = 4;
-        game.villagers.breach(&game.world, EnemyKind::Rat, 1, false);
+        game.spawn(Some(EnemyKind::Rat));
+        game.villagers
+            .breach(&game.world, &game.enemies[0], 1, false);
         game.restart_level();
         assert!(game.villagers.intruders.is_empty());
         assert_eq!(game.villagers.people.len(), (game.max_lives / 5) as usize);
@@ -285,6 +278,22 @@ mod breach_tests {
     use super::*;
     use crate::data::TowerKind;
     use crate::game::{load_level_data, Game, LevelState, Tower};
+
+    // Courtyard combat tests begin just after the arriving enemy clears the arch.
+    fn enter(villagers: &mut Villagers, world: &World, kind: EnemyKind, damage: i32) {
+        let mut enemy = crate::game::Enemy::new(kind, 1.0, 0);
+        enemy.x = (world.castle.0 * TILE + TILE / 2) as f32;
+        enemy.y = (world.castle.1 * TILE + TILE / 2) as f32;
+        villagers.breach(world, &enemy, damage, false);
+        let intruder = villagers.intruders.last_mut().unwrap();
+        for _ in 0..500 {
+            if !intruder.crossing() {
+                return;
+            }
+            intruder.advance(world, &mut villagers.people, 0.025);
+        }
+        panic!("enemy failed to clear arch");
+    }
 
     fn finish(villagers: &mut Villagers, world: &World) {
         for _ in 0..1200 {
@@ -303,6 +312,107 @@ mod breach_tests {
     }
 
     #[test]
+    fn horizontal_and_vertical_crossings_keep_the_road_pose_and_taken_damage() {
+        for (level, kind) in [(0, EnemyKind::Rat), (1, EnemyKind::Drake)] {
+            let mut game = Game::new(110, 45);
+            game.start_level(level);
+            game.spawn(Some(kind));
+            let e = game.enemies.last_mut().unwrap();
+            e.path_lateral = 3.0;
+            e.s = game.world.route_total(e.route);
+            e.anim = 3.25;
+            e.emerge = 1.0;
+            let (x, y, dx) = game.world.pos_at_offset_route(e.route, e.s, e.path_lateral);
+            e.flip = true;
+            let hp = game.lives;
+            game.update(0.0);
+            assert!(game.enemies.is_empty());
+            assert_eq!(game.lives, hp - kind.data().gate_damage);
+            let e = &game.villagers.intruders[0];
+            assert_eq!(e.x, x);
+            assert_eq!(e.y, y + if kind.data().fly > 0.0 { 4.0 } else { 1.0 });
+            assert_eq!(e.flip, dx <= 0);
+            assert_eq!(e.animation, 3.25);
+            if kind.data().fly > 0.0 {
+                assert!(e.lift > 0.0);
+            }
+            for _ in 0..150 {
+                let e = &game.villagers.intruders[0];
+                if !e.crossing() {
+                    break;
+                }
+                let (x, y) = (e.x, e.y);
+                game.update(0.025);
+                let e = &game.villagers.intruders[0];
+                assert!((e.x - x).hypot(e.y - y) <= kind.data().spd * 0.025 + 0.001);
+            }
+            let e = &game.villagers.intruders[0];
+            let (gx, gy) = game.world.castle;
+            let landing = if level == 0 {
+                (gx, gy + 1)
+            } else {
+                (gx + 1, gy)
+            };
+            assert!(!e.crossing());
+            assert_eq!(
+                (e.x, e.y),
+                (
+                    (landing.0 * TILE + 8) as f32,
+                    (landing.1 * TILE + 14) as f32
+                )
+            );
+            assert_eq!(game.lives, hp - kind.data().gate_damage);
+        }
+    }
+
+    #[test]
+    fn gate_breaking_crossing_obeys_result_speed_and_pause() {
+        let mut game = Game::new(100, 40);
+        game.lives = 1;
+        cross(&mut game, EnemyKind::Rat);
+        assert_eq!(game.level_state, LevelState::Defeat);
+        let pos = |game: &Game| {
+            let e = &game.villagers.intruders[0];
+            (e.x, e.y)
+        };
+        let (x, y) = pos(&game);
+        game.paused = true;
+        game.update(0.1);
+        assert_eq!(pos(&game), (x, y));
+        game.paused = false;
+        game.update(0.1);
+        let (nx, ny) = pos(&game);
+        assert!(((nx - x).hypot(ny - y) - EnemyKind::Rat.data().spd * 0.01).abs() < 0.001);
+        assert_eq!(game.lives, 0);
+    }
+
+    #[test]
+    fn crossing_skirts_a_blocked_landing_and_stops_at_an_empty_courtyard() {
+        let (mut world, _) = load_level_data(0);
+        let (gx, gy) = world.castle;
+        let first = (gx, gy + 1);
+        world.courtyard = [first, (gx + 1, gy + 1)].into();
+        world
+            .towers
+            .insert(first, Tower::new(TowerKind::Archer, first));
+        let mut villagers = Villagers::new(&world, 5, 0);
+        enter(&mut villagers, &world, EnemyKind::Rat, 1);
+        let e = &villagers.intruders[0];
+        assert_eq!(
+            (e.x, e.y),
+            (((gx + 1) * TILE + 8) as f32, ((gy + 1) * TILE + 14) as f32)
+        );
+        world.courtyard.clear();
+        let mut villagers = Villagers::new(&world, 5, 0);
+        enter(&mut villagers, &world, EnemyKind::Rat, 1);
+        let e = &villagers.intruders[0];
+        assert_eq!(
+            (e.x, e.y),
+            ((gx * TILE + 8) as f32, (gy * TILE + 14 + 8) as f32)
+        );
+    }
+
+    #[test]
     fn rat_then_boar_damage_is_immediate_and_casualties_play_at_contact() {
         let mut game = Game::new(100, 40);
         game.auto = false;
@@ -310,11 +420,12 @@ mod breach_tests {
         cross(&mut game, EnemyKind::Rat);
         assert_eq!(game.lives, 19);
         assert!(game.enemies.is_empty());
+        let animation = game.villagers.intruders[0].animation;
         game.paused = true;
         for _ in 0..50 {
             game.update(0.1);
         }
-        assert_eq!(game.villagers.intruders[0].animation, 0.0);
+        assert_eq!(game.villagers.intruders[0].animation, animation);
         game.paused = false;
         finish(&mut game.villagers, &game.world);
         assert_eq!(game.villagers.people.len(), 4);
@@ -347,7 +458,7 @@ mod breach_tests {
 
     #[test]
     fn rats_join_an_attack_when_the_only_reachable_villager_is_busy() {
-        let (mut world, _) = load_level_data(0);
+        let (mut world, _) = load_level_data(1);
         world.castle = (-1, 0);
         world.courtyard = [(0, 0), (1, 0), (2, 0), (4, 0)].into();
         let mut villagers = Villagers::new(&world, 10, 0);
@@ -360,7 +471,7 @@ mod breach_tests {
         }
         villagers.damage_remainder = 4;
         for _ in 0..3 {
-            villagers.breach(&world, EnemyKind::Rat, 1, false);
+            enter(&mut villagers, &world, EnemyKind::Rat, 1);
         }
         villagers.advance(&world, 0.025);
         assert_eq!(villagers.people[0].attackers, 3);
@@ -388,12 +499,12 @@ mod breach_tests {
         let (world, _) = load_level_data(0);
         let mut villagers = Villagers::new(&world, 20, 44);
         for _ in 0..5 {
-            villagers.breach(&world, EnemyKind::Rat, 1, false);
+            enter(&mut villagers, &world, EnemyKind::Rat, 1);
         }
         finish(&mut villagers, &world);
         assert_eq!(villagers.people.len(), 3);
         assert_eq!(villagers.damage_remainder, 0);
-        villagers.breach(&world, EnemyKind::ErymanthianBoar, 12, false);
+        enter(&mut villagers, &world, EnemyKind::ErymanthianBoar, 12);
         finish(&mut villagers, &world);
         assert_eq!(villagers.people.len(), 1);
         assert!(villagers.people.iter().all(|v| v.attackers == 0));
@@ -401,7 +512,7 @@ mod breach_tests {
 
     #[test]
     fn blocked_pursuits_and_empty_courtyards_settle() {
-        let (mut world, _) = load_level_data(0);
+        let (mut world, _) = load_level_data(1);
         world.courtyard = [(0, 0), (1, 0), (2, 0)].into();
         world.castle = (-1, 0);
         let mut villagers = Villagers::new(&world, 5, 2);
@@ -411,7 +522,7 @@ mod breach_tests {
             to: (2, 0),
             progress: 0.0,
         });
-        villagers.breach(&world, EnemyKind::ErymanthianBoar, 5, false);
+        enter(&mut villagers, &world, EnemyKind::ErymanthianBoar, 5);
         villagers.advance(&world, 0.1);
         assert!(villagers.people[0].attackers > 0);
         world
@@ -422,7 +533,8 @@ mod breach_tests {
         assert!(villagers.people.is_empty());
         world.courtyard.clear();
         let mut empty = Villagers::new(&world, 20, 0);
-        empty.breach(&world, EnemyKind::Rat, 1, false);
+        enter(&mut empty, &world, EnemyKind::Rat, 1);
+        finish(&mut empty, &world);
         assert!(empty.intruders.is_empty());
     }
 
@@ -439,7 +551,7 @@ mod breach_tests {
 
     #[test]
     fn exact_threshold_attacker_dies_with_its_closest_reachable_target() {
-        let (mut world, _) = load_level_data(0);
+        let (mut world, _) = load_level_data(1);
         world.castle = (-1, 0);
         world.courtyard = [(0, 0), (1, 0), (2, 0), (0, 2)].into();
         let mut villagers = Villagers::new(&world, 15, 0);
@@ -452,7 +564,7 @@ mod breach_tests {
             v.pause = 30.0;
         }
         villagers.damage_remainder = 4;
-        villagers.breach(&world, EnemyKind::Rat, 1, false);
+        enter(&mut villagers, &world, EnemyKind::Rat, 1);
         villagers.advance(&world, 0.01);
         assert!(villagers.people[2].attackers > 0);
         for _ in 0..300 {

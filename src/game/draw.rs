@@ -700,6 +700,20 @@ impl Game {
             n += 1;
         }
         let (cx, cy) = self.world.castle;
+        if self.scene != Scene::Hub {
+            // The recess sits behind passing sprites. Draw the masonry at wall depth.
+            let opening = sprites.get_mut("gate_opening").unwrap();
+            let top = oy + (cy + 1) * TILE - opening.h * 2;
+            blit_sprite_pixels(
+                fb,
+                opening.get(0, false, night, false),
+                ox + cx * TILE,
+                top,
+                clip,
+                false,
+                |c| c,
+            );
+        }
         items.push((cy * TILE + 15, n, 2, 0));
         n += 1;
         for (index, &(_, wy)) in self.world.walls.iter().enumerate() {
@@ -795,7 +809,7 @@ impl Game {
                         // the y-sorted pass so it can cover the wall tiles.
                         continue;
                     }
-                    let sp = sprites.get_mut("gate").unwrap();
+                    let sp = sprites.get_mut("gate_stone").unwrap();
                     let sph = sp.h * 2;
                     let px = sp.get(0, false, night, false);
                     let x0 = ox + cx * TILE;
@@ -854,7 +868,7 @@ impl Game {
                             e.kind.sprite_name(),
                             e.animation as usize,
                             (e.x + e.lunge()).round() as i32,
-                            e.y.round() as i32,
+                            (e.y - e.lift).round() as i32,
                             e.flip,
                         )
                     };

@@ -1,12 +1,17 @@
 //! Courtyard enemies have no combat entity, health bar, bounty, or wave membership.
 use super::{Tile, Villager};
 use crate::data::{EnemyKind, TILE};
+use crate::game::Enemy;
 use crate::world::World;
 use std::collections::{HashMap, VecDeque};
 
 const STRIKE_TIME: f32 = 0.60;
 
 enum Action {
+    Cross {
+        direction: Tile,
+        at_lip: bool,
+    },
     Seek,
     Pursue {
         target: usize,
@@ -27,6 +32,7 @@ pub(in crate::game) struct Intruder {
     pub y: f32,
     pub flip: bool,
     pub animation: f32,
+    pub lift: f32,
     kills: usize,
     final_strike: bool,
     broke_gate: bool,
@@ -46,24 +52,90 @@ fn tile_at(x: f32, y: f32) -> Tile {
 
 impl Intruder {
     pub(super) fn new(
-        kind: EnemyKind,
-        entry: Tile,
+        enemy: &Enemy,
+        direction: Tile,
         kills: usize,
         final_strike: bool,
         broke_gate: bool,
     ) -> Self {
-        let (x, y) = anchor(entry);
         Self {
-            kind,
-            x,
-            y,
-            flip: false,
-            animation: 0.0,
+            kind: enemy.kind,
+            x: enemy.x,
+            // Convert the road sprite baseline to the courtyard foot anchor.
+            y: enemy.y
+                + if enemy.kind.data().fly > 0.0 {
+                    4.0
+                } else {
+                    1.0
+                },
+            flip: enemy.flip,
+            animation: enemy.anim,
+            lift: enemy.lift,
             kills,
             final_strike,
             broke_gate,
-            action: Action::Seek,
+            action: Action::Cross {
+                direction,
+                at_lip: false,
+            },
         }
+    }
+
+    /// Follow the inside edge of the wall if a Gate Ward tower covers the
+    /// landing. Stop scanning at a gap in the authored courtyard.
+    fn crossing_goal(
+        world: &World,
+        dir: Tile,
+        at_lip: bool,
+        pos: (f32, f32),
+    ) -> ((f32, f32), bool) {
+        let (gx, gy) = world.castle;
+        let (dx, dy) = dir;
+        let first = (gx + dx, gy + dy);
+        let (cx, cy) = anchor(world.castle);
+        let lip = (cx + (dx * TILE / 2) as f32, cy + (dy * TILE / 2) as f32);
+        if !at_lip {
+            return (lip, false);
+        }
+        let mut landing = None;
+        for side in [-1, 1] {
+            let mut tile = first;
+            let mut distance = 0;
+            while world.courtyard.contains(&tile) {
+                if !world.towers.contains_key(&tile) {
+                    if landing.is_none_or(|(best, _)| distance < best) {
+                        landing = Some((distance, tile));
+                    }
+                    break;
+                }
+                tile = (tile.0 + side * dy, tile.1 - side * dx);
+                distance += 1;
+            }
+        }
+        let Some((_, tile)) = landing else {
+            return (lip, true);
+        };
+        let center = anchor(tile);
+        let corner = if dx == 0 {
+            (center.0, lip.1)
+        } else {
+            (lip.0, center.1)
+        };
+        let sideways = if dx == 0 {
+            (pos.0 - corner.0).abs()
+        } else {
+            (pos.1 - corner.1).abs()
+        };
+        if sideways > 0.001 {
+            (corner, false)
+        } else {
+            (center, true)
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn crossing(&self) -> bool {
+        matches!(self.action, Action::Cross { .. })
     }
 
     fn finish_encounter(&mut self) {
@@ -164,7 +236,40 @@ impl Intruder {
     }
 
     pub(super) fn advance(&mut self, world: &World, people: &mut [Villager], dt: f32) {
+        self.lift = (self.lift - dt * 16.0).max(0.0);
         match &mut self.action {
+            Action::Cross { direction, at_lip } => {
+                let (goal, last) =
+                    Self::crossing_goal(world, *direction, *at_lip, (self.x, self.y));
+                let dx = goal.0 - self.x;
+                let dy = goal.1 - self.y;
+                let distance = dx.hypot(dy);
+                let data = self.kind.data();
+                let step = (data.spd * dt).min(distance);
+                if distance > 0.0 {
+                    self.x += dx * (step / distance);
+                    self.y += dy * (step / distance);
+                    if dx.abs() > 0.1 {
+                        self.flip = dx < 0.0;
+                    }
+                }
+                self.animation += if data.step > 0.0 {
+                    step / data.step
+                } else if self.kind == EnemyKind::Drake {
+                    4.5 * dt
+                } else {
+                    8.0 * dt
+                };
+                if step >= distance {
+                    if last && self.kills == 0 && !self.final_strike {
+                        self.finish_encounter();
+                    } else if last {
+                        self.action = Action::Seek;
+                    } else {
+                        *at_lip = true;
+                    }
+                }
+            }
             Action::Seek => self.seek(world, people),
             Action::Standing | Action::Dead => {}
             Action::Pursue {

@@ -1530,6 +1530,19 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         (name, Sprite::new(name, &slices, pal))
     }
 
+    fn gate_layer(name: &'static str, rows: &[&str], opening: bool) -> Sprite {
+        let layer: Vec<String> = rows
+            .iter()
+            .map(|row| {
+                row.chars()
+                    .map(|ch| if (ch == 'j') == opening { ch } else { '.' })
+                    .collect()
+            })
+            .collect();
+        let rows: Vec<_> = layer.iter().map(String::as_str).collect();
+        Sprite::new(name, &[&rows], pal)
+    }
+
     let entries: Vec<(&'static str, Sprite)> = vec![
         make("rat", rat_frames),
         make("kikimora", two!(kikimora_frame_a, kikimora_frame_b)),
@@ -1571,6 +1584,8 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         make("chapel_tier_2", single!(chapel_tier_2)),
         make("chapel_tier_3", single!(chapel_tier_3)),
         make("gate", single!(gate)),
+        ("gate_opening", gate_layer("gate_opening", gate, true)),
+        ("gate_stone", gate_layer("gate_stone", gate, false)),
         make("gatehouse", single!(gatehouse)),
         make("castle", single!(gate)),
         make("wall_h", single!(wall_h)),

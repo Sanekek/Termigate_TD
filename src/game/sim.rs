@@ -1261,24 +1261,14 @@ impl Game {
                 (e.x, e.y, e.kind)
             };
             if self.level_state != LevelState::Playing {
+                self.villagers
+                    .breach(&self.world, &self.enemies[idx], 0, false);
                 continue;
             }
-            self.puff(
-                ex,
-                ey - 4.0,
-                10,
-                &[0xf99276, 0xdc644a],
-                26.0,
-                0.5,
-                0.0,
-                false,
-                1,
-                0.0,
-            );
             let gate_damage = kind.data().gate_damage;
             self.villagers.breach(
                 &self.world,
-                kind,
+                &self.enemies[idx],
                 gate_damage.min(self.lives),
                 gate_damage >= self.lives,
             );
