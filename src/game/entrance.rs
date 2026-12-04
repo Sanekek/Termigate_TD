@@ -166,6 +166,7 @@ mod tests {
     #[test]
     fn manual_skip_scales_breakup_and_boss_color_is_lane_specific() {
         let mut game = Game::new(80, 24);
+        game.auto = false;
         for fraction in [0.0, 0.25, 0.75, 1.0] {
             game.begin_run(2);
             game.start_next_wave();
@@ -179,7 +180,6 @@ mod tests {
             game.wave_timer = game.waves.intermission * fraction;
             let before = game.parts.len();
             if fraction == 0.0 {
-                game.auto = true;
                 game.update_waves(0.0);
             } else {
                 game.start_next_wave();

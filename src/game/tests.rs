@@ -1236,8 +1236,9 @@ fn next_wave_countdown_starts_after_the_last_spawn() {
         "wave \"First\"\nrat count=2 interval=4\nwave \"Second\"\nwolf",
     )
     .unwrap();
-    game.auto = true;
+    game.auto = false;
     game.start_next_wave();
+    let gold = game.gold;
 
     game.update_waves(2.0);
     assert_eq!(game.enemies.len(), 1);
@@ -1253,29 +1254,71 @@ fn next_wave_countdown_starts_after_the_last_spawn() {
     assert_eq!(game.wave_timer, game.waves.intermission);
 
     // The next wave arrives on the timer even while enemies remain alive.
-    game.update_waves(game.waves.intermission);
+    game.update_waves(game.waves.intermission - 1.0);
+    assert_eq!(game.wave, 1);
+    assert_eq!(game.wave_timer, 1.0);
+    game.update_waves(1.0);
     assert_eq!(game.wave, 2);
     assert!(game.wave_active);
     assert!(!game.enemies.is_empty());
+    assert_eq!(game.gold, gold);
 }
 
 #[test]
-fn skipping_the_countdown_pays_one_gold_per_spare_second() {
+fn auto_wave_skips_the_full_intermission_and_pays_the_upgraded_bonus_once() {
     let mut game = Game::new(128, 43);
     game.auto = true;
-    game.start_next_wave();
-    game.update_waves(game.wave_queue.last().unwrap().at);
-    assert!(game.wave_spawned_all);
-
-    game.update_waves(7.5);
-    assert!((game.wave_timer - 12.5).abs() < 1e-3);
+    game.campaign_bonuses.kingdom.wave_skip_gold_pct = 0.30;
     let gold = game.gold;
-
     game.start_next_wave();
+    let last_spawn = game.wave_queue.last().unwrap().at;
+    game.update_waves(last_spawn - 0.25);
+    assert_eq!(game.wave, 1);
+    assert_eq!(game.gold, gold);
+
+    game.update_waves(0.25);
     assert_eq!(game.wave, 2);
     assert!(game.wave_active);
-    // ceil(12.5) spare seconds become gold.
-    assert_eq!(game.gold, gold + 13);
+    assert!(!game.enemies.is_empty());
+    assert_eq!(game.wave_timer, 0.0);
+    assert_eq!(game.gold, gold + 26);
+    assert!(game.toast.0.contains("+26 gold"));
+
+    game.start_next_wave();
+    game.update_waves(0.0);
+    assert_eq!(game.wave, 2);
+    assert_eq!(game.gold, gold + 26);
+}
+
+#[test]
+fn keyboard_and_wave_bar_skips_pay_one_gold_per_spare_second() {
+    use crate::input::{handle_event, Event};
+
+    for event in [
+        Event::Key("e".into()),
+        Event::Mouse {
+            btn: 0,
+            col: 2,
+            row: 2,
+            press: true,
+        },
+    ] {
+        let mut game = Game::new(128, 43);
+        game.begin_run(0);
+        game.auto = false;
+        game.start_next_wave();
+        game.update_waves(game.wave_queue.last().unwrap().at);
+        assert!(game.wave_spawned_all);
+
+        game.update_waves(7.5);
+        assert!((game.wave_timer - 12.5).abs() < 1e-3);
+        let gold = game.gold;
+
+        handle_event(&mut game, &event);
+        assert_eq!(game.wave, 2);
+        assert!(game.wave_active);
+        assert_eq!(game.gold, gold + 13);
+    }
 }
 
 #[test]
@@ -1299,7 +1342,7 @@ fn reliquary_increases_the_displayed_and_paid_wave_skip_reward() {
             }
         }
         game.start_level(0);
-        game.auto = true;
+        game.auto = false;
         let gold = game.gold;
         game.start_next_wave();
         assert_eq!(game.gold, gold);
@@ -1322,7 +1365,7 @@ fn reliquary_increases_the_displayed_and_paid_wave_skip_reward() {
 #[test]
 fn clearing_a_campaign_wave_leaves_gold_unchanged() {
     let mut game = Game::new(128, 43);
-    game.auto = true;
+    game.auto = false;
     game.start_next_wave();
     game.update_waves(game.wave_queue.last().unwrap().at);
     assert!(game.wave_spawned_all);
@@ -4485,9 +4528,13 @@ fn build_for_wave(game: &mut Game, kind: TowerKind, tile: (i32, i32)) -> (i32, i
 }
 
 fn play_wave(game: &mut Game) {
-    game.start_next_wave();
+    if !game.wave_active {
+        game.start_next_wave();
+    }
+    let wave = game.wave;
     let mut elapsed = 0.0;
     while game.level_state == LevelState::Playing
+        && game.wave == wave
         && !(game.wave_spawned_all && game.enemies.is_empty())
     {
         game.update(1.0 / 30.0);
@@ -4517,7 +4564,15 @@ fn intended_build_order_can_beat_the_level() {
     let chapel = build_for_wave(&mut game, TowerKind::Chapel, (27, 6));
     play_wave(&mut game);
 
-    // Wave 5: strengthen the chapel for the two remaining drakes.
+    // Strengthen the chapel once the overlapping waves fund the upgrade.
+    let cost = game.world.towers[&chapel].upgrade_cost();
+    for _ in 0..(240 * 30) {
+        if game.gold >= cost || game.level_state != LevelState::Playing {
+            break;
+        }
+        game.update(1.0 / 30.0);
+    }
+    assert_eq!(game.level_state, LevelState::Playing);
     game.upgrade_tower(chapel);
     assert_eq!(game.world.towers[&chapel].level, 2);
     play_wave(&mut game);
@@ -5860,8 +5915,7 @@ fn entrance_tooltip_tracks_mouse_and_keyboard_navigation() {
     game.t += 0.71;
     assert_eq!(marker(&game, 11), 0);
     game.update_waves(60.0);
-    game.update_waves(60.0);
-    assert_eq!(game.wave_timer, 0.0);
+    assert_eq!(game.wave_timer, game.waves.intermission);
     assert!(tooltip(&mut game, 11).contains("Wave 2 · Entrance 1"));
     game.wave = game.waves.waves.len() as i32;
     assert!(game.upcoming_wave().is_none());
@@ -5875,6 +5929,7 @@ fn entrance_pieces_shatter_from_their_current_positions_and_settle() {
         game.draw_upcoming_entrances(&mut scene);
         scene.cur
     };
+    game.auto = false;
     for age in [0.0, 0.2, 0.4] {
         game.begin_run(0);
         game.camera = (0, 0);

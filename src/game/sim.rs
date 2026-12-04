@@ -508,16 +508,16 @@ impl Game {
                 return;
             }
             let reward = self.wave_skip_reward();
-            if reward > 0 {
-                self.gold += reward;
-                self.say(&format!("Wave skipped!  +{} gold", reward));
-            }
             let skipped = if self.waves.intermission > 0.0 {
                 (self.wave_timer / self.waves.intermission).clamp(0.0, 1.0)
             } else {
                 0.0
             };
             self.launch_next_wave(skipped);
+            if reward > 0 {
+                self.gold += reward;
+                self.toast.0.push_str(&format!(" (+{reward} gold)"));
+            }
             return;
         }
 
@@ -632,8 +632,7 @@ impl Game {
                 return;
             }
 
-            // The last enemy of this wave is out. Start the countdown to the
-            // next wave instead of waiting for the player to clear the field.
+            // The next wave becomes available as soon as the last enemy spawns.
             self.wave_active = false;
             self.wave_spawned_all = true;
             self.entrance_assembly_start = self.t;
@@ -642,15 +641,15 @@ impl Game {
                 run.pending_waves.push(self.wave);
                 run.upcoming = Some(run.generate(self.wave + 1, self.world.spawn_count()));
             }
-            self.wave_timer =
-                if self.endless.is_none() && self.wave as usize >= self.waves.waves.len() {
-                    0.0
-                } else {
-                    self.waves.intermission
-                };
-            // The countdown starts on the next tick, so it always gets its
-            // full intermission after the final spawn.
-            return;
+            if self.endless.is_none() && self.wave as usize >= self.waves.waves.len() {
+                self.wave_timer = 0.0;
+                return;
+            }
+            self.wave_timer = self.waves.intermission;
+            // Timed waves get the full intermission starting on the next tick.
+            if self.endless.is_some() || !self.auto {
+                return;
+            }
         }
 
         if self.wave_spawned_all {
@@ -661,25 +660,16 @@ impl Game {
                 return;
             }
 
+            if self.endless.is_none() && self.auto {
+                self.start_next_wave();
+                return;
+            }
+
             self.record_endless_wave_clears();
 
             self.wave_timer = (self.wave_timer - dt).max(0.0);
-            if self.wave_timer <= 0.0 && (self.endless.is_some() || self.auto) {
-                self.launch_next_wave(0.0);
-            }
-            return;
-        }
-
-        // Before the first wave the run sits in the Prepare phase. Time does
-        // not advance and no wave can arrive until the player presses Ready
-        // (`start_next_wave`), so a new run always has time to prepare.
-        if !self.first_wave_ready {
-            return;
-        }
-        if self.auto {
-            self.wave_timer = (self.wave_timer - dt).max(0.0);
             if self.wave_timer <= 0.0 {
-                self.launch_wave(0.0);
+                self.launch_next_wave(0.0);
             }
         }
     }
@@ -779,41 +769,19 @@ impl Game {
                         self.enemies.len()
                     );
                 }
-                let reward = self.wave_skip_reward();
-                if self.auto {
-                    let seconds = self.wave_timer.ceil() as i32;
-                    format!(
-                        "Wave {}/{} - next wave in {}s - click here or press e to skip (+{} gold)",
-                        self.wave,
-                        wave_count,
-                        seconds.max(0),
-                        reward
-                    )
-                } else {
-                    format!(
-                        "Wave {}/{} - click here or press e to summon (+{} gold)",
-                        self.wave,
-                        wave_count,
-                        reward
-                    )
-                }
-            }
-            LevelState::Playing => {
                 let seconds = self.wave_timer.ceil() as i32;
-                if self.auto {
-                    format!(
-                        "Wave {}/{} in {}s - click here or press e to summon early",
-                        self.wave,
-                        wave_count,
-                        seconds.max(0)
-                    )
-                } else {
-                    format!(
-                        "Wave {}/{} ready - click here or press e to summon",
-                        self.wave, wave_count
-                    )
-                }
+                format!(
+                    "Wave {}/{} - next wave in {}s - click here or press e to skip (+{} gold)",
+                    self.wave,
+                    wave_count,
+                    seconds,
+                    self.wave_skip_reward()
+                )
             }
+            LevelState::Playing => format!(
+                "Wave {}/{} ready - click here or press e to summon",
+                self.wave, wave_count
+            ),
         }
     }
 

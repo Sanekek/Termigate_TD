@@ -49,7 +49,7 @@ To play Endless, open the War Map and switch to the **Endless** tab. Once you st
 | Inspect a built tower | Press the selected tower's number again, move to the built tower, and press **Enter**. With the mouse, right-click to clear the selection, then click the tower. |
 | Pan the camera | **Shift** + arrow keys, right-drag, or scroll |
 | Start the first wave or call a campaign wave early | **E** or click the wave bar |
-| Toggle automatic waves in Campaign | **Esc → Settings → Auto-wave** |
+| Choose when campaign waves start | **Esc → Settings → Auto-wave** |
 | Pause or resume | **p** |
 | Switch between day and night | **n** |
 | Open the menu or back out | **Esc** |
@@ -58,6 +58,8 @@ To play Endless, open the War Map and switch to the **Endless** tab. Once you st
 | Quit immediately | **Ctrl+C** |
 
 ## Saves and settings
+
+In Campaign, **Auto-wave On** starts each wave after the first as soon as the previous wave finishes spawning and awards the full early-start gold bonus. **Off** gives you a countdown after each wave finishes spawning. The next wave starts at zero, or you can press **E** or click the wave bar to start it early and earn gold for the remaining time.
 
 Open **Settings** from the in-game menu to toggle unit HP text, change the frame-rate limit, or reset campaign progress. Progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
 
