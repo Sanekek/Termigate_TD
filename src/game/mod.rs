@@ -18,6 +18,7 @@ mod sim;
 mod tower_menu;
 mod tutorial;
 mod ui;
+mod villagers;
 mod war_table;
 
 #[cfg(test)]
@@ -234,6 +235,7 @@ pub struct Game {
     pub observed_tower: Option<(i32, i32)>,
     pub discoveries: Vec<EnemyKind>,
     pub bestiary_scroll: i32, // first visible row of the Bestiary
+    pub bestiary_drag_row: Option<i32>,
     pub dev_key_prefix: u8,
     pub asset_preview: Option<asset_preview::AssetPreview>,
     bestiary_from_hub: bool,
@@ -307,6 +309,7 @@ pub struct Game {
     tower_keys: Vec<(i32, i32)>,
     pub floats: Vec<FloatLabel>,
     pub fx: Vec<Fx>,
+    villagers: villagers::Villagers,
     fireflies: fireflies::Fireflies,
     pub cloud: Vec<(f32, f32, f32)>,
     pub organs: Vec<Organ>,
@@ -346,7 +349,9 @@ impl Game {
         let (world, waves) = load_level_data(0);
         let prep = waves.prep;
         let (width, height) = (world.pw as f32, world.ph as f32);
+        let villagers = villagers::Villagers::new(&world, BASE_LIVES, 731);
         let mut g = Game {
+            villagers,
             t: 0.0,
             night: false,
             paused: false,
@@ -359,6 +364,7 @@ impl Game {
             observed_tower: None,
             discoveries: Vec::new(),
             bestiary_scroll: 0,
+            bestiary_drag_row: None,
             dev_key_prefix: 0,
             asset_preview: None,
             bestiary_from_hub: false,
@@ -590,6 +596,13 @@ impl Game {
         self.observed_tower = None;
         self.close_tower_menu();
         self.apply_start_bonuses();
+        let battle = if self.hub_world_active {
+            &self.kingdom_world
+        } else {
+            &self.world
+        };
+        self.villagers =
+            villagers::Villagers::new(battle, self.lives, 731 + self.level_index as u64);
         if !self.hub_world_active {
             self.center_camera();
             self.reload_scene_assets();
@@ -636,6 +649,7 @@ impl Game {
         self.asset_preview = None;
         self.scene = Scene::Bestiary;
         self.bestiary_scroll = 0;
+        self.bestiary_drag_row = None;
     }
 
     fn in_hub_bestiary(&self) -> bool {

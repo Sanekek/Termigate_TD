@@ -228,6 +228,7 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
             (_, "d") => 1,
             (1, "e") => 2,
             (2, "v") => {
+                game.bestiary_drag_row = None;
                 game.asset_preview = Some(Default::default());
                 0
             }
@@ -389,7 +390,8 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     let is_right = (btn & 64) == 0 && (btn & 3) == 2;
     let is_motion = (btn & 32) != 0;
     let is_wheel = (btn & 64) != 0;
-    let left_click = press && !is_motion && !is_right && !is_wheel && (btn & 3) == 0;
+    let is_left = !is_wheel && (btn & 3) == 0;
+    let left_click = press && !is_motion && is_left;
 
     if game.tutorial_active() {
         if left_click {
@@ -399,6 +401,9 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     }
 
     game.pointer_cell = Some((cell_col, cell_row));
+    if (is_left && !press) || (is_motion && !is_left) {
+        game.bestiary_drag_row = None;
+    }
 
     // The menu is modal: it owns all mouse input while it is open.
     if game.menu_open() {
@@ -576,22 +581,38 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         return true;
     }
 
-    // The wheel pans the battlefield camera; in the galleries it scrolls cards.
+    if game.scene == Scene::Bestiary {
+        let drag_row = cell_row.min(game.viewport_rows.saturating_sub(1)) as i32;
+        if is_right && !is_motion && !press {
+            game.go_to_scene(Scene::Battle);
+        } else if is_wheel && press {
+            let step = if (btn & 3) == 0 { -1 } else { 1 };
+            game.bestiary_scroll = game.bestiary_scroll.saturating_add(step).max(0);
+        } else if left_click {
+            let [up, down] = game.bestiary_scroll_rects();
+            if up.contains(cell_col, cell_row) {
+                game.bestiary_scroll = (game.bestiary_scroll - 1).max(0);
+            } else if down.contains(cell_col, cell_row) {
+                game.bestiary_scroll = game.bestiary_scroll.saturating_add(1);
+            } else if cell_row < game.viewport_rows.saturating_sub(1) {
+                game.bestiary_drag_row = Some(drag_row);
+            }
+        } else if press && is_left && is_motion {
+            if let Some(previous_row) = &mut game.bestiary_drag_row {
+                let delta = *previous_row - drag_row;
+                game.bestiary_scroll = game.bestiary_scroll.saturating_add(delta).max(0);
+                *previous_row = drag_row;
+            }
+        }
+        return true;
+    }
+
+    // The wheel pans the battlefield or courtyard camera.
     // Alongside a real wheel, this is how a touchpad's two-finger scroll arrives.
     // Vertical wheel = vertical pan. Horizontal wheel (tilt/side swipe) = horizontal
     // pan. Alt turns the vertical wheel into horizontal panning, which covers
     // terminals that never send horizontal wheel buttons.
     if is_wheel {
-        if game.scene == Scene::Bestiary {
-            if press {
-                if (btn & 3) == 0 {
-                    game.bestiary_scroll = (game.bestiary_scroll - 1).max(0);
-                } else {
-                    game.bestiary_scroll = game.bestiary_scroll.saturating_add(1);
-                }
-            }
-            return true;
-        }
         if press && !game.too_small {
             // Alt alone pans horizontally. Shift has no camera meaning: where a
             // terminal forwards it, Shift+wheel behaves like a plain wheel.
@@ -608,18 +629,6 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
                 _ => (0, 0),
             };
             game.pan_camera(dx, dy);
-        }
-        return true;
-    }
-
-    if game.scene == Scene::Bestiary {
-        if left_click {
-            let [up, down] = game.bestiary_scroll_rects();
-            if up.contains(cell_col, cell_row) {
-                game.bestiary_scroll = (game.bestiary_scroll - 1).max(0);
-            } else if down.contains(cell_col, cell_row) {
-                game.bestiary_scroll = game.bestiary_scroll.saturating_add(1);
-            }
         }
         return true;
     }
@@ -1614,6 +1623,58 @@ mod tests {
         wheel_event(&mut game, 64);
         handle_event(&mut game, &Event::Key("up".into()));
         assert_eq!(game.bestiary_scroll, 0);
+    }
+
+    #[test]
+    fn dragging_the_bestiary_scrolls_like_grabbing_the_page() {
+        let mut game = Game::new(80, 24);
+        game.open_bestiary();
+        let mouse = |game: &mut Game, btn, row, press| {
+            handle_event(
+                game,
+                &Event::Mouse {
+                    btn,
+                    col: 10,
+                    row,
+                    press,
+                },
+            );
+        };
+
+        mouse(&mut game, 0, 15, true);
+        mouse(&mut game, 32, 10, true);
+        assert_eq!(game.bestiary_scroll, 5);
+        mouse(&mut game, 32, 13, true);
+        assert_eq!(game.bestiary_scroll, 2);
+        mouse(&mut game, 0, 13, false);
+        mouse(&mut game, 35, 9, true);
+        mouse(&mut game, 32, 8, true);
+        assert_eq!(game.bestiary_scroll, 2);
+    }
+
+    #[test]
+    fn right_click_returns_from_the_bestiary_to_its_origin() {
+        for origin in [Scene::Battle, Scene::Hub] {
+            let mut game = Game::new(80, 24);
+            game.begin_run(0);
+            if origin == Scene::Hub {
+                game.open_kingdom();
+            }
+            game.open_bestiary();
+            for press in [true, false] {
+                handle_event(
+                    &mut game,
+                    &Event::Mouse {
+                        btn: 2,
+                        col: 10,
+                        row: 10,
+                        press,
+                    },
+                );
+            }
+            assert_eq!(game.scene, origin);
+            assert!(!game.menu_open());
+        }
     }
 
     #[test]

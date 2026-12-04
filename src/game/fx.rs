@@ -15,13 +15,13 @@ pub const BLOOD_NECROTIC_COLS: &[u32] =
 pub const BLOOD_BANSHEE_COLS: &[u32] = &[0xaf4c7d, 0x753e63, 0x482d42, 0x86d8dc, 0x282229];
 pub const BLOOD_DRAKE_COLS: &[u32] = &[0xec8b47, 0xed6540, 0xbb4b42, 0x813e34, 0x302225];
 
-pub fn blood_palette(kind: EnemyKind) -> &'static [u32] {
-    match kind {
-        EnemyKind::Draugr => &[
+pub fn blood_palette(kind: impl Into<Option<EnemyKind>>) -> &'static [u32] {
+    match kind.into() {
+        Some(EnemyKind::Draugr) => &[
             0x342730, 0x49323b, 0x818b55, 0x64764b, 0x4e603d, 0x6f7845, 0x282229,
         ],
-        EnemyKind::Banshee => &[0x482d42, 0x753e63, 0xaf4c7d, 0x55384c, 0x302432],
-        EnemyKind::Drake => &[0xec6c44, 0xca5744, 0x8b4738, 0x59332d, 0xec8b47],
+        Some(EnemyKind::Banshee) => &[0x482d42, 0x753e63, 0xaf4c7d, 0x55384c, 0x302432],
+        Some(EnemyKind::Drake) => &[0xec6c44, 0xca5744, 0x8b4738, 0x59332d, 0xec8b47],
         _ => &[0xf06e60, 0xbb4b42, 0x8e4641, 0x643935, 0x472d2c],
     }
 }
@@ -87,9 +87,9 @@ pub enum OrganKind {
 }
 
 impl OrganKind {
-    pub fn pixels(&self, kind: EnemyKind) -> &'static [(i16, i16, u32)] {
-        match kind {
-            EnemyKind::Draugr => match self {
+    pub fn pixels(&self, kind: impl Into<Option<EnemyKind>>) -> &'static [(i16, i16, u32)] {
+        match kind.into() {
+            Some(EnemyKind::Draugr) => match self {
                 OrganKind::Heart => &[
                     (0, -1, 0x6f7845),
                     (1, -1, 0x563842),
@@ -145,7 +145,7 @@ impl OrganKind {
                     (0, 2, 0x374234),
                 ],
             },
-            EnemyKind::Banshee => match self {
+            Some(EnemyKind::Banshee) => match self {
                 OrganKind::Heart => &[
                     (0, -1, 0xaf4c7d),
                     (1, -1, 0x753e63),
@@ -201,7 +201,7 @@ impl OrganKind {
                     (0, 2, 0x482d42),
                 ],
             },
-            EnemyKind::Drake => match self {
+            Some(EnemyKind::Drake) => match self {
                 OrganKind::Heart => &[
                     (0, -1, 0xea773f),
                     (1, -1, 0xdc644a),
@@ -326,7 +326,8 @@ impl OrganKind {
 #[derive(Clone, Debug)]
 pub struct Organ {
     pub kind: OrganKind,
-    pub enemy_kind: EnemyKind,
+    pub enemy_kind: Option<EnemyKind>,
+    pub spread_scale: f32,
     pub x: f32,
     pub y: f32,
     pub vx: f32,

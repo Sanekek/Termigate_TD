@@ -11,8 +11,8 @@ use super::entities::*;
 use super::fx::*;
 use super::{
     in_tower_range, Game, BARRACKS_RECHARGE, BEAR_SLEEP_DAMAGE_MULT, CATAPULT_SPLASH_VISUAL_SCALE,
-    DEATH_HORIZONTAL_SPREAD, DEFENDER_ATTACK_CD, DEFENDER_DAMAGE, DEFENDER_DEPLOY_SPEED,
-    DEFENDER_RANGE, DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE, SPLASH_HEIGHT_RATIO,
+    DEFENDER_ATTACK_CD, DEFENDER_DAMAGE, DEFENDER_DEPLOY_SPEED, DEFENDER_RANGE,
+    DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE, SPLASH_HEIGHT_RATIO,
 };
 
 struct Candidate {
@@ -103,52 +103,22 @@ impl Game {
     pub(in crate::game) fn kill_enemy(&mut self, idx: usize) {
         let e = &mut self.enemies[idx];
         e.alive = false;
-        self.kills += 1;
-        let bounty = ((e.kind.data().bounty as f32)
-            * (1.0 + self.campaign_bonuses.kingdom.kill_gold_pct))
-            .round() as i32;
-        self.gold += bounty;
         let (ax, ay) = e.aim();
         let kind = e.kind;
         let ground_y = e.y + 2.0;
-        if !self.discoveries.contains(&kind) {
-            self.discoveries.push(kind);
-            self.save_progress();
+        if self.level_state == super::LevelState::Playing {
+            self.kills += 1;
+            let bounty = ((kind.data().bounty as f32)
+                * (1.0 + self.campaign_bonuses.kingdom.kill_gold_pct))
+                .round() as i32;
+            self.gold += bounty;
+            if !self.discoveries.contains(&kind) {
+                self.discoveries.push(kind);
+                self.save_progress();
+            }
+            self.floater(ax - 5.0, ay - 16.0, format!("+{}", bounty), 0xe8bf63);
         }
-        let data = kind.data();
-        let poof: &'static [u32] = &data.poof;
-        let n = if matches!(kind, EnemyKind::Drake | EnemyKind::Troll) {
-            26
-        } else {
-            14
-        };
-        let gore_count = (n as f32 * data.gore_amount).round() as usize;
-        let emis = kind.emissive();
-        let sz = if matches!(kind, EnemyKind::Drake | EnemyKind::Troll) {
-            2
-        } else {
-            1
-        };
-        let first_death_particle = self.parts.len();
-        self.puff(
-            ax,
-            ay,
-            gore_count,
-            poof,
-            34.0 * data.gore_spread,
-            0.7,
-            20.0,
-            emis,
-            sz,
-            8.0 * data.gore_spread,
-        );
-        for particle in &mut self.parts[first_death_particle..] {
-            particle.ground_y = ground_y + 7.0;
-            particle.vertical_bounds = Some((ay - 8.0, ay + 8.0));
-            particle.vx *= DEATH_HORIZONTAL_SPREAD * data.gore_spread;
-        }
-        self.spawn_gore(kind, ax, ay, ground_y);
-        self.floater(ax - 5.0, ay - 16.0, format!("+{}", bounty), 0xe8bf63);
+        self.spawn_gore(Some(kind), ax, ay, ground_y, 1.0);
         if kind == EnemyKind::Drake {
             self.fx.push(Fx::Ring {
                 x: ax,

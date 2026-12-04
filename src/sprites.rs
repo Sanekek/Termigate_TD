@@ -2,6 +2,81 @@ use std::collections::HashMap;
 
 use crate::data::UI_FG;
 
+pub(crate) const VILLAGERS: [(&str, &[&str]); 10] = [
+    (
+        "villager_farmer",
+        &[
+            "..yb..", ".yyyy.", "..nt..", ".eelt.", ".nue..", "..ûu..", "..n.n.",
+        ],
+    ),
+    (
+        "villager_shepherd",
+        &[
+            "..zz.bb", ".zeet.n", ".zeţ..b", "..zz.tn", ".zzze.b", ".eeez.n", "..n.n.n",
+        ],
+    ),
+    (
+        "villager_baker",
+        &[
+            ".www..", ".ŵwww.", "..ŵŵ..", "..ţt..", ".twŵt.", "..ŵw..", "..n.n.",
+        ],
+    ),
+    (
+        "villager_porter",
+        &[
+            "..nn...", "..bt...", ".iřt.b.", ".iirtyb", "..ř.byb", "..dd.nn", "..n.n..",
+        ],
+    ),
+    (
+        "villager_smith",
+        &[
+            "..kk...", "..Oţ...", ".dQdd..", ".tBBO..", "..BBA..", "..QBA..", "..k.k..",
+        ],
+    ),
+    (
+        "villager_fisher",
+        &[
+            "..uu...",
+            ".ûuuu..",
+            "..nt...",
+            ".hHx..b",
+            ".tuh.tb",
+            "..ûû..b",
+            "..n.n.b",
+        ],
+    ),
+    (
+        "villager_elder",
+        &[
+            "..ŵg...",
+            ".gţt...",
+            ".pρp...",
+            ".ppρ.tn",
+            ".ρpρ..b",
+            ".ρρρ..n",
+            "..n.n.n",
+        ],
+    ),
+    (
+        "villager_woodcutter",
+        &[
+            "..ři...", "..nt...", ".bnnnb.", ".ynnbt.", "..eê...", "..dd...", "..n.n..",
+        ],
+    ),
+    (
+        "villager_potter",
+        &[
+            "..QQ...", "..Ot...", ".zze.n.", ".tzetob", "..Deobn", "..DD.n.", "..n.n..",
+        ],
+    ),
+    (
+        "villager_messenger",
+        &[
+            "...r..", ".rrř..", "..ţt..", ".uynu.", ".tunb.", "..ûnb.", "..n.n.",
+        ],
+    ),
+];
+
 // Leafless trees and low stumps for the D map tile.
 pub(crate) const DEAD_TREES: [(&str, &[&str]); 8] = [
     (
@@ -1533,6 +1608,11 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
     entries
         .into_iter()
         .chain(
+            VILLAGERS
+                .iter()
+                .map(|&(name, rows)| (name, Sprite::new(name, &[rows], pal))),
+        )
+        .chain(
             DEAD_TREES
                 .iter()
                 .map(|&(name, rows)| (name, Sprite::new(name, &[rows], dead_tree_pal))),
@@ -1549,6 +1629,20 @@ pub fn load_all() -> SpriteMap {
 #[cfg(test)]
 mod tests {
     use super::{load_all, UI_FG};
+
+    #[test]
+    fn villagers_have_distinct_well_formed_sprites() {
+        let mut art = std::collections::HashSet::new();
+        let sprites = load_all();
+        for (name, rows) in super::VILLAGERS {
+            assert!(art.insert(rows));
+            assert!(sprites.contains_key(name));
+            assert!(rows
+                .iter()
+                .all(|r| r.chars().count() == rows[0].chars().count()
+                    && r.chars().all(|c| c == '.' || super::pal(c).is_some())));
+        }
+    }
 
     #[test]
     fn rat_matches_reference_texture_and_has_a_two_frame_walk_cycle() {

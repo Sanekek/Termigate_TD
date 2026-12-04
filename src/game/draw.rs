@@ -713,6 +713,16 @@ impl Game {
             }
         }
         if self.scene != Scene::Hub {
+            for (i, enemy) in self.villagers.intruders.iter().enumerate() {
+                items.push((enemy.y.round() as i32, n, 11, i));
+                n += 1;
+            }
+            for (i, person) in self.villagers.people.iter().enumerate() {
+                if let Some((_, y)) = person.feet() {
+                    items.push((y, n, 10, i));
+                    n += 1;
+                }
+            }
             for i in 0..self.enemies.len() {
                 items.push((self.enemies[i].y as i32 + 7, n, 3, i));
                 n += 1;
@@ -831,6 +841,34 @@ impl Game {
                         organ.flip_x,
                         night,
                         dissolve,
+                    );
+                }
+                10 | 11 => {
+                    let (name, frame, x, y, flip) = if *kind == 10 {
+                        let v = &self.villagers.people[*idx];
+                        let Some((x, y)) = v.feet() else { continue };
+                        (v.sprite, 0, x + v.recoil.round() as i32, y, v.flip)
+                    } else {
+                        let e = &self.villagers.intruders[*idx];
+                        (
+                            e.kind.sprite_name(),
+                            e.animation as usize,
+                            (e.x + e.lunge()).round() as i32,
+                            e.y.round() as i32,
+                            e.flip,
+                        )
+                    };
+                    let sp = sprites.get_mut(name).unwrap();
+                    let (w, h) = (sp.w, sp.h);
+                    let px = sp.get(frame, flip, night, false);
+                    blit_sprite_pixels(
+                        fb,
+                        px,
+                        ox + x - w * scale / 2,
+                        oy + y - (h - 1) * scale,
+                        clip,
+                        false,
+                        |c| c,
                     );
                 }
                 6 | 9 => {

@@ -29,7 +29,7 @@ The first visit to the courtyard opens a ten-shot gameplay tutorial. Use the arr
 
 ## Bestiary
 
-Choose **Bestiary** from the battle or courtyard menu, or click its tab. During battle, **Tab** switches between the battlefield and the Bestiary. The Bestiary records each enemy kind after your first kill. Scroll through the illustrated entries with **Up/Down** or the mouse wheel. Press **Esc** to return to the battlefield or courtyard.
+Choose **Bestiary** from the battle or courtyard menu, or click its tab. During battle, **Tab** switches between the battlefield and the Bestiary. The Bestiary records each enemy kind after your first kill. Scroll with **Up/Down**, the mouse wheel, or by dragging the page with the left mouse button. Press **Esc** or right-click to return to the battlefield or courtyard.
 
 ## Campaign progress and Endless
 

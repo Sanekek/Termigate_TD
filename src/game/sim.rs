@@ -21,6 +21,7 @@ const BEAR_ZZZ_COLOR: u32 = 0xb8e5ee;
 const BEAR_ZZZ_OFFSETS: [(f32, f32, f32); 3] =
     [(-2.0, -12.0, 1.3), (4.0, -18.0, 1.15), (10.0, -24.0, 1.0)];
 const MIN_GORE_DRIP_LIFE: f32 = 1.0;
+const RESULT_BATTLE_SPEED: f32 = 0.1;
 
 /// Most enemies condense out of the ground in a quarter second.
 const QUIET_EMERGE_SECS: f32 = 0.24;
@@ -139,58 +140,78 @@ impl Game {
         }
     }
 
-    pub(in crate::game) fn spawn_gore(&mut self, kind: EnemyKind, x: f32, y: f32, ground_y: f32) {
+    pub(in crate::game) fn spawn_gore(
+        &mut self,
+        kind: Option<EnemyKind>,
+        x: f32,
+        y: f32,
+        ground_y: f32,
+        scale: f32,
+    ) {
         let seed = x.to_bits() as u64
             ^ (y.to_bits() as u64).rotate_left(17)
             ^ (self.kills as u64).rotate_left(31);
         let mut rng = Rng::new(seed);
-        let gore = kind.data();
+        let data = kind.map(EnemyKind::data);
+        let amount = data.map_or(1.0, |d| d.gore_amount);
+        let species_spread = data.map_or(1.0, |d| d.gore_spread);
+        let spread = species_spread * scale;
+        let count = |n: usize| ((n as f32 * amount).round() * scale).round() as usize;
         let blood_cols = match kind {
-            EnemyKind::Draugr => BLOOD_NECROTIC_COLS,
-            EnemyKind::Banshee => BLOOD_BANSHEE_COLS,
-            EnemyKind::Drake => BLOOD_DRAKE_COLS,
+            Some(EnemyKind::Draugr) => BLOOD_NECROTIC_COLS,
+            Some(EnemyKind::Banshee) => BLOOD_BANSHEE_COLS,
+            Some(EnemyKind::Drake) => BLOOD_DRAKE_COLS,
             _ => BLOOD_BURST_COLS,
         };
-        let large = matches!(kind, EnemyKind::Drake | EnemyKind::Troll);
-
+        let large = matches!(kind, Some(EnemyKind::Drake | EnemyKind::Troll));
         let first_gore_particle = self.parts.len();
         self.puff(
             x,
             y,
-            ((if large { 34 } else { 22 }) as f32 * gore.gore_amount).round() as usize,
-            blood_cols,
-            (if large { 58.0 } else { 42.0 }) * gore.gore_spread,
-            0.9,
-            88.0,
-            false,
+            count(if large { 26 } else { 14 }),
+            data.map_or(blood_cols, |d| &d.poof),
+            34.0 * spread,
+            0.7,
+            20.0 * scale,
+            kind.is_some_and(EnemyKind::emissive),
             if large { 2 } else { 1 },
-            18.0 * gore.gore_spread,
+            8.0 * spread,
         );
         self.puff(
             x,
             y,
-            ((if large { 12 } else { 8 }) as f32 * gore.gore_amount).round() as usize,
+            count(if large { 34 } else { 22 }),
+            blood_cols,
+            (if large { 58.0 } else { 42.0 }) * spread,
+            0.9,
+            88.0 * scale,
+            false,
+            if large { 2 } else { 1 },
+            18.0 * spread,
+        );
+        self.puff(
+            x,
+            y,
+            count(if large { 12 } else { 8 }),
             BLOOD_DEEP_COLS,
-            28.0 * gore.gore_spread,
+            28.0 * spread,
             1.1,
-            100.0,
+            100.0 * scale,
             false,
             1,
-            7.0 * gore.gore_spread,
+            7.0 * spread,
         );
         for particle in &mut self.parts[first_gore_particle..] {
             particle.ground_y = ground_y + 7.0;
-            particle.vertical_bounds = Some((y - 8.0, y + 8.0));
-            particle.vx *= DEATH_HORIZONTAL_SPREAD * gore.gore_spread;
+            particle.vertical_bounds = Some((y - 8.0 * scale, y + 8.0 * scale));
+            particle.vx *= DEATH_HORIZONTAL_SPREAD * species_spread;
         }
 
-        let splat_count =
-            ((if large { 28 } else { 18 }) as f32 * gore.gore_amount).round() as usize;
+        let splat_count = count(if large { 28 } else { 18 });
         let blood_colors = blood_palette(kind);
         for _ in 0..splat_count {
             let angle = rng.next_f32() * TAU;
-            let distance =
-                (2.0 + rng.next_f32() * if large { 24.0 } else { 16.0 }) * gore.gore_spread;
+            let distance = (2.0 + rng.next_f32() * if large { 24.0 } else { 16.0 }) * spread;
             let color = blood_colors[rng.next_range(0, blood_colors.len() as i32) as usize];
             self.blood_splats.push(BloodSplat {
                 x: (x + angle.cos() * distance * DEATH_HORIZONTAL_SPREAD).round() as i32,
@@ -211,20 +232,20 @@ impl Game {
             OrganKind::VisceraBlob,
             OrganKind::SpineShard,
         ];
-        let organ_count = ((if large { 7 } else { 5 }) as f32 * gore.gore_amount).round() as usize;
+        let organ_count = count(if large { 7 } else { 5 });
         for _ in 0..organ_count {
             let angle = rng.next_f32() * TAU;
-            let speed =
-                (26.0 + rng.next_f32() * if large { 44.0 } else { 32.0 }) * gore.gore_spread;
+            let speed = (26.0 + rng.next_f32() * if large { 44.0 } else { 32.0 }) * spread;
             let life = GORE_LIFETIME;
             self.organs.push(Organ {
                 kind: organ_kinds[rng.next_range(0, organ_kinds.len() as i32) as usize],
                 enemy_kind: kind,
+                spread_scale: scale,
                 x,
                 y,
                 vx: angle.cos() * speed * DEATH_HORIZONTAL_SPREAD,
-                vy: (-24.0 - rng.next_f32() * 42.0) * gore.gore_spread,
-                grav: 100.0,
+                vy: (-24.0 - rng.next_f32() * 42.0) * spread,
+                grav: 100.0 * scale,
                 ground_y,
                 bounces_left: 1 + (rng.next_u32() % 2) as u8,
                 landed: false,
@@ -258,10 +279,10 @@ impl Game {
                 organ.vy += organ.grav * dt;
                 organ.x += organ.vx * dt;
                 organ.y += organ.vy * dt;
-                organ.y = organ.y.max(organ.ground_y - 10.0);
+                organ.y = organ.y.max(organ.ground_y - 10.0 * organ.spread_scale);
                 if organ.y >= organ.ground_y {
                     organ.y = organ.ground_y;
-                    if organ.bounces_left > 0 && organ.vy > 16.0 {
+                    if organ.bounces_left > 0 && organ.vy > 16.0 * organ.spread_scale {
                         organ.vy = -organ.vy * 0.32;
                         organ.vx *= 0.58;
                         organ.bounces_left -= 1;
@@ -275,9 +296,9 @@ impl Game {
                 organ.drip_timer -= dt;
                 if organ.drip_timer <= 0.0 {
                     let colors = match organ.enemy_kind {
-                        EnemyKind::Draugr => BLOOD_NECROTIC_COLS,
-                        EnemyKind::Banshee => BLOOD_BANSHEE_COLS,
-                        EnemyKind::Drake => BLOOD_DRAKE_COLS,
+                        Some(EnemyKind::Draugr) => BLOOD_NECROTIC_COLS,
+                        Some(EnemyKind::Banshee) => BLOOD_BANSHEE_COLS,
+                        Some(EnemyKind::Drake) => BLOOD_DRAKE_COLS,
                         _ => BLOOD_CLOT_COLS,
                     };
                     let seed = organ.x.to_bits() as u64
@@ -285,8 +306,10 @@ impl Game {
                         ^ organ.life.to_bits() as u64;
                     let mut rng = Rng::new(seed);
                     drips.push(BloodSplat {
-                        x: organ.x.round() as i32 + rng.next_range(-2, 3),
-                        y: organ.ground_y.round() as i32 + rng.next_range(-1, 2),
+                        x: (organ.x + rng.next_range(-2, 3) as f32 * organ.spread_scale).round()
+                            as i32,
+                        y: (organ.ground_y + rng.next_range(-1, 2) as f32 * organ.spread_scale)
+                            .round() as i32,
                         size: rng.next_range(1, 3),
                         color: colors[rng.next_range(0, colors.len() as i32) as usize],
                         age: 0.0,
@@ -935,6 +958,9 @@ impl Game {
         self.gold -= d.cost;
         let tower = self.new_tower_for_tile(k, tile);
         self.world.towers.insert(tile, tower);
+        if self.world.courtyard.contains(&tile) {
+            self.villagers.refresh_sites(&self.world);
+        }
         if k == TowerKind::Barracks && !self.spawn_defender(tile, 0) {
             if let Some(tower) = self.world.towers.get_mut(&tile) {
                 tower.reinforce_cds[0] = tower.reinforce_time();
@@ -969,6 +995,9 @@ impl Game {
     /// Refund a tower and remove it from the battlefield.
     pub fn sell(&mut self, tile: (i32, i32)) {
         if let Some(t) = self.world.towers.remove(&tile) {
+            if self.world.courtyard.contains(&tile) {
+                self.villagers.refresh_sites(&self.world);
+            }
             if self.observed_tower == Some(tile) {
                 self.observed_tower = None;
             }
@@ -1038,26 +1067,29 @@ impl Game {
         if self.menu.is_some() {
             return;
         }
+        let dt = if self.level_state == LevelState::Playing {
+            dt
+        } else {
+            dt * RESULT_BATTLE_SPEED
+        };
         self.t += dt;
         self.entrance_debris.retain(|effect| effect.visible(self.t));
         if self.paused {
             return;
         }
-        if self.level_state == LevelState::Victory {
-            // The result panel waits for an explicit choice: return to the
-            // keep, open the next briefing, or replay.
-            return;
-        }
-        if self.level_state != LevelState::Playing {
-            return;
+        if self.scene == Scene::Battle {
+            for death in self.villagers.advance(&self.world, dt) {
+                self.spawn_gore(death.kind, death.x, death.feet_y - 4.0, death.feet_y, 0.5);
+            }
         }
         let t = self.t;
         self.toast.1 -= dt;
 
-        // Waves
-        self.update_waves(dt);
-        if self.level_state != LevelState::Playing {
-            return;
+        if self.level_state == LevelState::Playing {
+            self.update_waves(dt);
+            if self.level_state != LevelState::Playing {
+                return;
+            }
         }
         self.update_barracks(dt);
 
@@ -1221,13 +1253,16 @@ impl Game {
             }
         }
 
-        for i in (0..self.escaped_enemies.len()).rev() {
+        for i in 0..self.escaped_enemies.len() {
             let idx = self.escaped_enemies[i];
-            let (ex, ey, gate_damage) = {
+            let (ex, ey, kind) = {
                 let e = &mut self.enemies[idx];
                 e.alive = false;
-                (e.x, e.y, e.kind.data().gate_damage)
+                (e.x, e.y, e.kind)
             };
+            if self.level_state != LevelState::Playing {
+                continue;
+            }
             self.puff(
                 ex,
                 ey - 4.0,
@@ -1239,6 +1274,13 @@ impl Game {
                 false,
                 1,
                 0.0,
+            );
+            let gate_damage = kind.data().gate_damage;
+            self.villagers.breach(
+                &self.world,
+                kind,
+                gate_damage.min(self.lives),
+                gate_damage >= self.lives,
             );
             self.lives -= gate_damage;
             self.floater(ex - 3.0, ey - 14.0, format!("-{gate_damage}"), 0xf87559);

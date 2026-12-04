@@ -1584,6 +1584,31 @@ fn campaign_victory_unlocks_the_next_level_and_waits_for_a_choice() {
 }
 
 #[test]
+fn result_battles_advance_at_one_tenth_speed_and_keep_the_outcome() {
+    for result in [LevelState::Victory, LevelState::Defeat] {
+        let mut game = Game::new(80, 30);
+        game.spawn(Some(EnemyKind::Rat));
+        game.level_state = result;
+        let lives = game.lives;
+        let start = game.enemies[0].s;
+        let t = game.t;
+        game.update(0.1);
+        assert!((game.t - t - 0.01).abs() < 0.00001);
+        let slow_step = game.enemies[0].s - start;
+        assert!(slow_step > 0.0);
+        game.level_state = LevelState::Playing;
+        let start = game.enemies[0].s;
+        game.update(0.01);
+        assert!((game.enemies[0].s - start - slow_step).abs() < 0.0001);
+        game.level_state = result;
+        game.enemies[0].s = game.world.total;
+        game.update(0.1);
+        assert_eq!((game.level_state, game.lives), (result, lives));
+        assert!(game.enemies.is_empty());
+    }
+}
+
+#[test]
 fn the_gate_opens_the_war_map_and_never_launches_a_run_by_itself() {
     let mut game = Game::new(128, 43);
     game.open_kingdom();
@@ -2127,6 +2152,27 @@ fn killing_enemy_spawns_and_cleans_up_blood_and_viscera() {
 
     assert!(game.blood_splats.is_empty());
     assert!(game.organs.is_empty());
+}
+
+#[test]
+fn courtyard_death_halves_blood_particles_and_spread() {
+    let mut game = Game::new(80, 30);
+    let kind = Some(EnemyKind::Wolf);
+    game.spawn_gore(kind, 40.0, 80.0, 82.0, 1.0);
+    let full_count = game.parts.len();
+    let (vx, vy) = (game.parts[0].vx, game.parts[0].vy);
+    let splats = game.blood_splats.len();
+    game.parts.clear();
+    game.organs.clear();
+    game.blood_splats.clear();
+    game.spawn_gore(kind, 40.0, 80.0, 82.0, 0.5);
+    assert_eq!(game.parts.len() * 2, full_count);
+    assert_eq!(game.blood_splats.len() * 2, splats);
+    assert_eq!((game.parts[0].vx, game.parts[0].vy), (vx * 0.5, vy * 0.5));
+    assert!(game
+        .parts
+        .iter()
+        .all(|p| p.vertical_bounds == Some((76.0, 84.0))));
 }
 
 #[test]
