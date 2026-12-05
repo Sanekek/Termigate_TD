@@ -195,6 +195,36 @@ async function exercise(url, endless) {
     await wait('Quit the game?');
     await press('y');
     await page.getByRole('button', { name: 'Play again' }).waitFor();
+    if (!endless) {
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download save' }).click();
+      const backup = await download;
+      assert.equal(backup.suggestedFilename(), 'termigate-td-progress.txt');
+      const original = await readFile(await backup.path(), 'utf8');
+      assert.equal(original, await page.evaluate(key => localStorage.getItem(key), key));
+
+      page.on('dialog', dialog => dialog.accept());
+      const upload = async text => {
+        const chooser = page.waitForEvent('filechooser');
+        await page.getByRole('button', { name: 'Import save' }).click();
+        await (await chooser).setFiles({
+          name: 'progress.txt', mimeType: 'text/plain', buffer: Buffer.from(text),
+        });
+      };
+      await upload('version=2\n');
+      await page.getByText('Choose a valid Termigate TD save file.').waitFor();
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
+
+      await upload(original.replace('show_enemy_hp=0', 'show_enemy_hp=1'));
+      await page.getByText('Save imported. Select Play again to use it.').waitFor();
+      await page.getByRole('button', { name: 'Play again' }).click();
+      await page.locator('.xterm').waitFor();
+      await accelerateIntro();
+      await wait('KINGDOM HUB');
+      await openHubMenu();
+      await clickLabel('Settings');
+      await wait(/Unit HP text: on/i);
+    }
     if (endless) {
       // A first-time player can finish the tutorial even if browser storage is disabled.
       await page.addInitScript(() => {
@@ -207,6 +237,9 @@ async function exercise(url, endless) {
       await wait('KINGDOM HUB');
       await press('Control+c');
       await page.getByRole('button', { name: 'Play again' }).waitFor();
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download save' }).click();
+      assert.match(await readFile(await (await download).path(), 'utf8'), /tutorial_seen=1\n/);
     }
     assert.deepEqual(errors, []);
   } finally {

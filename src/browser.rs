@@ -77,6 +77,10 @@ impl BrowserGame {
     pub fn finish(&mut self) {
         self.session.finish();
     }
+
+    pub fn export_save(&self) -> String {
+        self.session.export_save()
+    }
 }
 
 fn rgba(rgb: u32) -> u32 {

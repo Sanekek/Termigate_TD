@@ -744,7 +744,11 @@ impl Game {
                 return;
             }
         }
-        crate::save::save(&crate::save::SavedProgress {
+        crate::save::save(&self.saved_progress());
+    }
+
+    pub(crate) fn saved_progress(&self) -> crate::save::SavedProgress {
+        crate::save::SavedProgress {
             tutorial_seen: self.tutorial_seen,
             discoveries: self.discoveries.clone(),
             campaign: self.campaign.clone(),
@@ -752,7 +756,7 @@ impl Game {
             auto: self.auto,
             invert_scroll: self.invert_scroll,
             fps_limit: self.fps_limit,
-        });
+        }
     }
 
     /// Restore progress saved by an earlier session. Returns true when a save

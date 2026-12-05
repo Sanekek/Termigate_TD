@@ -9,8 +9,11 @@
     * { box-sizing: border-box; }
     html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #101010; }
     #terminal { height: 100%; }
-    #status { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
-      color: #eee; font: 16px system-ui, sans-serif; background: #101010; padding: 1em; }
+    #status, #quit-menu { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+      color: #eee; font: 16px system-ui, sans-serif; background: #101010; padding: 1em; text-align: center; }
+    .quit-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em; }
+    #save-message { margin: 0.75em 0 0; }
+    #save-message:empty { margin: 0; }
     button { font: inherit; cursor: pointer; }
   </style>
 </head>
@@ -18,6 +21,15 @@
   <main aria-label="Termigate TD">
     <div id="terminal"></div>
     <div id="status" role="status">Loading Termigate TD…</div>
+    <section id="quit-menu" aria-label="Game quit menu" hidden>
+      <div class="quit-actions">
+        <button id="restart">Play again</button>
+        <button id="download-save">Download save</button>
+        <button id="import-save">Import save</button>
+        <input id="save-file" type="file" accept=".txt,text/plain" hidden>
+      </div>
+      <p id="save-message" role="status"></p>
+    </section>
   </main>
   <script type="module" src="./src/main.js"></script>
 </body>

@@ -116,7 +116,34 @@ pub fn save(progress: &SavedProgress) {
     }
 }
 
-fn encode(progress: &SavedProgress) -> String {
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn import_save(text: &str) -> Result<String, wasm_bindgen::JsError> {
+    let fields = text.lines().filter_map(|line| line.split_once('='));
+    let mut currency = None;
+    let mut cleared = None;
+    for (key, value) in fields {
+        match key.trim() {
+            "currency" => currency = value.trim().parse::<i32>().ok(),
+            "cleared" => cleared = value.trim().parse::<u32>().ok(),
+            _ => {}
+        }
+    }
+    let invalid = || wasm_bindgen::JsError::new("Choose a valid Termigate TD save file.");
+    if currency.is_none() || cleared.is_none() {
+        return Err(invalid());
+    }
+    let progress = parse(text).map_err(|_| invalid())?;
+    let encoded = encode(&progress);
+    let unavailable = || wasm_bindgen::JsError::new("Could not write to browser storage.");
+    storage()
+        .ok_or_else(unavailable)?
+        .set_item(STORAGE_KEY, &encoded)
+        .map_err(|_| unavailable())?;
+    Ok(encoded)
+}
+
+pub(crate) fn encode(progress: &SavedProgress) -> String {
     let mut text = String::new();
     text.push_str(&format!("version={VERSION}\n"));
     let discoveries = progress

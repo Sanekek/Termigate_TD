@@ -180,4 +180,9 @@ impl Session {
         self.game.finish_endless();
         self.game.save_progress();
     }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn export_save(&self) -> String {
+        crate::save::encode(&self.game.saved_progress())
+    }
 }
