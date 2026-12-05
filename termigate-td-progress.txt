@@ -1,0 +1,14 @@
+version=2
+bestiary=boar,rat,wolf,kikimora,werewolf,erymanthian_boar,harpy,banshee,draugr,drake,troll,brown_bear,minotaur
+currency=31
+next_level=4
+cleared=15
+upgrade_masks=15,15,1,23
+kingdom_masks=97,7,35,13
+best_lives=19,14,19,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+best_endless=24,20,3,0,0,0,0,0
+show_enemy_hp=1
+tutorial_seen=1
+auto=0
+invert_scroll=0
+fps_limit=144

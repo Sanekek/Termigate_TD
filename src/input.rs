@@ -75,6 +75,7 @@ fn parse_input_mode(buf: &[u8], flush_lone_esc: bool) -> (Vec<Event>, Vec<u8>) {
                             b"5" => Some("pageup"),
                             b"6" => Some("pagedown"),
                             b"1" => Some("home"),
+                            b"3" => Some("delete"),
                             b"4" => Some("end"),
                             _ => None,
                         };
@@ -120,6 +121,25 @@ fn parse_input_mode(buf: &[u8], flush_lone_esc: bool) -> (Vec<Event>, Vec<u8>) {
             }
             events.push(Event::Key("esc".into()));
             i += 1;
+        } else if !ch.is_ascii() {
+            // Keep a split UTF-8 character for the next terminal read.
+            let width = match ch {
+                0xc2..=0xdf => 2,
+                0xe0..=0xef => 3,
+                0xf0..=0xf4 => 4,
+                _ => 1,
+            };
+            let bytes = &buf[i..(i + width).min(buf.len())];
+            match std::str::from_utf8(bytes) {
+                Ok(key) => {
+                    events.push(Event::Key(key.into()));
+                    i += width;
+                }
+                Err(error) => match error.error_len() {
+                    Some(len) => i += len,
+                    None => return (events, buf[i..].to_vec()),
+                },
+            }
         } else {
             let name = match ch {
                 b'\x03' => "ctrl+c",
@@ -210,6 +230,12 @@ pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
 
 fn handle_key(game: &mut Game, key: &str) -> bool {
     use crate::data::TILE;
+
+    // File paths take literal text, including game shortcuts such as Q and WASD.
+    #[cfg(not(target_arch = "wasm32"))]
+    if game.menu_page() == crate::game::MenuPage::SavePath {
+        return game.handle_save_path_key(key);
+    }
 
     // Match the literal sequence before WASD is translated to arrows.
     if game.scene == Scene::Bestiary && !game.menu_open() && !game.tutorial_active() {
@@ -409,9 +435,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     if game.menu_open() {
         if is_motion {
             if let Some(index) = game.menu_item_at(cell_col, cell_row) {
-                if let Some(menu) = &mut game.menu {
-                    menu.sel = index;
-                }
+                game.menu_select(index);
             }
             return true;
         }
@@ -1436,16 +1460,14 @@ mod tests {
 
         // Quit from the main menu opens the prompt and defaults to Cancel.
         handle_event(&mut game, &Event::Key("esc".into()));
-        for _ in 0..6 {
-            handle_event(&mut game, &Event::Key("down".into()));
-        }
-        assert_eq!(game.menu_selected(), 6);
+        handle_event(&mut game, &Event::Key("up".into()));
+        assert_eq!(game.menu_selected(), 7);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         assert_eq!(game.menu_selected(), 0);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::Main);
-        assert_eq!(game.menu_selected(), 6);
+        assert_eq!(game.menu_selected(), 7);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert!(handle_event(&mut game, &Event::Key("down".into())));
         assert!(!handle_event(&mut game, &Event::Key("enter".into())));
@@ -1518,11 +1540,36 @@ mod tests {
 
         let icon = game.menu_icon_rect();
         assert!(click_rect(&mut game, icon));
-        let quit = game.menu_item_rect(6, game.viewport_cols, game.viewport_rows);
+        let quit = game.menu_item_rect(7, game.viewport_cols, game.viewport_rows);
         assert!(click_rect(&mut game, quit));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);
         assert!(!click_rect(&mut game, confirm));
+    }
+
+    #[test]
+    fn saves_is_reachable_on_a_short_terminal() {
+        let (cols, rows) = (40, 10);
+        for scene in [Scene::Battle, Scene::Hub] {
+            let mut game = Game::new(cols, rows);
+            if scene == Scene::Hub {
+                game.open_kingdom();
+            }
+            game.open_menu();
+            for key in ["w", "left"] {
+                handle_event(&mut game, &Event::Key(key.into()));
+            }
+            let saves = game.menu_selected();
+            assert_eq!(game.menu_item_labels()[saves], "Saves");
+            let rect = game.menu_item_rect(saves, cols, rows);
+            assert_eq!(game.menu_item_at(rect.x0, rect.y0), Some(saves));
+            assert!(click_rect(&mut game, rect));
+            assert_eq!(game.menu_page(), MenuPage::Saves);
+            handle_event(&mut game, &Event::Key("esc".into()));
+            assert_eq!(game.menu_selected(), saves);
+            let rect = game.menu_item_rect(saves, cols, rows);
+            assert_eq!(game.menu_item_at(rect.x0, rect.y0), Some(saves));
+        }
     }
 
     #[test]

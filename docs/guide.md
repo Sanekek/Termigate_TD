@@ -63,6 +63,10 @@ In Campaign, **Auto-wave On** starts each wave after the first as soon as the pr
 
 Open **Settings** from the in-game menu to toggle unit HP text, change the frame-rate limit, or reset campaign progress. Progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
 
+Open **Saves** from the game menu in the Kingdom Hub or in battle. **Download save** exports your campaign progress and preferences to a file you can move between the terminal and browser editions. In the terminal, enter a new file path or press **Enter** to use `termigate-td-progress.txt` in the working directory. The web edition uses your browser's downloads.
+
+Choose **Import save** and enter the file path in the terminal or select the file in the browser. Confirm **Replace save** to apply it immediately and return to the Kingdom Hub. Importing replaces your current progress and settings and ends any active run.
+
 ## Build from source
 
 With Rust and Cargo installed, run this from the repository root in a terminal.

@@ -1,6 +1,13 @@
-use crate::{Session, ENTER_SCREEN};
+use crate::{game::SaveAction, Session, ENTER_SCREEN};
 use std::time::Duration;
 use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub enum BrowserSaveAction {
+    None,
+    Download,
+    PickFile,
+}
 
 #[wasm_bindgen]
 pub struct BrowserGame {
@@ -78,8 +85,26 @@ impl BrowserGame {
         self.session.finish();
     }
 
-    pub fn export_save(&self) -> String {
+    pub fn export_save(&mut self) -> String {
+        self.session.set_save_message("Download started");
         self.session.export_save()
+    }
+
+    pub fn take_save_action(&mut self) -> BrowserSaveAction {
+        match self.session.take_save_action() {
+            Some(SaveAction::Download) => BrowserSaveAction::Download,
+            Some(SaveAction::PickFile) => BrowserSaveAction::PickFile,
+            _ => BrowserSaveAction::None,
+        }
+    }
+
+    pub fn prepare_import(&mut self, text: &str) {
+        self.session.prepare_import(text);
+    }
+
+    pub fn import_read_failed(&mut self) {
+        self.session
+            .set_save_message("Could not read the save file");
     }
 }
 

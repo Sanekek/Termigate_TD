@@ -1,7 +1,7 @@
-use crate::game::Game;
+use crate::game::{Game, SaveAction};
 use crate::gfx::Screen;
 use crate::input::{self, handle_event, parse_input, parse_input_flush};
-use crate::{sprites, startup};
+use crate::{save, sprites, startup};
 use std::io::{self, Write};
 use std::time::Duration;
 
@@ -98,6 +98,17 @@ impl Session {
             if !handle_event(&mut self.game, ev) {
                 return false;
             }
+            if matches!(self.game.save_menu.action, Some(SaveAction::CommitImport)) {
+                self.game.save_menu.action = None;
+                self.commit_import();
+                break;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            self.handle_native_save_action();
+            #[cfg(target_arch = "wasm32")]
+            if self.game.save_menu.action.is_some() {
+                break;
+            }
         }
         true
     }
@@ -179,6 +190,67 @@ impl Session {
     pub fn finish(&mut self) {
         self.game.finish_endless();
         self.game.save_progress();
+    }
+
+    pub(crate) fn prepare_import(&mut self, text: &str) {
+        match save::decode_import(text) {
+            Ok(progress) => self.game.show_import_confirmation(progress),
+            Err(_) => self.set_save_message("Invalid Termigate TD save file"),
+        }
+    }
+
+    pub(crate) fn set_save_message(&mut self, message: &'static str) {
+        self.game.save_menu.message = message;
+    }
+
+    fn commit_import(&mut self) {
+        let Some(progress) = self.game.save_menu.candidate.take() else {
+            return;
+        };
+        if save::persist(&progress).is_err() {
+            self.game.dismiss_menu();
+            self.set_save_message("Could not replace the current save");
+            return;
+        }
+
+        // Build a clean hub without finalizing the old run or loading disk again.
+        let mut game = Game::new(self.screen.cols, self.screen.rows);
+        game.fps_override = self.game.fps_override;
+        game.apply_progress(progress);
+        game.open_kingdom();
+        game.say("Save imported");
+        self.game = game;
+        self.intro_elapsed = None;
+        self.reveal_cache.clear();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn handle_native_save_action(&mut self) {
+        match self.game.save_menu.action.take() {
+            Some(SaveAction::ExportFile(path)) => {
+                let result = save::export_to(&path, &self.game.saved_progress());
+                self.set_save_message(match result {
+                    Ok(()) => "Save exported",
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        "File exists. Choose another path"
+                    }
+                    Err(_) => "Could not write the save file",
+                });
+            }
+            Some(SaveAction::ReadFile(path)) => match std::fs::read_to_string(path) {
+                Ok(text) => self.prepare_import(&text),
+                Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                    self.set_save_message("Invalid Termigate TD save file");
+                }
+                Err(_) => self.set_save_message("Could not read the save file"),
+            },
+            _ => {}
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn take_save_action(&mut self) -> Option<SaveAction> {
+        self.game.save_menu.action.take()
     }
 
     #[cfg(target_arch = "wasm32")]

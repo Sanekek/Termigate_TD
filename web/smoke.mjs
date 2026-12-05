@@ -98,6 +98,30 @@ async function exercise(url, endless) {
       await press('Escape');
       await wait('KINGDOM MENU');
     }
+    async function upload(text) {
+      const chooser = page.waitForEvent('filechooser');
+      await clickLabel('Import save');
+      await (await chooser).setFiles({
+        name: 'progress.txt', mimeType: 'text/plain', buffer: Buffer.from(text),
+      });
+    }
+    async function download() {
+      const pending = page.waitForEvent('download');
+      await press('Enter');
+      const backup = await pending;
+      assert.equal(backup.suggestedFilename(), 'termigate-td-progress.txt');
+      return readFile(await backup.path(), 'utf8');
+    }
+    async function quit() {
+      await press('q');
+      await wait('Quit the game?');
+      await press('y');
+      const quitMenu = page.locator('#quit-menu');
+      const restart = quitMenu.getByRole('button', { name: 'Play again' });
+      await restart.waitFor();
+      assert.equal(await quitMenu.getByRole('button').count(), 1);
+      assert(await restart.evaluate(el => el === document.activeElement));
+    }
     await page.goto(url + '?a11y=1');
     await accelerateIntro();
     await wait('KINGDOM HUB');
@@ -191,33 +215,44 @@ async function exercise(url, endless) {
       const displayed = Number(slowFps.match(/(\d+) fps/)[1]);
       assert(Math.abs(displayed - measured) <= 1.5, `HUD showed ${displayed} FPS at ${measured} FPS`);
     }
-    await press('q');
-    await wait('Quit the game?');
-    await press('y');
-    await page.getByRole('button', { name: 'Play again' }).waitFor();
     if (!endless) {
-      const download = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Download save' }).click();
-      const backup = await download;
-      assert.equal(backup.suggestedFilename(), 'termigate-td-progress.txt');
-      const original = await readFile(await backup.path(), 'utf8');
+      await press('Escape');
+      await wait('GAME MENU');
+      await press('w');
+      await press('ArrowLeft');
+      await wait('▶ Saves');
+      await press('Enter');
+      await wait('▶ Download save');
+      const original = await download();
       assert.equal(original, await page.evaluate(key => localStorage.getItem(key), key));
 
-      page.on('dialog', dialog => dialog.accept());
-      const upload = async text => {
-        const chooser = page.waitForEvent('filechooser');
-        await page.getByRole('button', { name: 'Import save' }).click();
-        await (await chooser).setFiles({
-          name: 'progress.txt', mimeType: 'text/plain', buffer: Buffer.from(text),
-        });
-      };
       await upload('version=2\n');
-      await page.getByText('Choose a valid Termigate TD save file.').waitFor();
+      await wait('Invalid Termigate TD save file');
       assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
 
-      await upload(original.replace('show_enemy_hp=0', 'show_enemy_hp=1'));
-      await page.getByText('Save imported. Select Play again to use it.').waitFor();
-      await page.getByRole('button', { name: 'Play again' }).click();
+      const imported = original.replace('show_enemy_hp=0', 'show_enemy_hp=1');
+      await upload(imported);
+      await wait('Import this save?');
+      await wait('▶ Cancel');
+      await press('Enter');
+      await wait('▶ Import save');
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
+
+      await upload(imported);
+      await wait('Import this save?');
+      await clickLabel('Replace save');
+      await wait('Save imported');
+      await wait('KINGDOM HUB');
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), key), imported);
+      await press('Escape');
+      await wait('KINGDOM MENU');
+      await clickLabel('Settings');
+      await wait(/Unit HP text: on/i);
+      await press('Escape');
+    }
+    await quit();
+    if (!endless) {
+      await press('Enter');
       await page.locator('.xterm').waitFor();
       await accelerateIntro();
       await wait('KINGDOM HUB');
@@ -235,11 +270,21 @@ async function exercise(url, endless) {
       await wait('The courtyard gate');
       await press('Escape');
       await wait('KINGDOM HUB');
+      await press('Escape');
+      await wait('KINGDOM MENU');
+      await clickLabel('Saves');
+      await wait('▶ Download save');
+      const progress = await download();
+      assert.match(progress, /tutorial_seen=1\n/);
+      await upload('version=2\ncurrency=100\ncleared=1\n');
+      await wait('Import this save?');
+      await clickLabel('Replace save');
+      await wait('Could not replace the current save');
+      await press('ArrowUp');
+      await wait('▶ Download save');
+      assert.equal(await download(), progress);
       await press('Control+c');
       await page.getByRole('button', { name: 'Play again' }).waitFor();
-      const download = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Download save' }).click();
-      assert.match(await readFile(await (await download).path(), 'utf8'), /tutorial_seen=1\n/);
     }
     assert.deepEqual(errors, []);
   } finally {

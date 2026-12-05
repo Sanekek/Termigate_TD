@@ -14,6 +14,7 @@ mod fx;
 mod hub;
 mod menu;
 mod pond;
+mod save_menu;
 mod sim;
 mod tower_menu;
 mod tutorial;
@@ -43,8 +44,8 @@ pub use entities::{Defender, Enemy, Projectile, Tower};
 use fx::{blood_palette, OrganKind, BLOOD_NECROTIC_COLS};
 use fx::{BloodSplat, FloatLabel, Fx, GlowCache, Light, Organ, Particle};
 pub(crate) use hub::HubTarget;
-#[cfg(test)]
-pub use menu::MenuPage;
+pub(crate) use menu::MenuPage;
+pub(crate) use save_menu::SaveAction;
 #[cfg(test)]
 pub use tower_menu::TowerMenuPage;
 pub use ui::ResultAction;
@@ -284,6 +285,7 @@ pub struct Game {
     tutorial_seen: bool,
     pub(crate) menu: Option<menu::MenuState>,
     menu_before_quit: Option<menu::MenuState>,
+    pub(crate) save_menu: save_menu::SaveMenu,
     pub(crate) tower_menu: Option<tower_menu::TowerMenuState>,
     pub(crate) hub_upgrade_menu: Option<hub::HubUpgradeMenuState>,
     pub(crate) endless_map: usize,
@@ -405,6 +407,7 @@ impl Game {
             tutorial_seen: false,
             menu: None,
             menu_before_quit: None,
+            save_menu: Default::default(),
             tower_menu: None,
             hub_upgrade_menu: None,
             endless_map: 0,
@@ -765,6 +768,11 @@ impl Game {
         let Some(progress) = crate::save::load() else {
             return false;
         };
+        self.apply_progress(progress);
+        true
+    }
+
+    pub(crate) fn apply_progress(&mut self, progress: crate::save::SavedProgress) {
         self.tutorial_seen = progress.tutorial_seen;
         self.discoveries = progress.discoveries;
         self.campaign = progress.campaign;
@@ -772,7 +780,6 @@ impl Game {
         self.auto = progress.auto;
         self.invert_scroll = progress.invert_scroll;
         self.fps_limit = progress.fps_limit;
-        true
     }
 
     /// Wipe campaign progress and return to a fresh keep. Preferences survive

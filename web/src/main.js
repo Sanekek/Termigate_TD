@@ -2,7 +2,8 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './fonts.css';
-import init, { BrowserGame, import_save } from '../pkg/termigate_td.js';
+import './quit-menu.css';
+import init, { BrowserGame, BrowserSaveAction } from '../pkg/termigate_td.js';
 import { installFramebuffer } from './framebuffer.js';
 
 const host = document.querySelector('#terminal');
@@ -29,52 +30,21 @@ function showError(message) {
   status.hidden = false;
 }
 
-function showQuitMenu(saveText) {
+function showQuitMenu() {
   const menu = document.querySelector('#quit-menu');
   const restart = document.querySelector('#restart');
-  const download = document.querySelector('#download-save');
-  const upload = document.querySelector('#import-save');
-  const fileInput = document.querySelector('#save-file');
-  const message = document.querySelector('#save-message');
-
   restart.onclick = () => location.reload();
-  download.onclick = () => {
-    const url = URL.createObjectURL(new Blob([saveText], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'termigate-td-progress.txt';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-  upload.onclick = () => fileInput.click();
-  fileInput.onchange = async () => {
-    const [file] = fileInput.files;
-    fileInput.value = '';
-    if (!file) return;
-
-    upload.disabled = true;
-    restart.disabled = true;
-    try {
-      let text;
-      try {
-        text = await file.text();
-      } catch {
-        message.textContent = 'Could not read the save file.';
-        return;
-      }
-      if (!window.confirm('Replace your current browser save with the selected file?')) return;
-      saveText = import_save(text);
-      message.textContent = 'Save imported. Select Play again to use it.';
-    } catch (error) {
-      message.textContent = error.message;
-    } finally {
-      upload.disabled = false;
-      restart.disabled = false;
-      upload.focus();
-    }
-  };
   menu.hidden = false;
   restart.focus();
+}
+
+function downloadSave(text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'termigate-td-progress.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function play() {
@@ -105,10 +75,12 @@ async function play() {
   }
   fit.fit();
   const game = new BrowserGame(term.cols, term.rows);
+  const fileInput = document.querySelector('#save-file');
   const encoder = new TextEncoder();
   const listeners = new AbortController();
   const { signal } = listeners;
   let running = true;
+  let choosingSave = false;
   let accessibilityWritePending = false;
   let needsFit = false;
   let dpr = window.devicePixelRatio;
@@ -126,17 +98,15 @@ async function play() {
     lastFrame = undefined;
   }, { signal });
 
-  function stop(exportSave = false) {
+  function stop() {
     running = false;
     cancelAnimationFrame(request);
     observer.disconnect();
     listeners.abort();
     game.finish();
-    const saveText = exportSave ? game.export_save() : undefined;
     game.free();
     term.dispose();
     host.replaceChildren();
-    return saveText;
   }
 
   host.addEventListener('webglcontextlost', () => {
@@ -147,9 +117,42 @@ async function play() {
     });
   }, { capture: true, signal });
 
+  function closeFilePicker() {
+    choosingSave = false;
+    if (running) term.focus();
+  }
+
+  fileInput.addEventListener('cancel', closeFilePicker, { signal });
+  fileInput.addEventListener('change', async () => {
+    const [file] = fileInput.files;
+    fileInput.value = '';
+    try {
+      if (!file) return;
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      if (running) game.prepare_import(text);
+    } catch {
+      if (running) game.import_read_failed();
+    } finally {
+      closeFilePicker();
+    }
+  }, { signal });
+
   const input = bytes => {
-    if (!running || game.input(bytes)) return;
-    showQuitMenu(stop(true));
+    if (!running || choosingSave) return;
+    if (!game.input(bytes)) {
+      stop();
+      showQuitMenu();
+      return;
+    }
+    switch (game.take_save_action()) {
+      case BrowserSaveAction.Download:
+        downloadSave(game.export_save());
+        break;
+      case BrowserSaveAction.PickFile:
+        choosingSave = true;
+        fileInput.click();
+        break;
+    }
   };
   term.onData(data => input(encoder.encode(data)));
   term.onBinary(data => input(Uint8Array.from(data, c => c.charCodeAt(0))));
