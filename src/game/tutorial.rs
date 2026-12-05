@@ -1,6 +1,10 @@
 //! A frozen playthrough of The Green Road, drawn by the gameplay renderer.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 
 use super::menu::MenuPage;
 use super::{CellRect, Game, FIRST_CLEAR_REWARD};

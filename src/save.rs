@@ -1,12 +1,14 @@
-//! Campaign progress and player preferences on disk.
+//! Campaign progress and player preferences, shared by disk and browser storage.
 //!
 //! The format is deliberately tiny and dependency-free: one `key=value` pair
 //! per line. Ties and upgrades are bitmasks, exactly like `CampaignState`.
-//! Writes are atomic (temporary file + rename) so a crash mid-save cannot
+//! Native writes are atomic (temporary file + rename) so a crash mid-save cannot
 //! destroy a good file.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs;
 use std::io;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 use crate::campaign::CampaignState;
@@ -14,6 +16,7 @@ use crate::data::EnemyKind;
 use crate::levels::LEVELS;
 
 const VERSION: u32 = 2;
+#[cfg(not(target_arch = "wasm32"))]
 const FILE_NAME: &str = "progress.txt";
 
 #[derive(Clone, Debug)]
@@ -42,6 +45,7 @@ impl Default for SavedProgress {
 }
 
 /// Allow tests and portable installs to choose a save file. Otherwise use XDG.
+#[cfg(not(target_arch = "wasm32"))]
 fn save_path() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("TERMIGATE_TD_SAVE") {
         let path = PathBuf::from(path);
@@ -57,6 +61,7 @@ fn save_path() -> Option<PathBuf> {
 }
 
 /// Read progress from the default path, ignoring a missing or unreadable file.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Option<SavedProgress> {
     let path = save_path()?;
     match load_from(&path) {
@@ -73,16 +78,45 @@ pub fn load() -> Option<SavedProgress> {
 
 /// Persist progress at the default path. Failures are non-fatal: a read-only
 /// home directory must never crash the game.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save(progress: &SavedProgress) {
     if let Some(path) = save_path() {
         let _ = save_to(&path, progress);
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, encode(progress))?;
+    fs::rename(tmp, path)
+}
+
+#[cfg(target_arch = "wasm32")]
+const STORAGE_KEY: &str = "termigate-td.progress";
+
+#[cfg(target_arch = "wasm32")]
+fn storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok().flatten()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn load() -> Option<SavedProgress> {
+    let text = storage()?.get_item(STORAGE_KEY).ok()??;
+    parse(&text).ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn save(progress: &SavedProgress) {
+    if let Some(storage) = storage() {
+        let _ = storage.set_item(STORAGE_KEY, &encode(progress));
+    }
+}
+
+fn encode(progress: &SavedProgress) -> String {
     let mut text = String::new();
     text.push_str(&format!("version={VERSION}\n"));
     let discoveries = progress
@@ -151,12 +185,10 @@ pub fn save_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
 
     text.push_str(&format!("fps_limit={}\n", progress.fps_limit));
 
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
+    text
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_from(path: &Path) -> io::Result<SavedProgress> {
     let text = fs::read_to_string(path)?;
     parse(&text)
@@ -270,7 +302,7 @@ fn parse(text: &str) -> io::Result<SavedProgress> {
     Ok(progress)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::campaign::CampaignBuilding;

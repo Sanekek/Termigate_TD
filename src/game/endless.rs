@@ -2,6 +2,7 @@ use super::Game;
 use crate::data::EnemyKind::{self, *};
 use crate::waves::{Wave, WaveGroup, WaveSet};
 use crate::world::{Rng, World};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) const MAPS: [(&str, &str); 5] = [
@@ -166,6 +167,9 @@ impl Game {
     pub fn begin_endless(&mut self) {
         self.finish_endless();
         let previous_result = self.endless_result_text();
+        #[cfg(target_arch = "wasm32")]
+        let seed = js_sys::Date::now() as u64;
+        #[cfg(not(target_arch = "wasm32"))]
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(1, |time| time.as_nanos() as u64);

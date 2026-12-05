@@ -2,9 +2,9 @@
 
 ## Project Structure & Module Organization
 
-Termigate TD is a Rust 2021 terminal tower defense game for Linux and macOS.
+Termigate TD is a Rust 2021 terminal tower defense game for Linux, macOS, and the browser.
 
-- `src/main.rs` owns the terminal setup and game loop. `src/input.rs` handles input, `src/gfx.rs` handles rendering primitives, and `src/save.rs` handles progress persistence.
+- `src/native.rs` owns native terminal setup and pacing. `src/session.rs` drives the shared game session. `web/` hosts the WASM build in xterm.js. `src/input.rs` handles input, `src/gfx.rs` handles rendering primitives, and `src/save.rs` handles progress persistence.
 - `src/game/` contains battle simulation, combat, and UI. `src/game/hub/` contains the campaign courtyard and upgrade menus. Hub textures live in `src/game/hub/art/`, and sprites are defined in `src/sprites.rs`.
 - `levels/` holds campaign, Endless, and hub maps. Each campaign `levelN.txt` pairs with `levelN.waves` in `src/levels.rs`. Rebuild after editing embedded level files.
 - `docs/` holds the player guide and screenshots. `packaging/` contains release scripts and the terminal smoke test used by `.github/workflows/package.yml`.
@@ -18,9 +18,7 @@ Termigate TD is a Rust 2021 terminal tower defense game for Linux and macOS.
 
 ## GitHub Releases
 
-Tag the chosen release commit and push that tag. For example, to release the current commit as `v0.3`, run `git tag v0.3 HEAD && git push origin refs/tags/v0.3`. GitHub Actions builds and tests both Linux archives and the universal macOS zip, then attaches them to a draft with generated release notes.
-
-Find the run with `gh run list --workflow package.yml --event push --commit "$(git rev-list -1 v0.3)"` and check it with `gh run watch RUN_ID --exit-status`. Review the assets and notes in GitHub Releases and click **Publish release** when ready. To retry after a failure, rerun the failed jobs on the original tag-push run. Manual workflow dispatch builds and tests the packages only.
+Use `scripts/release.sh v0.4` to bump the version, check, tag, push, and verify a draft with both Linux archives, universal macOS, and the browser zip. Publishing the draft deploys its web asset to GitHub Pages. See [RELEASE.md](RELEASE.md) for setup, local preview, publication, and retries.
 
 ## Coding Style & Naming Conventions
 

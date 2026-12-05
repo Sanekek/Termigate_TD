@@ -738,7 +738,7 @@ impl Game {
     pub fn save_progress(&self) {
         // Unit tests exercise `save` directly and must never touch the real
         // player save. Set TERMIGATE_TD_SAVE to opt a test into persistence.
-        #[cfg(test)]
+        #[cfg(all(test, not(target_arch = "wasm32")))]
         {
             if std::env::var_os("TERMIGATE_TD_SAVE").is_none() {
                 return;

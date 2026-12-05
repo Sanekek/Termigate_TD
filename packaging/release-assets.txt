@@ -1,0 +1,4 @@
+Termigate-TD-linux-x86_64.tar.gz
+Termigate-TD-linux-arm64.tar.gz
+Termigate-TD-macOS.zip
+Termigate-TD-web.zip

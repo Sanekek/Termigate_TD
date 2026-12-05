@@ -44,3 +44,7 @@ Thumbs.db
 *.log
 /core
 /core.[0-9]*
+
+/web/node_modules/
+/web/pkg/
+/web/dist/

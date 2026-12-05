@@ -4,7 +4,7 @@
 
 Build towers, hold the gate, and upgrade your defenses between battles. Play through six campaign levels or see how long you can last on five Endless maps, using a mouse or keyboard.
 
-[Download and play](#download-and-play) · [Gameplay video](#gameplay-video) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
+[Play in your browser](https://sanekek.github.io/Termigate_TD/) · [Download and play](#download-and-play) · [Gameplay video](#gameplay-video) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
 
 ## Download and play
 
@@ -15,6 +15,8 @@ Build towers, hold the gate, and upgrade your defenses between battles. Play thr
 | Mac with macOS 11 or later (Intel or Apple silicon) | [`Termigate-TD-macOS.zip`](https://github.com/Sanekek/Termigate_TD/releases) | **Play Termigate TD.command** |
 | 64-bit Linux PC (Intel or AMD) | [`Termigate-TD-linux-x86_64.tar.gz`](https://github.com/Sanekek/Termigate_TD/releases) | **termigate-td** |
 | ARM64 Linux | [`Termigate-TD-linux-arm64.tar.gz`](https://github.com/Sanekek/Termigate_TD/releases) | **termigate-td** |
+
+The browser edition runs entirely on your device and saves progress in localStorage. To preview the downloadable web archive locally, see the [release guide](RELEASE.md#make-and-review-a-draft).
 
 You can also [build the game from source](docs/guide.md#build-from-source).
 
