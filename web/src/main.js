@@ -9,7 +9,6 @@ const host = document.querySelector('#terminal');
 const status = document.querySelector('#status');
 const fontFamily = '"Termigate Mono"';
 const fontSize = 14;
-const stepMs = 1000 / 60;
 const deadlineToleranceMs = 0.5;
 const syncStart = new TextEncoder().encode('\x1b[?2026h');
 const syncEnd = new TextEncoder().encode('\x1b[?2026l');
@@ -31,15 +30,16 @@ function showError(message) {
 }
 
 async function play() {
-  await Promise.all([
+  const [{ memory }] = await Promise.all([
     init(),
     document.fonts.load(`400 ${fontSize}px ${fontFamily}`),
     document.fonts.load(`700 ${fontSize}px ${fontFamily}`),
   ]);
+  const screenReaderMode = new URLSearchParams(location.search).get('a11y') === '1';
   const term = new Terminal({
     fontFamily, fontSize, scrollback: 0,
     customGlyphs: true, lineHeight: 1, letterSpacing: 0,
-    screenReaderMode: new URLSearchParams(location.search).get('a11y') === '1',
+    screenReaderMode,
     theme: { background: '#101010' },
   });
   const fit = new FitAddon();
@@ -61,10 +61,11 @@ async function play() {
   const listeners = new AbortController();
   const { signal } = listeners;
   let running = true;
-  let frameState = 'idle';
+  let accessibilityWritePending = false;
   let needsFit = false;
   let dpr = window.devicePixelRatio;
-  let frameTime;
+  let lastFrame;
+  let framePeriod;
   let nextFrame;
   let request;
 
@@ -74,8 +75,7 @@ async function play() {
   window.visualViewport?.addEventListener('resize', requestFit, { signal });
   document.addEventListener('visibilitychange', () => {
     nextFrame = undefined;
-    frameTime = undefined;
-    if (!document.hidden && frameState === 'painting') term.refresh(0, term.rows - 1);
+    lastFrame = undefined;
   }, { signal });
 
   function stop() {
@@ -125,38 +125,48 @@ async function play() {
   });
   host.addEventListener('contextmenu', event => event.preventDefault(), { signal });
 
-  // Rust returns one ordered diff of the whole screen. Keep at most one in
-  // flight so xterm never falls behind or loses the base of the next diff.
-  function writeFrame(bytes) {
-    if (!bytes.length) return;
-    frameState = 'parsing';
-    term.write(bytes, () => { frameState = 'painting'; });
+  function render(elapsed) {
+    const pointer = game.frame(elapsed);
+    const pixelWords = term.cols * term.rows * 2;
+    const pixelBytes = pixelWords * Uint32Array.BYTES_PER_ELEMENT;
+    const pixels = new Uint8Array(memory.buffer, pointer, pixelBytes);
+    const glyphs = new Uint32Array(memory.buffer, pointer + pixelBytes, game.frame_words() - pixelWords);
+    renderer.draw(pixels, glyphs);
+
+    // Only screen readers need a terminal buffer. Keep its diffs in order
+    // without letting the asynchronous parser hold up a visual frame.
+    if (screenReaderMode && !accessibilityWritePending) {
+      const bytes = terminalDiff(game.accessibility_frame());
+      if (bytes.length) {
+        accessibilityWritePending = true;
+        term.write(bytes, () => { accessibilityWritePending = false; });
+      }
+    }
   }
 
   function advance(now) {
-    if (!running || document.hidden || frameState !== 'idle' || now === undefined) return;
-    const due = now + deadlineToleranceMs;
-    nextFrame ??= now;
-    if (due < nextFrame) return;
-    // Stay on the original 60 Hz timeline and skip missed deadlines without
-    // sending a burst of frames after a stall.
-    nextFrame += (1 + Math.floor((due - nextFrame) / stepMs)) * stepMs;
-    if (needsFit) {
-      if (renderer.handleDevicePixelRatioChange()) term.refresh(0, term.rows - 1);
+    const cap = game.fps_limit();
+    const period = cap > 0 ? 1000 / cap : 0;
+    if (period !== framePeriod || nextFrame === undefined) {
+      nextFrame = lastFrame === undefined ? now : lastFrame + period;
+      framePeriod = period;
+    }
+    if (period) {
+      const due = now + deadlineToleranceMs;
+      if (due < nextFrame) return;
+      // Skip missed presentation deadlines while retaining their elapsed time.
+      nextFrame += (1 + Math.floor((due - nextFrame) / period)) * period;
+    }
+    if (needsFit && !accessibilityWritePending) {
+      renderer.handleDevicePixelRatioChange();
       fit.fit();
       game.resize(term.cols, term.rows);
       needsFit = false;
     }
-    writeFrame(terminalDiff(game.frame(stepMs)));
+    const elapsed = lastFrame === undefined ? 0 : now - lastFrame;
+    lastFrame = now;
+    render(elapsed);
   }
-
-  term.onRender(() => {
-    if (frameState !== 'painting') return;
-    frameState = 'idle';
-    // On a 60 Hz display the paint can arrive after our rAF callback in
-    // the same refresh. Use that deadline as soon as xterm finishes.
-    queueMicrotask(() => advance(frameTime));
-  });
 
   function tick(now) {
     if (!running) return;
@@ -164,17 +174,11 @@ async function play() {
       dpr = window.devicePixelRatio;
       requestFit();
     }
-    frameTime = now;
-    advance(now);
+    if (!document.hidden) advance(now);
     request = requestAnimationFrame(tick);
   }
 
-  const enter = game.enter_screen();
-  const first = terminalDiff(game.frame(0));
-  const initialFrame = new Uint8Array(enter.length + first.length);
-  initialFrame.set(enter);
-  initialFrame.set(first, enter.length);
-  writeFrame(initialFrame);
+  term.write(game.enter_screen());
   status.hidden = true;
   term.focus();
   request = requestAnimationFrame(tick);

@@ -45,18 +45,24 @@ async function exercise(url, endless) {
       return route.abort();
     });
     const key = 'termigate-td.progress';
-    await page.addInitScript(key => {
-      window.terminalPaints = 0;
+    await page.addInitScript(({ key, endless }) => {
+      window.paintTimes = [];
       const blit = WebGL2RenderingContext.prototype.blitFramebuffer;
       WebGL2RenderingContext.prototype.blitFramebuffer = function (...args) {
-        window.terminalPaints++;
-        return Reflect.apply(blit, this, args);
+        if (window.renderDelay) {
+          const start = performance.now();
+          while (performance.now() - start < window.renderDelay) {}
+        }
+        Reflect.apply(blit, this, args);
+        window.paintTimes.push(performance.now());
+        if (window.paintTimes.length > 120) window.paintTimes.shift();
       };
       if (!sessionStorage.fixture) {
-        localStorage.setItem(key, 'version=1\ncurrency=245\ncleared=1\n');
+        localStorage.setItem(key, 'version=1\ncurrency=245\ncleared=1\n' +
+          (endless ? '' : 'fps_limit=30\n'));
         sessionStorage.fixture = 'loaded';
       }
-    }, key);
+    }, { key, endless });
     const row = label => page.locator('.xterm-accessibility-tree > div').filter({ hasText: label }).first();
     async function wait(label) {
       try {
@@ -80,16 +86,15 @@ async function exercise(url, endless) {
       await page.mouse.click(...point);
     }
     const press = key => page.keyboard.press(key);
+    let introStarted;
     async function accelerateIntro() {
       await page.locator('#status').waitFor({ state: 'hidden' });
-      // Key input speeds up the intro. A fixed simulation step can take
-      // longer than two wall-clock seconds on a software WebGL backend.
       await press('Space');
+      introStarted = performance.now();
     }
     async function openHubMenu() {
-      // The accelerated intro finishes within 48 simulation steps.
-      // Wait on paints to avoid toggling the menu twice on a slow renderer.
-      await page.waitForFunction(() => window.terminalPaints >= 52, null, { timeout: 45000 });
+      // The accelerated intro lasts 0.8 seconds of game time.
+      await page.waitForTimeout(Math.max(0, 1100 - (performance.now() - introStarted)));
       await press('Escape');
       await wait('KINGDOM MENU');
     }
@@ -145,7 +150,47 @@ async function exercise(url, endless) {
     await page.mouse.down({ button: 'right' });
     await page.mouse.move(470, 340, { steps: 4 });
     await page.mouse.up({ button: 'right' });
-    await press('e');
+    if (endless) {
+      await press('e');
+    } else {
+      // Compare the cap with the actual WebGL submission rate.
+      await wait('30 fps');
+      const cappedFps = await page.evaluate(() => {
+        const times = window.paintTimes.slice(-15);
+        return (times.length - 1) * 1000 / (times.at(-1) - times[0]);
+      });
+      assert(cappedFps >= 27 && cappedFps <= 32, `30 FPS cap submitted ${cappedFps} FPS`);
+
+      await page.evaluate(() => {
+        window.paintTimes = [];
+        const tree = document.querySelector('.xterm-accessibility-tree');
+        window.addEventListener('keydown', event => {
+          if (event.code !== 'KeyE') return;
+          const start = performance.now();
+          const observer = new MutationObserver(() => {
+            // Twin Fords spawns its second wolf and first boar at 3 seconds.
+            if (!tree.textContent.includes('1 left to arrive, 3 on the field')) return;
+            window.waveElapsed = performance.now() - start;
+            observer.disconnect();
+          });
+          observer.observe(tree, { subtree: true, childList: true, characterData: true });
+        }, { capture: true, once: true });
+        window.renderDelay = 160;
+      });
+      await press('e');
+      // The forced render delay exceeds the native simulation's 100 ms clamp.
+      await page.waitForFunction(() => window.waveElapsed, null, { timeout: 6000 });
+      const waveElapsed = await page.evaluate(() => window.waveElapsed);
+      assert(waveElapsed >= 2700 && waveElapsed < 4700, `3 seconds of battle took ${waveElapsed} ms`);
+      const slowFps = await row(/\d+ fps/).textContent();
+      const measured = await page.evaluate(() => {
+        const times = window.paintTimes.slice(-10);
+        window.renderDelay = 0;
+        return (times.length - 1) * 1000 / (times.at(-1) - times[0]);
+      });
+      const displayed = Number(slowFps.match(/(\d+) fps/)[1]);
+      assert(Math.abs(displayed - measured) <= 1.5, `HUD showed ${displayed} FPS at ${measured} FPS`);
+    }
     await press('q');
     await wait('Quit the game?');
     await press('y');

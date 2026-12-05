@@ -8,6 +8,8 @@ use std::time::Duration;
 pub const ENTER_SCREEN: &[u8] =
     b"\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1003h\x1b[?1006h\x1b[?1007l\x1b[2J";
 
+const MAX_STEP_SECS: f32 = 0.1;
+
 pub struct Session {
     game: Game,
     screen: Screen,
@@ -95,6 +97,42 @@ impl Session {
     }
 
     pub fn frame(&mut self, elapsed: Duration, out: &mut impl Write) -> io::Result<()> {
+        self.advance_intro(elapsed);
+        self.game.update(elapsed.as_secs_f32().min(MAX_STEP_SECS));
+        self.draw();
+        self.screen.present(out)?;
+        self.record_frame(elapsed);
+        Ok(())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn browser_frame(&mut self, elapsed: Duration) -> &Screen {
+        // Allow catch-up during slow rendering, but bound the work after a
+        // long main-thread stall or system suspend.
+        let elapsed_sim = elapsed.min(Duration::from_secs(1));
+        self.advance_intro(elapsed_sim);
+        let seconds = elapsed_sim.as_secs_f32();
+        let steps = (seconds / MAX_STEP_SECS).ceil().max(1.0) as u32;
+        for _ in 0..steps {
+            self.game.update(seconds / steps as f32);
+        }
+        if elapsed.is_zero() {
+            self.frames = 0;
+            self.fps_elapsed = Duration::ZERO;
+        } else {
+            self.record_frame(elapsed);
+        }
+        self.screen.tx.clear();
+        self.draw();
+        &self.screen
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn present_terminal(&mut self, out: &mut impl Write) -> io::Result<()> {
+        self.screen.present(out)
+    }
+
+    fn advance_intro(&mut self, elapsed: Duration) {
         let intro_was_playing = self.intro_elapsed.is_some();
         self.intro_elapsed = self
             .intro_elapsed
@@ -103,7 +141,9 @@ impl Session {
         if intro_was_playing && self.intro_elapsed.is_none() {
             self.game.first_run_tutorial();
         }
-        self.game.update(elapsed.as_secs_f32().min(0.1));
+    }
+
+    fn draw(&mut self) {
         if let Some(time) = self.intro_elapsed.filter(|_| !self.game.too_small) {
             self.game.draw_startup(
                 &mut self.screen,
@@ -116,7 +156,9 @@ impl Session {
             self.game
                 .draw(&mut self.screen, &mut self.scene, &mut self.sprites);
         }
-        self.screen.present(out)?;
+    }
+
+    fn record_frame(&mut self, elapsed: Duration) {
         self.frames += 1;
         self.fps_elapsed += elapsed;
         if self.fps_elapsed >= Duration::from_millis(500) {
@@ -124,7 +166,6 @@ impl Session {
             self.frames = 0;
             self.fps_elapsed = Duration::ZERO;
         }
-        Ok(())
     }
 
     pub fn finish(&mut self) {
