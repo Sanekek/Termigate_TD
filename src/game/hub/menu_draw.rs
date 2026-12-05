@@ -3,6 +3,7 @@
 
 use crate::campaign::{upgrade_tree_kind, NodeStatus, PurchaseError, UpgradeTree, UpgradeTreeKind};
 use crate::data::{UI_BG, UI_DIM, UI_FG, UI_GOLD, UI_GREEN, UI_PANEL, UI_RED};
+use crate::game::ui::{draw_panel_shortcuts, fit_panel_text};
 use crate::game::{CellRect, Game};
 use crate::gfx::*;
 
@@ -28,21 +29,6 @@ struct RowCtx<'a> {
 }
 
 impl Game {
-    pub(super) fn fit_hub_text(text: &str, width: usize) -> String {
-        if width == 0 {
-            return String::new();
-        }
-        if text.chars().count() <= width {
-            return text.to_string();
-        }
-        if width == 1 {
-            return "…".to_string();
-        }
-        let mut fitted: String = text.chars().take(width - 1).collect();
-        fitted.push('…');
-        fitted
-    }
-
     fn put_hub_text_right(fb: &mut Screen, row: usize, right: usize, text: &str, fg: u32, bg: u32) {
         let width = text.chars().count();
         if right >= width {
@@ -188,7 +174,7 @@ impl Game {
                 .saturating_sub(bar.chars().count())
                 .saturating_sub(inner_left + 1);
             if title_room >= 8 {
-                let title = Self::fit_hub_text(selected_tree.title, title_room);
+                let title = fit_panel_text(selected_tree.title, title_room);
                 fb.text(progress_row, inner_left, &title, 0xc7b7cd, UI_PANEL);
             }
             // A faint vertical hint that both trees live in this one list.
@@ -260,7 +246,7 @@ impl Game {
                         UpgradeTreeKind::Kingdom => "KINGDOM UPGRADES",
                     };
                     let text = format!("══ {label} ══");
-                    let text = Self::fit_hub_text(&text, content_width);
+                    let text = fit_panel_text(&text, content_width);
                     fb.text(y, content_x + 1, &text, accent, bg);
                 }
                 HubTreeRow::Branch(kind, branch) => {
@@ -286,7 +272,7 @@ impl Game {
                             .saturating_sub(progress.chars().count())
                             .saturating_sub(name_end + 2);
                         if layout.mode != HubMenuMode::Tiny && tagline_room >= 8 {
-                            let tagline = Self::fit_hub_text(data.tagline, tagline_room);
+                            let tagline = fit_panel_text(data.tagline, tagline_room);
                             fb.text(y, name_end + 2, &tagline, UI_DIM, bg);
                         }
                     }
@@ -325,21 +311,28 @@ impl Game {
                 UI_PANEL,
             );
         }
-        let controls = if layout.mode == HubMenuMode::Tiny {
-            "↑↓ Enter Tab Esc"
+        let tiny = layout.mode == HubMenuMode::Tiny;
+        let controls: &[(&str, &str)] = if tiny {
+            &[("↑↓", ""), ("Enter", ""), ("Tab", ""), ("Esc", "")]
         } else {
-            "↑↓ move  ← parent  → child  Tab next ready  Enter buy  Esc close"
+            &[
+                (" ↑↓ ", "move"),
+                (" ← ", "parent"),
+                (" Tab ", "next ready"),
+                (" Enter ", "buy"),
+                (" Esc ", "close"),
+            ]
         };
-        fb.text(
+        let end = draw_panel_shortcuts(
+            fb,
             layout.controls_row,
-            inner_left,
-            &Self::fit_hub_text(controls, inner_right.saturating_sub(inner_left)),
-            UI_DIM,
-            UI_PANEL,
+            inner_left..inner_right,
+            controls,
+            if tiny { " " } else { "  " },
         );
-        if layout.mode == HubMenuMode::Tiny {
-            let used = controls.chars().count();
-            let room = inner_right.saturating_sub(inner_left + used + 2);
+        if tiny {
+            let hint_x = end + 2;
+            let room = inner_right.saturating_sub(hint_x);
             if room >= 4 {
                 if let Some(node) = selected_tree.node(slot_node(menu.selected)) {
                     let hint = menu
@@ -357,8 +350,8 @@ impl Game {
                     };
                     fb.text(
                         layout.controls_row,
-                        inner_left + used + 2,
-                        &Self::fit_hub_text(&hint, room),
+                        hint_x,
+                        &fit_panel_text(&hint, room),
                         color,
                         UI_PANEL,
                     );
@@ -479,10 +472,10 @@ impl Game {
             foreground(marker_color),
             bg,
         );
-        let name = Self::fit_hub_text(node.name, name_width);
+        let name = fit_panel_text(node.name, name_width);
         fb.text(y, name_x, &name, foreground(content_color), bg);
         if effect_width > 0 {
-            let effect = Self::fit_hub_text(node.effect, effect_width);
+            let effect = fit_panel_text(node.effect, effect_width);
             let effect_color = if matches!(status, NodeStatus::Locked { .. }) {
                 HUB_LOCKED
             } else {
@@ -498,7 +491,7 @@ impl Game {
         }
 
         let cost = format!("{} {}", node.cost, super::HUB_CURRENCY_GLYPH);
-        let cost = Self::fit_hub_text(&cost, cost_width);
+        let cost = fit_panel_text(&cost, cost_width);
         let cost_col = cost_end.saturating_sub(cost.chars().count());
         fb.text(y, cost_col.max(cost_x), &cost, foreground(cost_color), bg);
     }
@@ -550,7 +543,7 @@ impl Game {
             fb.text(
                 layout.detail_top,
                 x,
-                &Self::fit_hub_text(&text, width),
+                &fit_panel_text(&text, width),
                 color,
                 HUB_TREE_BG,
             );
@@ -561,7 +554,7 @@ impl Game {
         fb.text(
             layout.detail_top,
             x,
-            &Self::fit_hub_text(&heading, width),
+            &fit_panel_text(&heading, width),
             color,
             HUB_TREE_BG,
         );
@@ -569,7 +562,7 @@ impl Game {
             fb.text(
                 layout.detail_top + 1,
                 x,
-                &Self::fit_hub_text(node.detail, width),
+                &fit_panel_text(node.detail, width),
                 UI_DIM,
                 HUB_TREE_BG,
             );
@@ -578,13 +571,7 @@ impl Game {
         let row = layout.detail_top + lines - 1;
         if let Some(feedback) = &menu.feedback {
             let color = if menu.feedback_ok { UI_GOLD } else { UI_RED };
-            fb.text(
-                row,
-                x,
-                &Self::fit_hub_text(feedback, width),
-                color,
-                HUB_TREE_BG,
-            );
+            fb.text(row, x, &fit_panel_text(feedback, width), color, HUB_TREE_BG);
         } else if matches!(status, NodeStatus::Ready) {
             // The button is drawn exactly where `hub_upgrade_menu_buy_rect`
             // says it is clickable. When it does not fit, show plain text.
@@ -602,23 +589,11 @@ impl Game {
                         node.cost,
                         super::HUB_CURRENCY_GLYPH
                     );
-                    fb.text(
-                        row,
-                        x,
-                        &Self::fit_hub_text(&text, width),
-                        UI_GREEN,
-                        HUB_TREE_BG,
-                    );
+                    fb.text(row, x, &fit_panel_text(&text, width), UI_GREEN, HUB_TREE_BG);
                 }
             }
         } else {
-            fb.text(
-                row,
-                x,
-                &Self::fit_hub_text(&action, width),
-                color,
-                HUB_TREE_BG,
-            );
+            fb.text(row, x, &fit_panel_text(&action, width), color, HUB_TREE_BG);
         }
     }
 }

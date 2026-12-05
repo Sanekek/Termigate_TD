@@ -253,20 +253,6 @@ impl Game {
         }
     }
 
-    pub fn hub_upgrade_menu_child(&mut self) {
-        let Some(menu) = self.hub_upgrade_menu.as_ref() else {
-            return;
-        };
-        let child = tree_cache(menu.building)
-            .first_child
-            .get(menu.selected)
-            .copied()
-            .flatten();
-        if let Some(child) = child {
-            self.hub_upgrade_menu_set_selected(child);
-        }
-    }
-
     /// Jump to the next node that is ready to buy across both trees.
     pub fn hub_upgrade_menu_next_ready(&mut self) {
         let Some(menu) = self.hub_upgrade_menu.as_ref() else {
@@ -345,7 +331,6 @@ impl Game {
             "up" => self.hub_upgrade_menu_move(-1),
             "down" => self.hub_upgrade_menu_move(1),
             "left" => self.hub_upgrade_menu_parent(),
-            "right" => self.hub_upgrade_menu_child(),
             "home" => self.hub_upgrade_menu_first(),
             "end" => self.hub_upgrade_menu_last(),
             "tab" | "backtab" | "u" => self.hub_upgrade_menu_next_ready(),

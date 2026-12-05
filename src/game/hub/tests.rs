@@ -13,9 +13,7 @@ use super::art::{
     castle_runs, facade_runs, reference_pixel, texture_height, texture_width, validate_all, Run,
 };
 use super::geometry::{fingerprint, HubGeometry};
-use super::menu_layout::{
-    nearest_visible_node, node_slot, slot_kind, slot_node, tree_cache, HubTreeRow,
-};
+use super::menu_layout::{nearest_visible_node, node_slot, tree_cache, HubTreeRow};
 
 #[test]
 fn hub_hover_fades_and_hands_off_to_clicked_selection() {
@@ -153,17 +151,6 @@ fn tree_cache_is_consistent_with_the_tree() {
                 let slot = node_slot(kind, node);
                 let (text, width) = cache.prefix(slot);
                 assert_eq!(text.chars().count(), width);
-            }
-            // A first child really is a child of its parent.
-            for node in 0..tree.nodes.len() {
-                let slot = node_slot(kind, node);
-                if let Some(child) = cache.first_child[slot] {
-                    assert_eq!(slot_kind(child), kind);
-                    assert_eq!(
-                        tree.node(slot_node(child)).unwrap().parent,
-                        Some(slot_node(slot))
-                    );
-                }
             }
         }
         assert_eq!(cache.order, expected_order);

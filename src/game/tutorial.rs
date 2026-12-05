@@ -476,7 +476,7 @@ impl Game {
             } else {
                 (UI_GOLD, UI_FG)
             };
-            fb.text(nav, control.start, &control.cap, UI_BG, cap_bg);
+            fb.text_bold(nav, control.start, &control.cap, UI_BG, cap_bg);
             fb.text(nav, control.label_col(), control.label, label_fg, UI_BG);
         }
     }

@@ -35,7 +35,7 @@ Choose **Bestiary** from the battle or courtyard menu, or click its tab. During 
 
 Clear each campaign level for the first time to earn 30 peasants. Spend them on permanent upgrades at the four courtyard buildings. Each building offers tower upgrades and upgrades that benefit the kingdom. Gold is used for the current battle. Returning to the courtyard during a battle ends that run.
 
-To play Endless, open the War Map and switch to the **Endless** tab. Once you start the first wave, new waves begin ten seconds after the last enemy from the previous wave appears, so waves can overlap. Cleared waves earn peasants when the run ends.
+To play Endless, open the War Map and press **Tab** to switch modes, or click **Endless**. Once you start the first wave, new waves begin ten seconds after the last enemy from the previous wave appears, so waves can overlap. Cleared waves earn peasants when the run ends.
 
 ## Controls
 

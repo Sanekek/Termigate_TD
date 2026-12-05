@@ -3,6 +3,7 @@
 //! Campaign and Endless each have a briefing and an explicit launch action.
 
 use super::endless::MAPS;
+use super::ui::draw_panel_shortcuts;
 use crate::data::{
     UI_BG, UI_DIM, UI_FG, UI_GATE, UI_GOLD, UI_GREEN, UI_LOCKED, UI_PANEL, UI_RED, UI_SELECT,
     UI_SPAWN,
@@ -67,7 +68,6 @@ impl WarRowStatus {
 pub(crate) struct WarTableState {
     pub selected: usize,
     view: WarView,
-    focus: WarButton,
     pointer: Option<(usize, usize)>,
 }
 
@@ -121,7 +121,6 @@ impl Game {
         self.war_table = Some(WarTableState {
             selected: self.war_default_selected(),
             view: WarView::Campaign,
-            focus: WarButton::Primary,
             pointer: None,
         });
     }
@@ -153,18 +152,6 @@ impl Game {
         self.war_table
             .as_ref()
             .map_or(WarView::Campaign, |table| table.view)
-    }
-
-    fn war_focus(&self) -> WarButton {
-        self.war_table
-            .as_ref()
-            .map_or(WarButton::Primary, |table| table.focus)
-    }
-
-    fn war_set_focus(&mut self, focus: WarButton) {
-        if let Some(table) = self.war_table.as_mut() {
-            table.focus = focus;
-        }
     }
 
     pub(crate) fn war_row_status(&self, index: usize) -> WarRowStatus {
@@ -214,14 +201,13 @@ impl Game {
                 WarView::Campaign => table.selected = index,
                 WarView::Endless => self.endless_map = index,
             }
-            table.focus = WarButton::Primary;
         }
     }
 
-    /// Enter or Space activates the keyboard-focused control.
+    /// Enter or Space starts the selected level when it is available.
     pub fn war_table_activate(&mut self) {
         if self.war_table_open() {
-            self.war_activate_button(self.war_focus());
+            self.war_start_selected();
         }
     }
 
@@ -230,7 +216,6 @@ impl Game {
             WarButton::Tab(view) => {
                 if let Some(table) = &mut self.war_table {
                     table.view = view;
-                    table.focus = WarButton::Primary;
                 }
             }
             WarButton::Primary => self.war_start_selected(),
@@ -249,28 +234,6 @@ impl Game {
         }
     }
 
-    fn war_cycle_focus(&mut self, delta: isize) {
-        let buttons = [
-            WarButton::Tab(WarView::Campaign),
-            WarButton::Tab(WarView::Endless),
-            WarButton::Primary,
-            WarButton::Back,
-        ];
-        let index = buttons
-            .iter()
-            .position(|button| *button == self.war_focus())
-            .unwrap_or(0);
-        let next = (1..=buttons.len())
-            .map(|step| {
-                buttons[(index as isize + step as isize * delta).rem_euclid(buttons.len() as isize)
-                    as usize]
-            })
-            .find(|button| *button != WarButton::Primary || self.war_primary_enabled());
-        if let Some(button) = next {
-            self.war_set_focus(button);
-        }
-    }
-
     pub fn handle_war_table_key(&mut self, key: &str) -> bool {
         match key {
             "up" => self.war_table_move(-1),
@@ -279,8 +242,13 @@ impl Game {
             "right" => self.war_activate_button(WarButton::Tab(WarView::Endless)),
             "home" => self.war_table_set_selected(0),
             "end" => self.war_table_set_selected(self.war_map_count() - 1),
-            "tab" => self.war_cycle_focus(1),
-            "backtab" => self.war_cycle_focus(-1),
+            "tab" | "backtab" => {
+                let other = match self.war_view() {
+                    WarView::Campaign => WarView::Endless,
+                    WarView::Endless => WarView::Campaign,
+                };
+                self.war_activate_button(WarButton::Tab(other));
+            }
             "enter" | "space" => self.war_table_activate(),
             "esc" | "backspace" => self.close_war_table(),
             _ => {}
@@ -342,6 +310,7 @@ impl Game {
             footer: CellRect {
                 y0: footer_row,
                 y1: (footer_row + 1).min(panel.y1),
+                x1: panel.x1.saturating_sub(1).max(inner_left),
                 ..content
             },
             summary_row: None,
@@ -611,8 +580,13 @@ impl Game {
     }
 
     pub fn war_table_click(&mut self, col: usize, row: usize) {
-        self.war_table_hover(col, row);
         let layout = self.war_viewport_layout();
+        if !layout.panel.contains(col, row) {
+            self.close_war_table();
+            return;
+        }
+
+        self.war_table_hover(col, row);
         if let Some(spec) = self
             .war_button_specs(&layout)
             .into_iter()
@@ -879,17 +853,12 @@ impl Game {
 
         self.draw_war_buttons(fb, &layout);
         if layout.footer.y0 > panel.y0 && layout.footer.y0 < fb.rows {
-            let width = layout.footer.x1.saturating_sub(layout.footer.x0);
-            let hint = match self.war_view() {
-                WarView::Campaign => "↑↓ Levels · Tab focus · Esc back",
-                WarView::Endless => "↑↓ Maps · Tab focus · Esc back",
-            };
-            fb.text(
+            draw_panel_shortcuts(
+                fb,
                 layout.footer.y0,
-                layout.footer.x0,
-                &Self::fit_war(hint, width),
-                UI_DIM,
-                UI_PANEL,
+                layout.footer.x0..layout.footer.x1,
+                &[(" ↑/↓ ", "Levels"), (" Tab ", "mode"), (" Esc ", "close")],
+                " · ",
             );
         }
     }
@@ -1359,7 +1328,6 @@ impl Game {
     }
 
     fn draw_war_buttons(&self, fb: &mut Screen, layout: &WarLayout) {
-        let focus = self.war_focus();
         let view = self.war_view();
         for spec in self.war_button_specs(layout) {
             let active = spec.button == WarButton::Tab(view);
@@ -1372,7 +1340,7 @@ impl Game {
             };
             let (fg, bg) = if !spec.enabled {
                 (UI_LOCKED, UI_PANEL)
-            } else if spec.button == focus {
+            } else if spec.button == WarButton::Primary {
                 (UI_BG, accent)
             } else if self.war_pointer_over(spec.rect) {
                 (accent, WAR_HOVER)

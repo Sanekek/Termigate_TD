@@ -94,7 +94,7 @@ impl HubMenuMode {
 
 /// The static shape of a building's combined tower and kingdom trees, computed
 /// once. Everything the menu used to rebuild per frame or per mouse move (row
-/// list, render order, connector prefixes, first child) lives here.
+/// list, render order, connector prefixes) lives here.
 #[derive(Debug)]
 pub(super) struct HubTreeCache {
     /// Rendered lines: tower section, then kingdom section.
@@ -105,8 +105,6 @@ pub(super) struct HubTreeCache {
     pub row_of_slot: Vec<Option<usize>>,
     /// Position of each slot within `order`.
     pub order_pos: Vec<Option<usize>>,
-    /// First child (in render order) of each slot.
-    pub first_child: Vec<Option<usize>>,
     /// Connector glyphs and their char count, indexed by slot.
     prefix: Vec<(String, usize)>,
 }
@@ -117,7 +115,6 @@ impl HubTreeCache {
         let mut order = Vec::new();
         let mut row_of_slot = vec![None; UpgradeTreeKind::ALL.len() * SLOT_STRIDE];
         let mut order_pos = vec![None; UpgradeTreeKind::ALL.len() * SLOT_STRIDE];
-        let mut first_child = vec![None; UpgradeTreeKind::ALL.len() * SLOT_STRIDE];
         let mut prefix = vec![(String::new(), 0); UpgradeTreeKind::ALL.len() * SLOT_STRIDE];
 
         for kind in UpgradeTreeKind::ALL {
@@ -141,13 +138,6 @@ impl HubTreeCache {
 
             for node in 0..tree.nodes.len() {
                 let slot = node_slot(kind, node);
-                let parent = tree.node(node).and_then(|data| data.parent);
-                if let Some(parent) = parent {
-                    let parent_slot = node_slot(kind, parent);
-                    if first_child[parent_slot].is_none() {
-                        first_child[parent_slot] = Some(slot);
-                    }
-                }
                 let text = node_prefix(tree, node);
                 let width = text.chars().count();
                 prefix[slot] = (text, width);
@@ -159,7 +149,6 @@ impl HubTreeCache {
             order,
             row_of_slot,
             order_pos,
-            first_child,
             prefix,
         }
     }

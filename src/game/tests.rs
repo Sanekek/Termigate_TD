@@ -899,6 +899,46 @@ fn hub_upgrade_tree_renders_building_specific_nodes() {
 }
 
 #[test]
+fn hub_upgrade_footer_draws_keycaps_at_normal_and_small_terminal_sizes() {
+    let mut sprites = load_all();
+    for (cols, rows, padded, tiny) in [
+        (128, 50, true, false),
+        (64, 50, false, false),
+        (40, 10, false, true),
+    ] {
+        let mut game = Game::new(cols, rows);
+        game.open_kingdom();
+        game.open_hub_upgrade_menu(CampaignBuilding::ArcheryRange);
+        let panel = game.hub_upgrade_panel_rect().unwrap();
+        let row = panel.y1 - 2;
+        let mut screen = Screen::new(cols, rows);
+        let mut scene_screen = Screen::new_scaled(cols, rows, 2);
+        game.draw(&mut screen, &mut scene_screen, &mut sprites);
+
+        for key in ["↑↓", "Tab", "Enter", "Esc"] {
+            let col = text_position_on_row(&screen, row, key).unwrap();
+            let padding = usize::from(padded);
+            for x in col - padding..col + key.chars().count() + padding {
+                let cap = &screen.tx[&(row, x)];
+                assert_eq!(cap.bg, 0x34323a);
+                assert!(cap.bold);
+            }
+        }
+        if !tiny {
+            for label in ["move", "parent", "next ready", "buy", "close"] {
+                let col = text_position_on_row(&screen, row, label).unwrap();
+                let cell = &screen.tx[&(row, col)];
+                assert_eq!(cell.bg, crate::data::UI_PANEL);
+                assert!(!cell.bold);
+            }
+        }
+        assert!(text_position_on_row(&screen, row, "→").is_none());
+        assert!(text_position_on_row(&screen, row, "child").is_none());
+        assert_eq!(screen.tx[&(row, panel.x1 - 1)].ch, '│');
+    }
+}
+
+#[test]
 fn hub_upgrade_menu_shows_tower_and_kingdom_sections_in_one_list() {
     let (cols, rows) = (160, 50);
     let mut game = Game::new(cols, rows);
@@ -4731,6 +4771,43 @@ fn menu_draws_at_normal_and_small_terminal_sizes() {
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
 }
 
+#[test]
+fn menu_pages_draw_keycaps_in_the_footer() {
+    for cols in [44, 80] {
+        let rows = 24;
+        let mut game = Game::new(cols, rows);
+        let mut screen = Screen::new(cols, rows);
+        let mut check_footer = |game: &Game, enter_label, esc_label| {
+            let row = game.menu_panel_rect(cols, rows).y1 - 2;
+            game.draw_menu(&mut screen);
+            let padding = usize::from(cols == 80);
+            for key in ["↑/↓", "Enter", "Esc"] {
+                let col = text_position_on_row(&screen, row, key).unwrap();
+                for x in col - padding..col + key.chars().count() + padding {
+                    let cap = &screen.tx[&(row, x)];
+                    assert_eq!(cap.bg, 0x34323a);
+                    assert!(cap.bold);
+                }
+            }
+            for label in ["navigate", enter_label, esc_label] {
+                let col = text_position_on_row(&screen, row, label).unwrap();
+                let cell = &screen.tx[&(row, col)];
+                assert_eq!(cell.bg, crate::data::UI_PANEL);
+                assert!(!cell.bold);
+            }
+        };
+        game.open_menu();
+        check_footer(&game, "select", "close");
+        game.activate_menu_item(4);
+        check_footer(&game, "change", "close");
+        game.open_quit_confirmation();
+        check_footer(&game, "select", "cancel");
+        game.open_kingdom();
+        game.open_menu();
+        check_footer(&game, "select", "close");
+    }
+}
+
 // Tower upgrades and targeting
 
 #[test]
@@ -5428,11 +5505,28 @@ fn war_map_layout_is_disjoint_and_keeps_the_footer_intact_at_every_size() {
         assert!(panel.x1 <= cols && panel.y1 <= rows, "{cols}x{rows} panel");
         let screen = draw_war_screen(&mut game, cols, rows);
 
-        assert!(
-            screen_contains_text(&screen, "↑↓ Levels · Tab focus · Esc back"),
+        let footer_row = panel.y1 - 2;
+        let padded_footer = " ↑/↓  Levels ·  Tab  mode ·  Esc  close";
+        let padded = padded_footer.chars().count() <= panel.x1 - panel.x0 - 3;
+        let footer = if padded {
+            padded_footer
+        } else {
+            "↑/↓ Levels · Tab mode · Esc close"
+        };
+        assert_eq!(
+            text_position_on_row(&screen, footer_row, footer),
+            Some(panel.x0 + 2),
             "{cols}x{rows} footer must not truncate"
         );
-        let (footer_row, _) = text_position(&screen, "↑↓ Levels").unwrap();
+        for key in ["↑/↓", "Tab", "Esc"] {
+            let col = text_position_on_row(&screen, footer_row, key).unwrap();
+            let padding = usize::from(padded);
+            for x in col - padding..col + key.chars().count() + padding {
+                let cell = &screen.tx[&(footer_row, x)];
+                assert_eq!(cell.bg, 0x34323a);
+                assert!(cell.bold);
+            }
+        }
 
         let primary = game.war_table_primary_rect();
         let back = game.war_table_back_rect();
@@ -5658,7 +5752,7 @@ fn war_map_rows_use_status_icons_and_a_full_width_selection_bar() {
 }
 
 #[test]
-fn war_map_highlights_only_the_focused_button() {
+fn war_map_highlights_the_primary_action_in_both_modes() {
     let mut game = progress_game(80, 24);
     let primary = game.war_table_primary_rect();
     let back = game.war_table_back_rect();
@@ -5673,12 +5767,12 @@ fn war_map_highlights_only_the_focused_button() {
     let screen = draw_war_screen(&mut game, 80, 24);
     let (_, primary_fg, primary_bg) = war_cell(&screen, primary.x0, primary.y0).unwrap();
     let (_, back_fg, back_bg) = war_cell(&screen, back.x0, back.y0).unwrap();
-    assert_eq!((primary_fg, primary_bg), (UI_FG, crate::data::UI_PANEL));
-    assert_eq!((back_fg, back_bg), (UI_BG, UI_GOLD));
+    assert_eq!((primary_fg, primary_bg), (UI_BG, 0xd3adea));
+    assert_eq!((back_fg, back_bg), (UI_DIM, crate::data::UI_PANEL));
 }
 
 #[test]
-fn war_map_hover_highlights_without_moving_selection_or_keyboard_focus() {
+fn war_map_hover_highlights_without_changing_the_selected_level_or_enter_action() {
     let mut game = progress_game(80, 24);
     let locked = war_row_rect(&game, 3);
     let before = draw_war_screen(&mut game, 80, 24);
@@ -5712,12 +5806,36 @@ fn war_map_arrow_keys_switch_modes_and_preserve_campaign_selection() {
 }
 
 #[test]
+fn war_map_tab_switches_modes_and_preserves_each_selection() {
+    let mut game = progress_game(80, 24);
+    game.war_table_set_selected(1);
+
+    game.handle_war_table_key("tab");
+    game.handle_war_table_key("end");
+    let endless_selection = super::endless::MAPS.len() - 1;
+    assert_eq!(game.endless_map, endless_selection);
+
+    game.handle_war_table_key("tab");
+    assert!(screen_contains_text(
+        &draw_war_screen(&mut game, 80, 24),
+        "Level 2"
+    ));
+    assert_eq!(game.war_table.as_ref().unwrap().selected, 1);
+    game.handle_war_table_key("backtab");
+    assert!(!game.has_live_run());
+    game.handle_war_table_key("enter");
+    assert_eq!(game.endless.as_ref().unwrap().map, endless_selection);
+}
+
+#[test]
 fn war_map_endless_draws_a_separate_briefing_at_every_size() {
     for (cols, rows) in [(40, 10), (80, 24), (128, 43)] {
         let mut game = progress_game(cols, rows);
         let endless = game.war_table_tab_rect(true);
         game.war_table_click(endless.x0, endless.y0);
         let screen = draw_war_screen(&mut game, cols, rows);
+        let footer_row = game.war_panel_rect(cols, rows).y1 - 2;
+        assert!(text_position_on_row(&screen, footer_row, "Levels").is_some());
         for text in [
             "[ Campaign ]",
             "[ Endless ]",

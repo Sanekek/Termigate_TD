@@ -3,7 +3,7 @@
 use crate::data::*;
 use crate::gfx::*;
 
-use super::{CellRect, Game, Scene};
+use super::{ui::draw_panel_shortcuts, CellRect, Game, Scene};
 
 pub const MAIN_MENU_ITEMS: [&str; 7] = [
     "Continue",
@@ -448,14 +448,24 @@ impl Game {
             fb.text(rect.y0, rect.x0, &text, fg, bg);
         }
 
-        let hint = match self.menu_page() {
-            MenuPage::Main | MenuPage::Hub => "↑/↓ or mouse  •  Enter select  •  Esc close",
-            MenuPage::Settings => "↑/↓ or mouse  •  Enter change  •  Esc close",
-            MenuPage::ConfirmQuit => "↑/↓ or mouse  •  Enter select  •  Esc cancel",
-        };
         let hint_row = panel.y1.saturating_sub(2);
         if hint_row >= panel.y0 + 3 + self.menu_item_count() {
-            fb.text(hint_row, centered(hint), hint, UI_DIM, UI_PANEL);
+            let (enter_label, esc_label) = match self.menu_page() {
+                MenuPage::Main | MenuPage::Hub => ("select", "close"),
+                MenuPage::Settings => ("change", "close"),
+                MenuPage::ConfirmQuit => ("select", "cancel"),
+            };
+            draw_panel_shortcuts(
+                fb,
+                hint_row,
+                panel.x0 + 1..panel.x1.saturating_sub(1),
+                &[
+                    (" ↑/↓ ", "navigate"),
+                    (" Enter ", enter_label),
+                    (" Esc ", esc_label),
+                ],
+                "  ",
+            );
         }
     }
 }

@@ -415,6 +415,10 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
             }
             return true;
         }
+        if is_right && press {
+            game.dismiss_menu();
+            return true;
+        }
         if is_wheel {
             if press {
                 game.menu_move(if (btn & 3) == 0 { -1 } else { 1 });
@@ -422,7 +426,10 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
             return true;
         }
         if left_click {
-            if game.menu_icon_rect().contains(cell_col, cell_row) {
+            let panel = game.menu_panel_rect(game.viewport_cols, game.viewport_rows);
+            if !panel.contains(cell_col, cell_row)
+                || game.menu_icon_rect().contains(cell_col, cell_row)
+            {
                 game.dismiss_menu();
                 return true;
             }
@@ -1283,7 +1290,8 @@ mod tests {
             let defend = game.war_table_primary_rect();
             assert!(click_rect(&mut game, defend));
             assert!(!game.has_live_run());
-            assert!(click(&mut game, 0, 0));
+            let panel = game.war_panel_rect(cols, rows);
+            assert!(click(&mut game, panel.x0, panel.y0));
             assert!(game.war_table_open());
 
             let endless = game.war_table_tab_rect(true);
@@ -1313,6 +1321,32 @@ mod tests {
             assert!(click_rect(&mut game, start));
             assert!(game.is_preparing());
             assert_eq!(game.level_title(), "Endless · Quarry Roads");
+        }
+    }
+
+    #[test]
+    fn war_map_mouse_dismisses_on_the_backdrop_or_with_right_click() {
+        let mut game = Game::new(80, 24);
+        game.open_war_table();
+        let panel = game.war_panel_rect(80, 24);
+        let menu_icon = game.menu_icon_rect();
+        assert!(!panel.contains(menu_icon.x0, menu_icon.y0));
+        assert!(click(&mut game, menu_icon.x0, menu_icon.y0));
+        assert!(!game.war_table_open());
+        assert!(!game.menu_open());
+
+        for (col, row) in [(panel.x0, panel.y0), (panel.x1, panel.y0)] {
+            game.open_war_table();
+            assert!(handle_event(
+                &mut game,
+                &Event::Mouse {
+                    btn: 2,
+                    col: col as u32 + 1,
+                    row: row as u32 + 1,
+                    press: true,
+                },
+            ));
+            assert!(!game.war_table_open());
         }
     }
 
@@ -1489,6 +1523,38 @@ mod tests {
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);
         assert!(!click_rect(&mut game, confirm));
+    }
+
+    #[test]
+    fn mouse_dismisses_the_esc_menu_in_battle_and_the_hub() {
+        for scene in [Scene::Battle, Scene::Hub] {
+            let (cols, rows) = (80, 24);
+            let mut game = Game::new(cols, rows);
+            if scene == Scene::Hub {
+                game.open_kingdom();
+            }
+            let esc = Event::Key("esc".into());
+            assert!(handle_event(&mut game, &esc));
+            assert!(game.menu_open());
+            let panel = game.menu_panel_rect(cols, rows);
+            assert!(click(&mut game, panel.x0, panel.y0));
+            assert!(game.menu_open());
+            assert!(click(&mut game, panel.x1, panel.y0));
+            assert!(!game.menu_open());
+
+            assert!(handle_event(&mut game, &esc));
+            assert!(handle_event(
+                &mut game,
+                &Event::Mouse {
+                    btn: 2,
+                    col: panel.x0 as u32 + 1,
+                    row: panel.y0 as u32 + 1,
+                    press: true,
+                },
+            ));
+            assert!(!game.menu_open());
+            assert_eq!(game.scene, scene);
+        }
     }
 
     #[test]
@@ -2043,7 +2109,9 @@ mod tests {
 
         handle_event(&mut game, &Event::Key("down".into()));
         assert_eq!(game.hub_upgrade_menu_selected(), Some(1));
-        handle_event(&mut game, &Event::Key("right".into()));
+        assert!(handle_event(&mut game, &Event::Key("right".into())));
+        assert_eq!(game.hub_upgrade_menu_selected(), Some(1));
+        handle_event(&mut game, &Event::Key("down".into()));
         assert_eq!(game.hub_upgrade_menu_selected(), Some(2));
         handle_event(&mut game, &Event::Key("left".into()));
         assert_eq!(game.hub_upgrade_menu_selected(), Some(1));

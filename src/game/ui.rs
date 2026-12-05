@@ -1,5 +1,7 @@
 //! HUD and navigation.
 
+use std::ops::Range;
+
 use crate::data::*;
 use crate::gfx::*;
 use crate::levels::LEVELS;
@@ -15,8 +17,63 @@ const VIEW_TABS: [&str; 2] = ["[battle]", "[bestiary]"];
 const HUB_BESTIARY_TABS: [&str; 2] = ["[hub]", "[bestiary]"];
 const HUB_TABS: [&str; 2] = ["[war map]", "[bestiary]"];
 
-fn draw_shortcut(fb: &mut Screen, row: usize, col: usize, cap: &str, label: &str) {
+fn draw_keycap(fb: &mut Screen, row: usize, col: usize, cap: &str) {
     fb.text_bold(row, col, cap, UI_DIM, SHORTCUT_BG);
+}
+
+pub(super) fn fit_panel_text(text: &str, width: usize) -> String {
+    if width == 0 {
+        return String::new();
+    }
+    if text.chars().count() <= width {
+        return text.to_string();
+    }
+    let mut fitted: String = text.chars().take(width - 1).collect();
+    fitted.push('…');
+    fitted
+}
+
+pub(super) fn draw_panel_shortcuts(
+    fb: &mut Screen,
+    row: usize,
+    cols: Range<usize>,
+    shortcuts: &[(&str, &str)],
+    separator: &str,
+) -> usize {
+    let gap = separator.chars().count();
+    let padded_width = shortcuts
+        .iter()
+        .map(|(cap, label)| {
+            cap.chars().count() + label.chars().count() + usize::from(!label.is_empty())
+        })
+        .sum::<usize>()
+        + gap * shortcuts.len().saturating_sub(1);
+    let padded = padded_width <= cols.len();
+    let mut end = cols.start;
+    for (index, &(cap, label)) in shortcuts.iter().enumerate() {
+        let col = end + gap * usize::from(index > 0);
+        let cap = if padded { cap } else { cap.trim() };
+        let cap_end = col + cap.chars().count();
+        if cap_end > cols.end {
+            break;
+        }
+        if index > 0 {
+            fb.text(row, end, separator, UI_DIM, UI_PANEL);
+        }
+        draw_keycap(fb, row, col, cap);
+        end = cap_end;
+        if !label.is_empty() && end < cols.end {
+            let label_x = end + 1;
+            let label = fit_panel_text(label, cols.end - label_x);
+            fb.text(row, label_x, &label, UI_DIM, UI_PANEL);
+            end = label_x + label.chars().count();
+        }
+    }
+    end
+}
+
+fn draw_shortcut(fb: &mut Screen, row: usize, col: usize, cap: &str, label: &str) {
+    draw_keycap(fb, row, col, cap);
     fb.text(row, col + cap.chars().count() + 1, label, UI_FG, UI_BG);
 }
 

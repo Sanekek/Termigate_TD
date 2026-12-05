@@ -321,8 +321,7 @@ mod tests {
     fn war_map_endless_pays_once_and_retry_keeps_the_selected_map() {
         let mut game = Game::new(40, 10);
         game.open_war_table();
-        game.handle_war_table_key("backtab");
-        game.handle_war_table_key("enter");
+        game.handle_war_table_key("tab");
         game.handle_war_table_key("end");
         assert!(!game.has_live_run());
         game.handle_war_table_key("enter");
