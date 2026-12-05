@@ -117,7 +117,7 @@ async function exercise(url, endless) {
       await wait('Quit the game?');
       await press('y');
       const quitMenu = page.locator('#quit-menu');
-      const restart = quitMenu.getByRole('button', { name: 'Play again' });
+      const restart = quitMenu.getByRole('button', { name: 'Play', exact: true });
       await restart.waitFor();
       assert.equal(await quitMenu.getByRole('button').count(), 1);
       assert(await restart.evaluate(el => el === document.activeElement));
@@ -284,7 +284,7 @@ async function exercise(url, endless) {
       await wait('▶ Download save');
       assert.equal(await download(), progress);
       await press('Control+c');
-      await page.getByRole('button', { name: 'Play again' }).waitFor();
+      await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
     }
     assert.deepEqual(errors, []);
   } finally {
