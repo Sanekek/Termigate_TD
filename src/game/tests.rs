@@ -3697,6 +3697,9 @@ fn battlefield_renders_without_framebuffer_downsampling() {
 
     assert_eq!((game.world.tw, game.world.th), (40, 20));
     game.defenders.clear();
+    let mut reference = Screen::new_scaled(cols, rows, 2);
+    game.draw_battle(&mut reference, &mut sprites);
+    game.draw_upcoming_entrances(&mut reference);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
 
     let tile_x0 = (game.ox + game.cursor.0 * crate::data::TILE + 1) / 2;
@@ -3729,7 +3732,7 @@ fn battlefield_renders_without_framebuffer_downsampling() {
             if !marker_pixels.contains(&(x as i32, y as i32)) {
                 assert_eq!(
                     screen.cur[y * screen.pw + x],
-                    scene_screen.cur[y * screen.pw + x]
+                    reference.cur[y * screen.pw + x]
                 );
             }
         }
@@ -3770,7 +3773,7 @@ fn drake_sprite_is_drawn_into_the_final_size_framebuffer() {
 
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
 
-    assert!(scene_screen.cur.contains(&0x81352e));
+    assert!(screen.cur.contains(&0x81352e));
 }
 
 #[test]

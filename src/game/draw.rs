@@ -404,14 +404,14 @@ impl Game {
         match self.scene {
             Scene::Hub => {
                 self.draw_battle(scene_fb, sprites);
-                fb.cur.copy_from_slice(&scene_fb.cur);
+                std::mem::swap(&mut fb.cur, &mut scene_fb.cur);
                 self.draw_kingdom_ui(fb);
                 self.draw_war_table(fb);
             }
             Scene::Battle => {
                 self.draw_battle(scene_fb, sprites);
                 self.draw_upcoming_entrances(scene_fb);
-                fb.cur.copy_from_slice(&scene_fb.cur);
+                std::mem::swap(&mut fb.cur, &mut scene_fb.cur);
                 self.draw_health_bars(fb, sprites);
                 self.draw_cursor_frame(fb);
                 self.draw_float_labels(fb);

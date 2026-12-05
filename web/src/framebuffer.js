@@ -125,20 +125,28 @@ class FramebufferRenderer {
   drawText(glyphs) {
     const { cols, text, dirtyRows, previousGlyphs, nextGlyphs } = this;
     const { width, height } = this.dimensions.device.cell;
+    let changed = false;
     dirtyRows.fill(0);
     for (let i = 0; i < glyphs.length; i += 3) {
       const index = glyphs[i];
       // The 22 bits of glyph and style plus 24 bits of RGB fit exactly in a Number.
       const key = glyphs[i + 1] * 0x1000000 + glyphs[i + 2];
       nextGlyphs.set(index, key);
-      if (previousGlyphs.get(index) !== key) dirtyRows[Math.floor(index / cols)] = 1;
+      if (previousGlyphs.get(index) !== key) {
+        dirtyRows[Math.floor(index / cols)] = 1;
+        changed = true;
+      }
     }
     for (const index of previousGlyphs.keys()) {
-      if (!nextGlyphs.has(index)) dirtyRows[Math.floor(index / cols)] = 1;
+      if (!nextGlyphs.has(index)) {
+        dirtyRows[Math.floor(index / cols)] = 1;
+        changed = true;
+      }
     }
     previousGlyphs.clear();
     this.previousGlyphs = nextGlyphs;
     this.nextGlyphs = previousGlyphs;
+    if (!changed) return;
 
     for (let row = 0; row < dirtyRows.length; row++) {
       if (dirtyRows[row]) text.clearRect(0, row * height, this.overlay.width, height);
