@@ -371,15 +371,17 @@ impl Game {
         scene: &mut Screen,
         sprites: &mut SpriteMap,
         elapsed: f32,
+        cache: &mut crate::startup::RevealCache,
     ) {
         self.draw_battle(scene, sprites);
+        std::mem::swap(&mut fb.cur, &mut scene.cur);
         let (x, y) = self.fountain_position();
         crate::startup::reveal(
             fb,
-            scene,
             x / scene.coord_scale,
             y / scene.coord_scale,
             elapsed,
+            cache,
         );
         if elapsed >= crate::startup::HUD_START {
             self.draw_kingdom_ui(scene);

@@ -18,6 +18,7 @@ pub struct Session {
     input: Vec<u8>,
     intro_elapsed: Option<Duration>,
     intro_speed: f64,
+    reveal_cache: startup::RevealCache,
     frames: u32,
     fps_elapsed: Duration,
 }
@@ -42,6 +43,11 @@ impl Session {
             input: Vec::new(),
             intro_elapsed: level.is_none().then_some(Duration::ZERO),
             intro_speed: 1.0,
+            reveal_cache: if level.is_none() {
+                startup::RevealCache::randomized()
+            } else {
+                startup::RevealCache::default()
+            },
             frames: 0,
             fps_elapsed: Duration::ZERO,
         }
@@ -139,6 +145,7 @@ impl Session {
             .map(|time| time + elapsed.mul_f64(self.intro_speed))
             .filter(|time| *time < startup::DURATION);
         if intro_was_playing && self.intro_elapsed.is_none() {
+            self.reveal_cache.clear();
             self.game.first_run_tutorial();
         }
     }
@@ -150,6 +157,7 @@ impl Session {
                 &mut self.scene,
                 &mut self.sprites,
                 time.as_secs_f32(),
+                &mut self.reveal_cache,
             );
             self.game.draw_menu(&mut self.screen);
         } else {
