@@ -1,8 +1,11 @@
 //! Hub sheep flock that roams the open pasture outside the courtyard walls.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::f32::consts::TAU;
 
 use crate::data::TILE;
+use crate::game::fx::Particle;
+use crate::game::{Game, Scene};
 use crate::world::{Rng, World};
 
 const MIN_FLOCK_SIZE: i32 = 3;
@@ -13,6 +16,9 @@ const SUBTILE_JITTER: f32 = 4.0;
 const WALK_SPEED_MIN: f32 = 11.0;
 const WALK_SPEED_RANGE: f32 = 4.0;
 const MAX_SIM_STEP: f32 = 0.25;
+const MAX_WOOL_PARTICLES: usize = 200;
+const WOOL_PARTICLE_SPEED: f32 = 2.0;
+const WOOL_COLS: &[u32] = &[0xf9ecd1, 0xd5c8ae, 0xc2b49a];
 
 type Tile = (i32, i32);
 type WallBounds = (i32, i32, i32, i32);
@@ -50,6 +56,7 @@ impl Sheep {
 
 pub(in crate::game) struct SheepFlock {
     pub sheep: Vec<Sheep>,
+    pub particles: Vec<Particle>,
     pasture: HashSet<Tile>,
     wall_bounds: Option<WallBounds>,
     herd_tile: Tile,
@@ -119,6 +126,7 @@ impl SheepFlock {
 
         Self {
             sheep,
+            particles: Vec::new(),
             pasture,
             wall_bounds: Some(bounds),
             herd_tile,
@@ -133,6 +141,7 @@ impl SheepFlock {
     fn empty(rng: Rng) -> Self {
         Self {
             sheep: Vec::new(),
+            particles: Vec::new(),
             pasture: HashSet::new(),
             wall_bounds: None,
             herd_tile: (0, 0),
@@ -145,14 +154,81 @@ impl SheepFlock {
     }
 
     pub(in crate::game) fn advance(&mut self, mut dt: f32) {
-        if self.sheep.is_empty() || dt <= 0.0 {
+        if dt <= 0.0 {
+            return;
+        }
+        if self.sheep.is_empty() && self.particles.is_empty() {
             return;
         }
         while dt > 0.0 {
             let step = dt.min(MAX_SIM_STEP);
-            self.step(step);
+            self.particles
+                .retain_mut(|p| p.advance(step * WOOL_PARTICLE_SPEED));
+            if !self.sheep.is_empty() {
+                self.step(step);
+            }
             dt -= step;
         }
+    }
+
+    /// Spawn a small puff of wool particles if the given world-space rect hits a sheep.
+    pub(in crate::game) fn poke_at_world_rect(
+        &mut self,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+    ) -> bool {
+        let hit = self
+            .sheep
+            .iter()
+            .enumerate()
+            .filter(|(_, sheep)| {
+                let sx0 = sheep.x.round() as i32 - 8;
+                let sx1 = sx0 + 16;
+                let sy1 = sheep.feet_y() + 1;
+                let sy0 = sy1 - 14;
+                x0 < sx1 && x1 > sx0 && y0 < sy1 && y1 > sy0
+            })
+            .max_by_key(|(_, sheep)| sheep.feet_y())
+            .map(|(index, _)| index);
+
+        let Some(index) = hit else {
+            return false;
+        };
+
+        let (sx, sy, feet_y) = {
+            let sheep = &mut self.sheep[index];
+            sheep.grazing = false;
+            sheep.pause = sheep.pause.min(0.6);
+            (sheep.x, sheep.y - 2.0, sheep.feet_y() as f32)
+        };
+
+        for _ in 0..10 {
+            let angle = self.rng.next_f32() * TAU;
+            let speed = 10.0 + self.rng.next_f32() * 14.0;
+            let life = 0.45 + self.rng.next_f32() * 0.35;
+            self.particles.push(Particle {
+                x: sx + (self.rng.next_f32() * 6.0 - 3.0),
+                y: sy + (self.rng.next_f32() * 4.0 - 2.0),
+                vx: angle.cos() * speed,
+                vy: angle.sin() * speed * 0.5 - 16.0,
+                life,
+                maxlife: life,
+                cols: WOOL_COLS,
+                grav: 42.0,
+                size: 1,
+                emis: false,
+                vertical_bounds: Some((sy - 20.0, feet_y)),
+                ground_y: feet_y,
+                in_front_at_equal_depth: true,
+            });
+        }
+        if self.particles.len() > MAX_WOOL_PARTICLES {
+            let drain = self.particles.len() - MAX_WOOL_PARTICLES;
+            self.particles.drain(0..drain);
+        }
+        true
     }
 
     fn step(&mut self, dt: f32) {
@@ -506,6 +582,23 @@ fn pick_spaced_point(
     best
 }
 
+impl Game {
+    pub(crate) fn click_hub_sheep_at(&mut self, col: usize, row: usize) -> bool {
+        if self.scene != Scene::Hub || col >= self.viewport_cols || row >= self.viewport_rows {
+            return false;
+        }
+        let sx = col as i32 * 2;
+        let sy = row as i32 * 4;
+        if !self.clip.contains(sx, sy) {
+            return false;
+        }
+        let wx0 = sx - self.ox;
+        let wy0 = sy - self.oy;
+        self.hub_sheep
+            .poke_at_world_rect(wx0, wy0, wx0 + 2, wy0 + 4)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -614,5 +707,52 @@ mod tests {
         game.hub_sheep.sheep.clear();
         game.draw_battle(&mut screen, &mut sprites);
         assert_eq!(battle_with_sheep, screen.cur);
+    }
+
+    #[test]
+    fn clicking_a_sheep_makes_wool_particles_fly_and_fade_in_the_hub() {
+        let (cols, rows) = (180, 60);
+        let mut game = Game::new(cols, rows);
+        game.open_kingdom();
+        assert!(game.hub_sheep.particles.is_empty());
+
+        let sheep = &game.hub_sheep.sheep[0];
+        let col = ((game.ox + sheep.x.round() as i32) / 2) as usize;
+        let row = ((game.oy + sheep.feet_y() - 4) / 4) as usize;
+        assert!(game.click_hub_sheep_at(col, row));
+        assert!(!game.hub_sheep.particles.is_empty());
+
+        let initial_positions: Vec<(f32, f32)> = game
+            .hub_sheep
+            .particles
+            .iter()
+            .map(|p| (p.x, p.y))
+            .collect();
+
+        let mut sprites = load_all();
+        let mut screen = Screen::new_scaled(cols, rows, 2);
+        game.draw_battle(&mut screen, &mut sprites);
+        let with_wool = screen.cur.clone();
+        let saved_particles = std::mem::take(&mut game.hub_sheep.particles);
+        game.draw_battle(&mut screen, &mut sprites);
+        assert_ne!(with_wool, screen.cur, "wool particles should render in hub");
+        game.hub_sheep.particles = saved_particles;
+
+        game.update(0.1);
+        let moved_positions: Vec<(f32, f32)> = game
+            .hub_sheep
+            .particles
+            .iter()
+            .map(|p| (p.x, p.y))
+            .collect();
+        assert_ne!(initial_positions, moved_positions);
+
+        for _ in 0..3 {
+            game.update(0.1);
+        }
+        assert!(
+            game.hub_sheep.particles.is_empty(),
+            "wool particles should expire cleanly"
+        );
     }
 }

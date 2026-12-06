@@ -641,6 +641,9 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
                 game.open_hub_upgrade_menu(building);
                 return true;
             }
+            if game.click_hub_sheep_at(cell_col, cell_row) {
+                return true;
+            }
         }
         return true;
     }
@@ -2780,5 +2783,24 @@ mod tests {
         // The click also reached the battlefield and cleared the inspection.
         assert_eq!(game.observed_tower, None);
         assert!(game.world.towers.contains_key(&tile));
+    }
+
+    #[test]
+    fn clicking_a_hub_sheep_scatters_wool_without_opening_menus() {
+        let mut game = Game::new(180, 60);
+        game.open_kingdom();
+        let (col, row) = {
+            let mut probe = Game::new(180, 60);
+            probe.open_kingdom();
+            (0..60)
+                .flat_map(|r| (0..180).map(move |c| (c, r)))
+                .find(|&(c, r)| probe.click_hub_sheep_at(c, r))
+                .expect("a sheep should be clickable in the hub")
+        };
+
+        assert!(click(&mut game, col, row));
+        assert!(!game.hub_upgrade_menu_open());
+        assert!(!game.war_table_open());
+        assert!(!game.click_hub_sheep_at(0, 0));
     }
 }

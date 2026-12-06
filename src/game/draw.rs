@@ -360,6 +360,23 @@ pub(in crate::game) fn blit_organ_pixels(
     }
 }
 
+fn draw_particle(fb: &mut Screen, p: &Particle, clip: Clip, ox: i32, oy: i32, night: bool) {
+    let idx = ((1.0 - p.life / p.maxlife) * (p.cols.len() - 1) as f32 + 0.5) as usize;
+    let idx = idx.clamp(0, p.cols.len() - 1);
+    let c = if night && !p.emis {
+        night_tint(p.cols[idx])
+    } else {
+        p.cols[idx]
+    };
+    let px = ox + p.x as i32;
+    let py = oy + p.y as i32;
+    if p.size > 1 {
+        rect_fill(fb, px, py, px + p.size, py + p.size - 1, c, clip);
+    } else {
+        put(fb, px, py, c, clip);
+    }
+}
+
 // Tower
 
 impl Game {
@@ -714,7 +731,7 @@ impl Game {
         // Y-sorted items
         // 0=decor 1=tower 2=gate 3=enemy 4=defender 5=organ 6=particle
         // 7=wall 8=hub building 9=particle drawn in front at equal depth
-        // 10=villager 11=intruder 12=hub sheep
+        // 10=villager 11=intruder 12=hub sheep 13=hub wool particle
         let mut items = std::mem::take(&mut self.draw_items);
         items.clear();
         let mut n = 0u32;
@@ -762,6 +779,10 @@ impl Game {
                 items.push((sheep.feet_y(), n, 12, index));
                 n += 1;
             }
+            for (index, particle) in self.hub_sheep.particles.iter().enumerate() {
+                items.push((particle.ground_y as i32, n, 13, index));
+                n += 1;
+            }
         }
         if self.scene != Scene::Hub {
             for (i, enemy) in self.villagers.intruders.iter().enumerate() {
@@ -799,7 +820,7 @@ impl Game {
         items.sort_unstable_by_key(|&(y, seq, kind, _)| {
             let layer_priority = match kind {
                 5 | 6 => 0,
-                9 => 2,
+                9 | 13 => 2,
                 _ => 1,
             };
             (y, layer_priority, seq)
@@ -923,22 +944,7 @@ impl Game {
                     );
                 }
                 6 | 9 => {
-                    let p = &self.parts[*idx];
-                    let idx =
-                        ((1.0 - p.life / p.maxlife) * (p.cols.len() - 1) as f32 + 0.5) as usize;
-                    let idx = idx.clamp(0, p.cols.len() - 1);
-                    let c = if night && !p.emis {
-                        night_tint(p.cols[idx])
-                    } else {
-                        p.cols[idx]
-                    };
-                    let px = ox + p.x as i32;
-                    let py = oy + p.y as i32;
-                    if p.size > 1 {
-                        rect_fill(fb, px, py, px + p.size, py + p.size - 1, c, clip);
-                    } else {
-                        put(fb, px, py, c, clip);
-                    }
+                    draw_particle(fb, &self.parts[*idx], clip, ox, oy, night);
                 }
                 7 => {
                     let (wx, wy) = self.world.walls[*idx];
@@ -980,6 +986,9 @@ impl Game {
                 }
                 12 => {
                     self.draw_hub_sheep_at(fb, sprites, *idx);
+                }
+                13 => {
+                    draw_particle(fb, &self.hub_sheep.particles[*idx], clip, ox, oy, night);
                 }
                 _ => {}
             }
