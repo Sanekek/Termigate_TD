@@ -714,6 +714,7 @@ impl Game {
         // Y-sorted items
         // 0=decor 1=tower 2=gate 3=enemy 4=defender 5=organ 6=particle
         // 7=wall 8=hub building 9=particle drawn in front at equal depth
+        // 10=villager 11=intruder 12=hub sheep
         let mut items = std::mem::take(&mut self.draw_items);
         items.clear();
         let mut n = 0u32;
@@ -755,6 +756,10 @@ impl Game {
         if self.scene == Scene::Hub {
             for (index, &(_, (_, ty))) in self.world.kingdom_buildings.iter().enumerate() {
                 items.push((ty * TILE + 47, n, 8, index));
+                n += 1;
+            }
+            for (index, sheep) in self.hub_sheep.sheep.iter().enumerate() {
+                items.push((sheep.feet_y(), n, 12, index));
                 n += 1;
             }
         }
@@ -972,6 +977,9 @@ impl Game {
                 8 => {
                     let (building, (tx, ty)) = self.world.kingdom_buildings[*idx];
                     self.draw_building_pixels(fb, building, tx, ty, clip);
+                }
+                12 => {
+                    self.draw_hub_sheep_at(fb, sprites, *idx);
                 }
                 _ => {}
             }
@@ -1412,6 +1420,39 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    fn draw_hub_sheep_at(&self, fb: &mut Screen, sprites: &mut SpriteMap, index: usize) {
+        let sheep = &self.hub_sheep.sheep[index];
+        let (sprite_name, frame) = sheep.sprite_and_frame();
+        let sp = sprites.get_mut(sprite_name).unwrap();
+        let scale = fb.coord_scale;
+        let spw = sp.w * scale;
+        let sph = sp.h * scale;
+        let x = self.ox + sheep.x.round() as i32;
+        let yb = self.oy + sheep.feet_y();
+        let y0 = yb - sph + 1;
+        let x0 = x - spw / 2;
+        if x0 >= self.clip.x1
+            || y0 >= self.clip.y1
+            || x0 + spw <= self.clip.x0
+            || y0 + sph <= self.clip.y0
+        {
+            return;
+        }
+        let shadow_left = x0.div_euclid(scale) + 1;
+        let shadow_top = y0.div_euclid(scale) + sp.h - 1;
+        let shadow_brightness = 1.0 - 0.30 * if self.night { 0.5 } else { 1.0 };
+        shade_enemy_shadow(
+            fb,
+            shadow_left,
+            shadow_top,
+            sp.w - 2,
+            shadow_brightness,
+            self.clip,
+        );
+        let px = sp.get(frame, sheep.flip, self.night, false);
+        blit_sprite_pixels(fb, px, x0, y0, self.clip, false, |color| color);
     }
 
     pub(in crate::game) fn draw_defender_at(

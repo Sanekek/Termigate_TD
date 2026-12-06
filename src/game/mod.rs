@@ -308,6 +308,7 @@ pub struct Game {
     pub floats: Vec<FloatLabel>,
     pub fx: Vec<Fx>,
     villagers: villagers::Villagers,
+    hub_sheep: hub::SheepFlock,
     fireflies: fireflies::Fireflies,
     pub cloud: Vec<(f32, f32, f32)>,
     pub organs: Vec<Organ>,
@@ -350,8 +351,11 @@ impl Game {
         let prep = waves.prep;
         let (width, height) = (world.pw as f32, world.ph as f32);
         let villagers = villagers::Villagers::new(&world, BASE_LIVES, 731);
+        let kingdom_world = World::kingdom();
+        let hub_sheep = hub::SheepFlock::new(&kingdom_world, 0x54ee_9001);
         let mut g = Game {
             villagers,
+            hub_sheep,
             t: 0.0,
             night: false,
             paused: false,
@@ -417,7 +421,7 @@ impl Game {
             hub_hover_fade: None,
             hub_hover: None,
             world,
-            kingdom_world: World::kingdom(),
+            kingdom_world,
             hub_world_active: false,
             enemies: Vec::with_capacity(MAX_ENEMIES),
             defenders: Vec::with_capacity(8),
