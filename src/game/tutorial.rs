@@ -7,7 +7,7 @@ use std::time::Instant;
 use web_time::Instant;
 
 use super::menu::MenuPage;
-use super::{CellRect, Game, FIRST_CLEAR_REWARD};
+use super::{CellRect, Game, FIRST_CLEAR_REWARD, TOWER_MENU_OPEN_SECONDS};
 use crate::data::{TILE, UI_BG, UI_DIM, UI_FG, UI_GOLD, UI_PANEL};
 use crate::gfx::Screen;
 use crate::levels::LEVELS;
@@ -259,6 +259,8 @@ fn stage(game: &mut Game, step: SceneStep) {
         SceneStep::TowerMenu => {
             game.enter_observation();
             game.observe_tower(tower);
+            // The still shows the popup fully open, not mid-wipe.
+            game.t += TOWER_MENU_OPEN_SECONDS;
         }
         SceneStep::UpgradedTower => {
             game.tower_menu_confirm();
@@ -631,7 +633,15 @@ mod tests {
                     3 => assert!(demo.buildable(demo.cursor, crate::data::TowerKind::Archer)),
                     4 => assert_eq!(demo.gold, 130),
                     5 => assert!(!demo.projs.is_empty() && !demo.enemies.is_empty()),
-                    6 => assert_eq!(demo.tower_menu_labels()[0], "Upgrade  55g"),
+                    6 => {
+                        assert_eq!(demo.tower_menu_labels()[0], "Upgrade  55g");
+                        let panel = demo.tower_menu_panel_rect();
+                        let (image, _) = &run.frames[page];
+                        assert!(
+                            image.tx.contains_key(&(panel.y1 - 1, panel.x0 + 2)),
+                            "tutorial tower-menu detail row is missing at {cols}x{rows}"
+                        );
+                    }
                     7 => assert_eq!((demo.world.towers[&(9, 5)].level, demo.gold), (2, 75)),
                     8 => assert_eq!(demo.campaign.currency, FIRST_CLEAR_REWARD),
                     9 => assert!(demo.hub_upgrade_menu_open()),

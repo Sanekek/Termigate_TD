@@ -66,6 +66,8 @@ pub const FIRST_CLEAR_REWARD: i32 = 30;
 
 /// How long a denied purchase (upgrade, hub node, or tower placement) flashes.
 const PURCHASE_FLASH_DURATION: f32 = 0.2;
+/// Seconds the tower popup takes to wipe open from its top edge.
+pub(crate) const TOWER_MENU_OPEN_SECONDS: f32 = 0.05;
 
 pub(in crate::game) const TOWER_RANGE_HEIGHT_RATIO: f32 = 0.75;
 /// Enemies advance along vertical path segments at three quarters of their

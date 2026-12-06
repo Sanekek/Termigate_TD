@@ -2475,6 +2475,8 @@ mod tests {
         use crate::gfx::Screen;
 
         let (mut game, tile) = game_with_open_tower_menu(TowerKind::Archer);
+        // Let the opening wipe finish so every popup row is drawn.
+        game.update(crate::game::TOWER_MENU_OPEN_SECONDS);
         let cost = game.world.towers[&tile].upgrade_cost();
         game.gold = cost - 1;
         let mut screen = Screen::new(128, 43);
@@ -2513,6 +2515,47 @@ mod tests {
         assert_eq!(row_background(&game, &mut screen), UI_GREEN);
         game.update(0.02);
         assert_eq!(row_background(&game, &mut screen), 0x505050);
+    }
+
+    #[test]
+    fn tower_menu_wipes_open_from_the_top_down() {
+        use crate::data::{TowerKind, UI_PANEL};
+        use crate::gfx::Screen;
+
+        let (mut game, _) = game_with_open_tower_menu(TowerKind::Archer);
+        let panel = game.tower_menu_panel_rect();
+        let top_px = panel.y0 * 2;
+        let height_px = (panel.y1 - panel.y0) * 2;
+        let last_item = game.tower_menu_item_rect(game.tower_menu_item_count() - 1);
+        let draw = |game: &Game| {
+            let mut screen = Screen::new(game.viewport_cols, game.viewport_rows);
+            game.draw_tower_menu(&mut screen);
+            screen
+        };
+
+        // Nothing is visible at the moment the popup opens.
+        let screen = draw(&game);
+        assert!(screen.tx.is_empty());
+        assert_ne!(screen.cur[top_px * screen.pw + panel.x0 + 1], UI_PANEL);
+
+        // Halfway through, the top half is drawn and only fully uncovered
+        // text rows have appeared.
+        game.t += crate::game::TOWER_MENU_OPEN_SECONDS / 2.0;
+        let screen = draw(&game);
+        let half = top_px + height_px / 2;
+        assert_eq!(screen.cur[(half - 1) * screen.pw + panel.x0 + 1], UI_PANEL);
+        assert_ne!(screen.cur[half * screen.pw + panel.x0 + 1], UI_PANEL);
+        assert!(screen.tx.contains_key(&(panel.y0, panel.x0 + 1)));
+        assert!(!screen.tx.contains_key(&(last_item.y0, last_item.x0)));
+
+        // When the wipe finishes the whole popup and its last row are drawn.
+        game.t += crate::game::TOWER_MENU_OPEN_SECONDS / 2.0;
+        let screen = draw(&game);
+        assert_eq!(
+            screen.cur[(panel.y1 * 2 - 2) * screen.pw + panel.x0 + 1],
+            UI_PANEL
+        );
+        assert!(screen.tx.contains_key(&(last_item.y0, last_item.x0)));
     }
 
     #[test]
