@@ -425,6 +425,7 @@ impl Game {
             cy as f32 - 10.0,
             "UPGRADED".into(),
             0xe8bf63,
+            0.5,
         );
         self.say("Tower upgraded");
     }

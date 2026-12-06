@@ -54,10 +54,12 @@ impl BrowserGame {
         self.frame.reserve(screen.cur.len() + screen.tx.len() * 3);
         self.frame.extend(screen.cur.iter().map(|&rgb| rgba(rgb)));
         for (&(row, col), cell) in &screen.tx {
-            let top = row * 2 * screen.cols + col;
-            let bg = rgba(cell.bg);
-            self.frame[top] = bg;
-            self.frame[top + screen.cols] = bg;
+            if !cell.scene_bg {
+                let top = row * 2 * screen.cols + col;
+                let bg = rgba(cell.bg);
+                self.frame[top] = bg;
+                self.frame[top + screen.cols] = bg;
+            }
             if cell.ch != ' ' {
                 self.frame.extend([
                     (row * screen.cols + col) as u32,

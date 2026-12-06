@@ -384,12 +384,17 @@ impl Game {
             cache,
         );
         if elapsed >= crate::startup::HUD_START {
+            self.draw_hub_nameplates(scene, None);
+            self.draw_hub_gate_label(scene);
             self.draw_kingdom_ui(scene);
-            crate::startup::reveal_hud(fb, scene, elapsed);
+            crate::startup::reveal_hud(scene, elapsed);
+            self.draw_hud_background(fb, scene, true);
+            self.overlay_hud_text(fb, scene);
         }
     }
 
     pub fn draw(&mut self, fb: &mut Screen, scene_fb: &mut Screen, sprites: &mut SpriteMap) {
+        self.hud_panels.clear();
         if self.too_small {
             self.draw_too_small(fb);
             if !self.tutorial_active() {
@@ -403,11 +408,29 @@ impl Game {
             return;
         }
 
+        self.draw_scene(fb, scene_fb, sprites, true);
+    }
+
+    pub(super) fn draw_scene(
+        &mut self,
+        fb: &mut Screen,
+        scene_fb: &mut Screen,
+        sprites: &mut SpriteMap,
+        shade_hud: bool,
+    ) {
         match self.scene {
             Scene::Hub => {
                 self.draw_battle(scene_fb, sprites);
                 std::mem::swap(&mut fb.cur, &mut scene_fb.cur);
-                self.draw_kingdom_ui(fb);
+                if self.hub_upgrade_menu_open() {
+                    self.draw_hub_upgrade_menu(fb);
+                } else {
+                    self.draw_hub_nameplates(fb, None);
+                    self.draw_hub_gate_label(fb);
+                    self.draw_kingdom_ui(scene_fb);
+                    self.draw_hud_background(fb, scene_fb, shade_hud);
+                    self.overlay_hud_text(fb, scene_fb);
+                }
                 self.draw_war_table(fb);
             }
             Scene::Battle => {
@@ -417,8 +440,10 @@ impl Game {
                 self.draw_health_bars(fb, sprites);
                 self.draw_cursor_frame(fb);
                 self.draw_float_labels(fb);
+                self.draw_hud(scene_fb);
+                self.draw_hud_background(fb, scene_fb, shade_hud);
                 self.draw_entrance_tooltip(fb);
-                self.draw_hud(fb);
+                self.overlay_hud_text(fb, scene_fb);
                 self.draw_tower_menu(fb);
                 self.draw_level_banner(fb);
             }
@@ -435,7 +460,7 @@ impl Game {
             return;
         }
         let tile = if let Some((col, row)) = self.pointer_cell {
-            if row < 2 || row + 2 >= fb.rows || col >= fb.cols {
+            if self.hud_contains(col, row) || row >= fb.rows || col >= fb.cols {
                 return;
             }
             let (x, y) = (col as i32 * 2, row as i32 * 4);
@@ -586,12 +611,17 @@ impl Game {
             }
             let base_x = self.tile_left_on_grid(tx, scale);
             let base_y = oy + ty * TILE;
-            let sample_x = (base_x + TILE / 2).div_euclid(scale);
-            let sample_y = (base_y + TILE / 2).div_euclid(scale);
-            if !(0..fb.pw as i32).contains(&sample_x) || !(0..fb.ph as i32).contains(&sample_y) {
+            if base_x >= clip.x1
+                || base_y >= clip.y1
+                || base_x + TILE <= clip.x0
+                || base_y + TILE <= clip.y0
+            {
                 continue;
             }
-            let local_color = bg[sample_y as usize * fb.pw + sample_x as usize];
+            let sample_x = (tx * TILE + TILE / 2) as usize;
+            let sample_y = (ty * TILE + TILE / 2) as usize;
+            let ground = self.terrain[sample_y * self.world.pw as usize + sample_x];
+            let local_color = self.night_c(ground);
             for dy in (0..TILE).step_by(scale as usize) {
                 for dx in (0..TILE).step_by(scale as usize) {
                     let edge = dx.min(TILE - 1 - dx).min(dy.min(TILE - 1 - dy));
@@ -1562,7 +1592,8 @@ impl Game {
 
     pub(in crate::game) fn draw_health_bars(&self, fb: &mut Screen, sprites: &mut SpriteMap) {
         const BAR_WIDTH: i32 = 8;
-        let clip = Clip::full(fb.pw, fb.ph);
+        let clip = self.clip.sampled(2, 2);
+        let cells = self.clip.sampled(2, 4);
         for e in &self.enemies {
             if e.hp >= e.maxhp {
                 continue;
@@ -1606,13 +1637,7 @@ impl Game {
                 let hp = (e.hp.ceil() as i32).to_string();
                 let hp = &hp[..hp.len().min(BAR_WIDTH as usize)];
                 let text_x = bar_x + (BAR_WIDTH - hp.len() as i32) / 2;
-                fb.text(
-                    (bar_y / 2).max(0) as usize,
-                    text_x.max(0) as usize,
-                    hp,
-                    color,
-                    UI_BG,
-                );
+                fb.text_clipped(bar_y / 2, text_x, hp, color, UI_BG, cells);
             }
         }
         for defender in &self.defenders {
@@ -1647,13 +1672,7 @@ impl Game {
                 let hp = (defender.hp.ceil() as i32).to_string();
                 let hp = &hp[..hp.len().min(BAR_WIDTH as usize)];
                 let text_x = bar_x + (BAR_WIDTH - hp.len() as i32) / 2;
-                fb.text(
-                    (bar_y / 2).max(0) as usize,
-                    text_x.max(0) as usize,
-                    hp,
-                    0x7cb8dc,
-                    UI_BG,
-                );
+                fb.text_clipped(bar_y / 2, text_x, hp, 0x7cb8dc, UI_BG, cells);
             }
         }
     }
@@ -1664,7 +1683,7 @@ impl Game {
             let y = self.oy + f.y as i32;
             let row = y.div_euclid(4);
             let col = x.div_euclid(2);
-            if !self.clip.contains(x, y) || row < 0 || col < 0 {
+            if y < self.clip.y0 || y >= self.clip.y1 {
                 continue;
             }
 
@@ -1682,13 +1701,9 @@ impl Game {
                     let col = char_col as usize;
                     let top = fb.cur[(row * 2) * fb.pw + col];
                     let bottom = fb.cur[(row * 2 + 1) * fb.pw + col];
-                    fb.text(
-                        row,
-                        col,
-                        &ch.to_string(),
-                        color,
-                        mix_colors(top, bottom, 0.5),
-                    );
+                    let background =
+                        mix_colors(mix_colors(top, bottom, 0.5), 0x000000, f.background_opacity);
+                    fb.text_bold(row, col, ch.encode_utf8(&mut [0; 4]), color, background);
                 }
             }
         }
@@ -1962,8 +1977,8 @@ impl Game {
         } else {
             (placement_color(ok, self.gold >= d.cost), 1.0)
         };
-        let x0 = (self.ox + tx * TILE + 1) / 2;
-        let y0 = (self.oy + ty * TILE + 1) / 2;
+        let x0 = (self.ox + tx * TILE + 1).div_euclid(2);
+        let y0 = (self.oy + ty * TILE + 1).div_euclid(2);
         let x1 = x0 + TILE / 2 - 1;
         let y1 = y0 + TILE / 2 - 1;
         let clip = self.clip;

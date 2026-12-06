@@ -8,6 +8,7 @@ use crate::levels::LEVELS;
 
 use super::{CellRect, Game};
 
+pub(super) const HUD_TITLE: &str = " TERMIGATE_TD ";
 const MENU_ICON: &str = "[menu]";
 const MENU_CAP: &str = " Esc ";
 const MENU_LABEL: &str = "Menu";
@@ -141,11 +142,15 @@ impl Game {
         Self::tab_rects(&HUB_TABS, self.viewport_cols, self.viewport_rows)
     }
 
-    fn tab_rects(labels: &[&str], cols: usize, rows: usize) -> Vec<(usize, CellRect)> {
-        let row = rows.saturating_sub(1);
+    fn tab_start(labels: &[&str], cols: usize) -> usize {
         let total =
             labels.iter().map(|label| label.len()).sum::<usize>() + labels.len().saturating_sub(1);
-        let mut x = cols.saturating_sub(total);
+        cols.saturating_sub(total)
+    }
+
+    fn tab_rects(labels: &[&str], cols: usize, rows: usize) -> Vec<(usize, CellRect)> {
+        let row = rows.saturating_sub(1);
+        let mut x = Self::tab_start(labels, cols);
         let mut rects = Vec::with_capacity(labels.len());
         for (index, label) in labels.iter().enumerate() {
             rects.push((
@@ -304,19 +309,23 @@ impl Game {
         let room = tabs_start.saturating_sub(1).saturating_sub(content_x);
         draw_help(fb, row, content_x, room);
 
-        for (index, rect) in tabs {
-            let active = if hub {
-                index == 0 && self.war_table_open()
-            } else {
-                self.scene.tab_index() == Some(index)
-            };
-            let (fg, bg) = if active {
-                (UI_BG, UI_GOLD)
-            } else {
-                (UI_FG, UI_PANEL)
-            };
-            fb.text(row, rect.x0, labels[index], fg, bg);
-        }
+        fb.hud_group(fb.hud_corner.map(|_| HudCorner::BottomRight), |fb| {
+            for (index, rect) in tabs {
+                let active = if hub {
+                    index == 0 && self.war_table_open()
+                } else {
+                    self.scene.tab_index() == Some(index)
+                };
+                let (fg, bg) = if active {
+                    (UI_BG, UI_GOLD)
+                } else if self.scene == super::Scene::Bestiary || self.too_small {
+                    (UI_FG, UI_PANEL)
+                } else {
+                    (UI_FG, UI_BG)
+                };
+                fb.text(row, rect.x0, labels[index], fg, bg);
+            }
+        });
     }
 
     pub(in crate::game) fn fps_label(&self) -> String {
@@ -325,9 +334,8 @@ impl Game {
 
     fn draw_battle_stats(&self, fb: &mut Screen) {
         let cols = fb.cols;
-        let title = " Termigate TD ";
         let label = format!(" {} ", self.level_title());
-        let label_x = 1 + title.len() + 1;
+        let label_x = 1 + HUD_TITLE.len() + 1;
         let gold = self.gold.to_string();
         let lives = self.lives.to_string();
         let wave = if self.endless.is_some() {
@@ -358,99 +366,193 @@ impl Game {
         if stats_x + stats_width >= rc {
             let summary = format!("Gold {gold}  Lives {lives}  Wave {wave}");
             let mut x = 1;
-            if label.chars().count() + summary.len() + 4 < rc {
+            if label_x + summary.len() < rc {
+                fb.text_bold(0, x, HUD_TITLE, UI_BG, UI_GOLD);
+                x = label_x;
+            }
+            if x + label.chars().count() + summary.len() + 3 < rc {
                 fb.text(0, x, &label, UI_FG, UI_BG);
                 x += label.chars().count() + 1;
             }
             fb.text(0, x, &summary, UI_GOLD, UI_BG);
             if x + summary.len() < rc {
-                fb.text(0, rc, &right, UI_FG, UI_BG);
+                fb.hud_group(Some(HudCorner::TopRight), |fb| {
+                    fb.text(0, rc, &right, UI_FG, UI_BG)
+                });
             } else if self.paused {
-                fb.text(0, cols.saturating_sub(7), "PAUSED", UI_GOLD, UI_BG);
+                let pause_col = cols.saturating_sub(7);
+                fb.hud_group(Some(HudCorner::TopRight), |fb| {
+                    fb.text(0, pause_col, "PAUSED", UI_GOLD, UI_BG)
+                });
             }
             return;
         }
-        fb.text(0, 1, title, UI_BG, UI_GOLD);
+        fb.text_bold(0, 1, HUD_TITLE, UI_BG, UI_GOLD);
         fb.text(0, label_x, &label, UI_DIM, UI_BG);
-        fb.text(0, rc, &right, UI_FG, UI_BG);
         for (text, color) in stats {
             fb.text(0, stats_x, text, color, UI_BG);
             stats_x += text.len();
         }
+        fb.hud_group(Some(HudCorner::TopRight), |fb| {
+            fb.text(0, rc, &right, UI_FG, UI_BG)
+        });
     }
 
-    pub(in crate::game) fn draw_hud(&self, fb: &mut Screen) {
+    pub(super) fn draw_hud(&self, fb: &mut Screen) {
         let r_bot = fb.rows - 2;
-        self.draw_battle_stats(fb);
-        fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
-        if let Some(boss) = self.enemies.iter().find(|e| e.alive && e.kind.is_boss()) {
-            let filled = ((boss.hp.max(0.0) / boss.maxhp.max(1.0)) * 20.0).round() as usize;
-            let bar = format!(
-                "☠ {}  [{}{}]  {}/{}",
-                boss.kind.data().name,
-                "█".repeat(filled.min(20)),
-                "░".repeat(20 - filled.min(20)),
-                boss.hp.max(0.0) as i32,
-                boss.maxhp as i32
-            );
-            fb.text(2, 1, &bar, 0xff9e85, UI_BG);
-        }
+        fb.hud_group(Some(HudCorner::TopLeft), |fb| {
+            self.draw_battle_stats(fb);
+            fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
+            let boss = self.enemies.iter().find(|e| e.alive && e.kind.is_boss());
+            if let Some(boss) = boss {
+                let filled = ((boss.hp.max(0.0) / boss.maxhp.max(1.0)) * 20.0).round() as usize;
+                let bar = format!(
+                    "☠ {}  [{}{}]  {}/{}",
+                    boss.kind.data().name,
+                    "█".repeat(filled.min(20)),
+                    "░".repeat(20 - filled.min(20)),
+                    boss.hp.max(0.0) as i32,
+                    boss.maxhp as i32
+                );
+                fb.text(2, 1, &bar, 0xff9e85, UI_BG);
+            }
+        });
+        fb.hud_group(Some(HudCorner::BottomLeft), |fb| {
+            let cards = self.tower_card_rects();
+            for (i, &k) in TORDER.iter().enumerate() {
+                let d = k.data();
+                let label = tower_card_label(i, k);
+                let (fg, bg) = if i == self.sel && !self.observing {
+                    (UI_BG, UI_GOLD)
+                } else {
+                    (if self.gold >= d.cost { UI_FG } else { 0xd09987 }, 0x281e30)
+                };
+                let rect = cards[i];
+                fb.text(rect.y0, rect.x0, &label, fg, bg);
+            }
+            let detail_col = cards.last().map_or(3, |rect| rect.x1 + 3);
+            let (msg, tm) = &self.toast;
+            if *tm > 0.0 {
+                fb.text(r_bot, detail_col, msg, UI_RED, UI_BG);
+            } else {
+                let sel = TORDER[self.sel].data();
+                let cost = format!("{}g", sel.cost);
+                if let Some(rate) = sel.fire_rate() {
+                    let range = (sel.rng as i32 / TILE).to_string();
+                    let damage = sel.dmg.to_string();
+                    let rate = format!("{rate:.2}/s");
+                    let stats = [
+                        ("cost ", cost.as_str(), "", UI_GOLD),
+                        ("  range ", &range, "", UI_CYAN),
+                        ("  dmg ", &damage, "", UI_RED),
+                        ("  rate ", &rate, "", UI_GREEN),
+                    ];
+                    draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
+                } else {
+                    let defenders = super::BARRACKS_BASE_GARRISON.to_string();
+                    let respawn = format!("{}s", super::BARRACKS_RECHARGE);
+                    let stats = [
+                        ("cost ", cost.as_str(), "", UI_GOLD),
+                        ("  ", &defenders, " defender", UI_CYAN),
+                        ("  respawn ", &respawn, "", UI_GREEN),
+                    ];
+                    draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
+                }
+            }
+            if self.tower_menu_open() {
+                self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
+            } else {
+                let enter = if self.observing { "Inspect" } else { "Build" };
+                self.draw_nav_bar_with_shortcuts(
+                    fb,
+                    &[
+                        (" Enter ", enter),
+                        (" 1–4 ", "Select tower"),
+                        (" Shift+arrows ", "Pan"),
+                    ],
+                    &[("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
+                );
+            }
+        });
+    }
 
-        let cards = self.tower_card_rects();
-        for (i, &k) in TORDER.iter().enumerate() {
-            let d = k.data();
-            let label = tower_card_label(i, k);
-            let (fg, bg) = if i == self.sel && !self.observing {
-                (UI_BG, UI_GOLD)
-            } else {
-                (if self.gold >= d.cost { UI_FG } else { 0xd09987 }, 0x281e30)
-            };
-            let rect = cards[i];
-            fb.text(rect.y0, rect.x0, &label, fg, bg);
+    /// The scratch text layer contains UI emitted this frame. World labels and
+    /// startup noise in the destination cannot contribute to panel geometry.
+    pub(super) fn draw_hud_background(
+        &mut self,
+        fb: &mut Screen,
+        layer: &mut Screen,
+        panels: bool,
+    ) {
+        self.hud_panels.clear();
+        let visible = panels
+            && !self.menu_open()
+            && !self.war_table_open()
+            && !self.hub_upgrade_menu_open()
+            && (self.scene != super::Scene::Battle
+                || self.level_state == super::LevelState::Playing);
+        if !visible {
+            layer.hud_bounds.clear();
+            return;
         }
-        let detail_col = cards.last().map_or(3, |rect| rect.x1 + 3);
-        let (msg, tm) = &self.toast;
-        if *tm > 0.0 {
-            fb.text(r_bot, detail_col, msg, UI_RED, UI_BG);
-        } else {
-            let sel = TORDER[self.sel].data();
-            let cost = format!("{}g", sel.cost);
-            if let Some(rate) = sel.fire_rate() {
-                let range = (sel.rng as i32 / TILE).to_string();
-                let damage = sel.dmg.to_string();
-                let rate = format!("{rate:.2}/s");
-                let stats = [
-                    ("cost ", cost.as_str(), "", UI_GOLD),
-                    ("  range ", &range, "", UI_CYAN),
-                    ("  dmg ", &damage, "", UI_RED),
-                    ("  rate ", &rate, "", UI_GREEN),
-                ];
-                draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
-            } else {
-                let defenders = super::BARRACKS_BASE_GARRISON.to_string();
-                let respawn = format!("{}s", super::BARRACKS_RECHARGE);
-                let stats = [
-                    ("cost ", cost.as_str(), "", UI_GOLD),
-                    ("  ", &defenders, " defender", UI_CYAN),
-                    ("  respawn ", &respawn, "", UI_GREEN),
-                ];
-                draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
+        for (left, right) in [
+            (HudCorner::TopLeft, HudCorner::TopRight),
+            (HudCorner::BottomLeft, HudCorner::BottomRight),
+        ] {
+            let left = layer.hud_bounds.rows(left);
+            let right = layer.hud_bounds.rows(right);
+            let left_width = left
+                .iter()
+                .map(|r| r.x1 + 1)
+                .max()
+                .unwrap_or(0)
+                .min(fb.cols);
+            let right_start = right
+                .iter()
+                .map(|r| r.x0.saturating_sub(1))
+                .min()
+                .unwrap_or(fb.cols);
+            for row in left {
+                let limit = if right.iter().any(|r| r.y0 == row.y0) {
+                    right_start.saturating_sub(1).max(row.x1)
+                } else {
+                    fb.cols
+                };
+                self.hud_panels.push(CellRect {
+                    x0: 0,
+                    x1: left_width.min(limit),
+                    ..*row
+                });
+            }
+            for row in right {
+                let left_end = left.iter().find(|r| r.y0 == row.y0).map_or(0, |r| r.x1);
+                self.hud_panels.push(CellRect {
+                    x0: right_start.max(left_end),
+                    x1: fb.cols,
+                    ..*row
+                });
             }
         }
-        if self.tower_menu_open() {
-            self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
-        } else {
-            let enter = if self.observing { "Inspect" } else { "Build" };
-            self.draw_nav_bar_with_shortcuts(
-                fb,
-                &[
-                    (" Enter ", enter),
-                    (" 1–4 ", "Select tower"),
-                    (" Shift+arrows ", "Pan"),
-                ],
-                &[("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
-            );
+        layer.hud_bounds.clear();
+        for rect in &self.hud_panels {
+            for y in rect.y0 * 2..rect.y1 * 2 {
+                for pixel in &mut fb.cur[y * fb.pw + rect.x0..y * fb.pw + rect.x1] {
+                    *pixel = shade_color(*pixel, 0.5);
+                }
+            }
         }
+    }
+
+    pub(super) fn overlay_hud_text(&self, fb: &mut Screen, layer: &mut Screen) {
+        let shaded = !self.hud_panels.is_empty();
+        fb.tx.extend(layer.tx.drain().map(|(pos, mut cell)| {
+            cell.scene_bg = cell.hud_corner.take().is_some() && shaded && cell.bg == UI_BG;
+            (pos, cell)
+        }));
+    }
+
+    pub(crate) fn hud_contains(&self, col: usize, row: usize) -> bool {
+        self.hud_panels.iter().any(|r| r.contains(col, row))
     }
 
     // Result panel

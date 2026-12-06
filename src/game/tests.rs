@@ -12,7 +12,7 @@ use crate::data::{
     EnemyKind, TowerKind, MAX_TOWER_LEVEL, ORDER, TILE, TORDER, UI_BG, UI_CYAN, UI_DIM, UI_FG,
     UI_GATE, UI_GOLD, UI_GREEN, UI_LOCKED, UI_RED, UI_SELECT, UI_SPAWN,
 };
-use crate::gfx::{mix_colors, Clip, Screen};
+use crate::gfx::{mix_colors, shade_color, Clip, Screen};
 use crate::sprites::{load_all, Px};
 
 fn game_with_origin_camera(cols: usize, rows: usize) -> Game {
@@ -483,7 +483,7 @@ fn hub_renders_and_frames_the_courtyard_at_common_terminal_sizes() {
         let mut scene_screen = Screen::new_scaled(cols, rows, 2);
         game.draw(&mut screen, &mut scene_screen, &mut sprites);
         assert!(
-            screen_contains_text(&screen, "KINGDOM HUB"),
+            screen_contains_text(&screen, "TERMIGATE_TD"),
             "hub HUD should be visible at {cols}x{rows}"
         );
         assert!(screen_contains_text(&screen, "Peasants"));
@@ -1006,7 +1006,7 @@ fn hub_upgrade_detail_shows_unlock_button_requirements_and_hides_the_hud() {
         .tx
         .iter()
         .any(|(&(row, _), cell)| row == root_row && cell.ch == '◆' && cell.fg == UI_GREEN));
-    assert!(!screen_contains_text(&screen, "KINGDOM HUB"));
+    assert!(!screen_contains_text(&screen, "TERMIGATE_TD"));
     assert!(!screen_contains_text(
         &screen,
         "click or press Enter to open upgrades"
@@ -1241,6 +1241,7 @@ fn hub_hud_counts_purchased_tower_and_kingdom_upgrades() {
 
     game.draw_kingdom_ui(&mut screen);
     assert!(text_position_on_row(&screen, 0, "Upgrades 0/58").is_some());
+    assert!(text_position_on_row(&screen, 1, "Affordable upgrades").is_some());
 
     let building = CampaignBuilding::TrainingCamp;
     game.campaign.purchase_node(building, 0).unwrap();
@@ -1252,6 +1253,28 @@ fn hub_hud_counts_purchased_tower_and_kingdom_upgrades() {
     screen.tx.clear();
     game.draw_kingdom_ui(&mut screen);
     assert!(text_position_on_row(&screen, 0, "Upgrades 3/58").is_some());
+}
+
+#[test]
+fn hub_and_battle_hud_titles_are_bold() {
+    for cols in [80, 128] {
+        let mut game = Game::new(cols, 30);
+        let mut hud = Screen::new(cols, 30);
+        for hub in [false, true] {
+            hud.tx.clear();
+            if hub {
+                game.open_kingdom();
+                game.draw_kingdom_ui(&mut hud);
+            } else {
+                game.draw_hud(&mut hud);
+            }
+            for (offset, ch) in "TERMIGATE_TD".chars().enumerate() {
+                let cell = &hud.tx[&(0, 2 + offset)];
+                assert_eq!(cell.ch, ch);
+                assert!(cell.bold);
+            }
+        }
+    }
 }
 
 #[test]
@@ -1689,7 +1712,7 @@ fn campaign_victory_unlocks_the_next_level_and_waits_for_a_choice() {
     assert_eq!(game.scene, Scene::Battle);
     game.result_action(crate::game::ResultAction::Keep);
     assert_eq!(game.scene, Scene::Hub);
-    assert_eq!(game.next_level_title(), "Level 3: Broken Crossroads");
+    assert_eq!(game.next_level_index(), Some(2));
 }
 
 #[test]
@@ -1824,7 +1847,6 @@ fn completing_every_level_marks_the_campaign_done_and_reset_wipes_it() {
     }
     assert!(game.campaign.campaign_complete(levels));
     assert_eq!(game.next_level_index(), None);
-    assert_eq!(game.next_level_title(), "Campaign complete");
 
     // Best lives only improve, never regress on a worse replay.
     game.campaign.record_best_lives(0, 14);
@@ -3600,7 +3622,7 @@ fn consecutive_pans_update_hit_testing_before_the_background_is_drawn() {
     let original = game.bg_day.clone();
     game.pan_camera(TILE, 0);
     game.pan_camera(TILE, TILE);
-    assert_eq!((game.ox, game.oy), (-2 * TILE, 4 - TILE));
+    assert_eq!((game.ox, game.oy), (-2 * TILE, -TILE));
     assert_eq!(game.bg_day, original);
 
     let mut frame = Screen::new_scaled(cols, rows, 2);
@@ -3626,14 +3648,14 @@ fn terrain_samples_stay_world_aligned_through_pans_and_resizes() {
                 for (i, (&day, &night)) in game.bg_day.iter().zip(&game.bg_night).enumerate() {
                     let x = (i % cols * 2) as i32;
                     let y = (i / cols * 2) as i32;
-                    let expected = if game.clip.contains(x, y) {
-                        let wx = (x - game.ox) as usize;
-                        let wy = (y - game.oy) as usize;
-                        let c = game.terrain[wy * game.world.pw as usize + wx];
-                        (c, crate::sprites::night_tint(c))
-                    } else {
-                        (UI_BG, UI_BG)
-                    };
+                    let (wx, wy) = (x - game.ox, y - game.oy);
+                    let expected =
+                        if (0..game.world.pw).contains(&wx) && (0..game.world.ph).contains(&wy) {
+                            let c = game.terrain[(wy * game.world.pw + wx) as usize];
+                            (c, crate::sprites::night_tint(c))
+                        } else {
+                            (UI_BG, UI_BG)
+                        };
                     assert_eq!((day, night), expected);
                 }
                 let before = game.camera;
@@ -3701,16 +3723,313 @@ fn battlefield_background_keeps_terrain_at_the_left_edge() {
 }
 
 #[test]
-fn battlefield_background_is_clipped_to_the_sprite_viewport() {
-    let game = Game::new(128, 43);
-    let x = 60;
+fn vertical_camera_stops_with_terrain_at_both_screen_edges() {
+    let (cols, rows) = (128, 43);
+    let mut sprites = load_all();
+    for hub in [false, true] {
+        let mut game = Game::new(cols, rows);
+        if hub {
+            game.open_kingdom();
+        }
+        let mut frame = Screen::new_scaled(cols, rows, 2);
+        for direction in [-1, 1] {
+            game.pan_camera(0, direction * game.world.ph);
+            let offset = if direction < 0 {
+                0
+            } else {
+                game.world.ph - rows as i32 * 4
+            };
+            assert_eq!(game.oy, -offset);
+            assert_eq!((game.clip.y0, game.clip.y1), (0, rows as i32 * 4));
 
-    assert_eq!(game.clip.y0, 4);
-    assert_eq!(game.clip.y1, 164);
-    assert_eq!(game.bg_day[128 + x], crate::data::UI_BG);
-    assert_ne!(game.bg_day[2 * 128 + x], crate::data::UI_BG);
-    assert_ne!(game.bg_day[81 * 128 + x], crate::data::UI_BG);
-    assert_eq!(game.bg_day[82 * 128 + x], crate::data::UI_BG);
+            game.draw_battle(&mut frame, &mut sprites);
+            let world_width = game.world.pw as usize;
+            let world_x = (cols as i32 - game.ox) as usize;
+            for y in [0, frame.ph - 1] {
+                let world_y = y * 2 + offset as usize;
+                assert_eq!(
+                    game.bg_day[y * cols + cols / 2],
+                    game.terrain[world_y * world_width + world_x]
+                );
+            }
+        }
+
+        let fitting_rows = game.world.ph as usize / 4;
+        for (rows, expected_y) in [(fitting_rows, 0), (fitting_rows + 4, 8)] {
+            game.layout(cols, rows);
+            for direction in [-1, 1] {
+                game.pan_camera(0, direction * game.world.ph);
+                assert_eq!(game.oy, expected_y);
+            }
+        }
+    }
+}
+
+#[test]
+fn tower_and_enemy_at_each_screen_edge_match_the_visible_sprite_crop() {
+    let (cols, rows) = (80, 24);
+    let tile = (14, 9);
+    let mut game = Game::new(cols, rows);
+    game.world
+        .towers
+        .insert(tile, super::Tower::new(TowerKind::Archer, tile));
+    let (wx, wy) = (tile.0 * TILE + TILE / 2, tile.1 * TILE + TILE / 2);
+    push_enemy(
+        &mut game,
+        EnemyKind::Wolf,
+        0.0,
+        5.0,
+        wx as f32,
+        wy as f32,
+        1,
+    );
+    game.enemies[0].emerge = 1.0;
+    let mut sprites = load_all();
+    let mut render = |game: &mut Game, enemy: bool, x: i32, y: i32| {
+        game.camera = (wx - x, 4 + wy - y);
+        game.layout_camera(cols, rows);
+        assert_eq!((wx + game.ox, wy + game.oy), (x, y));
+        let mut frame = Screen::new_scaled(cols, rows, 2);
+        if enemy {
+            game.draw_enemy_at(&mut frame, &mut sprites, 0, &mut Vec::new());
+        } else {
+            game.draw_tower(
+                &mut frame,
+                &mut sprites,
+                tile,
+                &mut Vec::new(),
+                &mut Default::default(),
+            );
+        }
+        frame
+    };
+    for enemy in [false, true] {
+        let reference = render(&mut game, enemy, 80, 48);
+        for (x, y) in [(0, 48), (160, 48), (80, 0), (80, 98)] {
+            let frame = render(&mut game, enemy, x, y);
+            assert!(frame.cur.iter().any(|&px| px != 0));
+            for py in 0..frame.ph as i32 {
+                for px in 0..frame.pw as i32 {
+                    let rx = px + (80 - x) / 2;
+                    let ry = py + (48 - y) / 2;
+                    let expected = if (0..cols as i32).contains(&rx)
+                        && (0..reference.ph as i32).contains(&ry)
+                    {
+                        reference.cur[ry as usize * cols + rx as usize]
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        frame.cur[py as usize * cols + px as usize],
+                        expected,
+                        "edge {x},{y} at {px},{py}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn combat_text_in_edge_gaps_cannot_expand_panels_or_pin_hp_to_the_header() {
+    let (cols, rows) = (240, 43);
+    let mut game = Game::new(cols, rows);
+    let mut sprites = load_all();
+    let mut output = Screen::new(cols, rows);
+    let mut scene = Screen::new_scaled(cols, rows, 2);
+    game.draw(&mut output, &mut scene, &mut sprites);
+    let panels = game.hud_panels.clone();
+    let col = 180;
+    let gap = output.cur[col];
+    assert!(!game.hud_contains(col, 0));
+    let x = (2 * col as i32 - game.ox) as f32;
+    let y = -game.oy as f32;
+    game.floater(x, y, "6".into(), UI_RED, 0.5);
+    game.draw(&mut output, &mut scene, &mut sprites);
+    assert_eq!(game.hud_panels, panels);
+    assert_eq!(output.cur[col], gap);
+    let damage = &output.tx[&(0, col)];
+    assert_eq!(damage.ch, '6');
+    assert!(!damage.scene_bg);
+
+    game.show_enemy_hp = true;
+    game.enemies.clear();
+    push_enemy(&mut game, EnemyKind::Wolf, 0.0, 15.0, x, y, 2);
+    game.enemies[0].hp = 12.0;
+    output.tx.clear();
+    game.draw_health_bars(&mut output, &mut sprites);
+    assert!(output.tx.is_empty(), "off-screen HP should be clipped");
+    game.enemies[0].y += 4.0 + (sprites["wolf"].h * 2 - 8) as f32;
+    game.draw_health_bars(&mut output, &mut sprites);
+    assert_eq!(output.tx[&(0, col - 1)].ch, '1');
+    output.tx.clear();
+    game.draw(&mut output, &mut scene, &mut sprites);
+    assert_eq!(game.hud_panels, panels);
+    assert!(!output.tx[&(0, col - 1)].scene_bg);
+}
+
+#[test]
+fn compact_boss_and_wrapped_tower_details_share_the_drawn_hit_areas() {
+    let (cols, rows) = (56, 16);
+    let mut game = Game::new(cols, rows);
+    push_enemy(&mut game, EnemyKind::Hydra, 0.0, 500.0, 80.0, 80.0, 1);
+    let mut sprites = load_all();
+    let mut frame = Screen::new(cols, rows);
+    let mut scene = Screen::new_scaled(cols, rows, 2);
+    let mut plain = Screen::new(cols, rows);
+    game.draw_scene(&mut plain, &mut scene, &mut sprites, false);
+    game.draw(&mut frame, &mut scene, &mut sprites);
+    for row in [2, rows - 3] {
+        assert!(game.hud_contains(1, row));
+        assert!(frame.tx[&(row, 1)].scene_bg);
+    }
+    for y in 0..frame.ph {
+        for x in 0..cols {
+            let pixel = plain.cur[y * cols + x];
+            let expected = if game.hud_contains(x, y / 2) {
+                shade_color(pixel, 0.5)
+            } else {
+                pixel
+            };
+            assert_eq!(frame.cur[y * cols + x], expected);
+        }
+    }
+}
+
+#[test]
+fn world_is_visible_behind_and_between_four_hud_panels_with_opaque_text() {
+    let (cols, rows) = (240, 43);
+    let mut sprites = load_all();
+    for hub in [false, true] {
+        let mut game = Game::new(cols, rows);
+        if hub {
+            game.open_kingdom();
+        }
+        let mut world = Screen::new_scaled(cols, rows, 2);
+        let mut hud = Screen::new(cols, rows);
+        game.draw_battle(&mut world, &mut sprites);
+        if hub {
+            game.draw_kingdom_ui(&mut hud);
+        } else {
+            game.draw_upcoming_entrances(&mut world);
+            game.draw_hud(&mut hud);
+        }
+
+        let mut screen = Screen::new(cols, rows);
+        let mut scene = Screen::new_scaled(cols, rows, 2);
+        game.draw(&mut screen, &mut scene, &mut sprites);
+
+        assert_eq!((game.clip.y0, game.clip.y1), (0, rows as i32 * 4));
+        for (row, col) in [(0, 0), (0, cols - 1), (rows - 1, 0), (rows - 1, cols - 1)] {
+            for y in row * 2..row * 2 + 2 {
+                let index = y * cols + col;
+                assert_ne!(world.cur[index], UI_BG);
+                assert_eq!(screen.cur[index], shade_color(world.cur[index], 0.5));
+            }
+        }
+        for row in [0, 1, 2, rows - 2, rows - 1] {
+            let index = row * 2 * cols + 3 * cols / 4;
+            assert_eq!(screen.cur[index], world.cur[index], "gap on row {row}");
+        }
+        for row in [0, 1, rows - 2, rows - 1] {
+            let (&pos, original) = hud
+                .tx
+                .iter()
+                .find(|&(&(r, _), cell)| r == row && cell.bg == UI_BG && cell.ch != ' ')
+                .unwrap();
+            let rendered = &screen.tx[&pos];
+            assert_eq!((rendered.ch, rendered.fg), (original.ch, original.fg));
+            assert!(rendered.scene_bg);
+            let index = pos.0 * 2 * cols + pos.1;
+            assert_eq!(screen.cur[index], shade_color(world.cur[index], 0.5));
+        }
+        assert!(!screen.tx[&(rows - 1, 0)].scene_bg, "keycap keeps its fill");
+    }
+}
+
+#[test]
+fn startup_static_does_not_extend_the_hud_panels() {
+    let (cols, rows) = (240, 50);
+    let mut game = Game::new(cols, rows);
+    game.open_kingdom();
+    game.frame_startup_fountain(cols, rows);
+    let mut sprites = load_all();
+    let mut world = Screen::new_scaled(cols, rows, 2);
+    let mut scene = Screen::new_scaled(cols, rows, 2);
+    let mut screen = Screen::new(cols, rows);
+    game.draw_battle(&mut world, &mut sprites);
+
+    let elapsed = 1.30;
+    let (x, y) = game.fountain_position();
+    crate::startup::reveal(&mut world, x / 2, y / 2, elapsed, &mut Default::default());
+    game.draw_startup(
+        &mut screen,
+        &mut scene,
+        &mut sprites,
+        elapsed,
+        &mut Default::default(),
+    );
+
+    for band in [0..2, rows - 2..rows] {
+        let mut static_cells = 0;
+        for row in band {
+            for col in cols / 3..cols - 30 {
+                let index = row * 2 * cols + col;
+                assert_eq!(screen.cur[index], world.cur[index], "cell {row},{col}");
+                assert_eq!(screen.cur[index + cols], world.cur[index + cols]);
+                if let Some(grain) = world.tx.get(&(row, col)) {
+                    assert!(screen.tx.get(&(row, col)) == Some(grain));
+                    static_cells += 1;
+                }
+            }
+        }
+        assert!(static_cells > 0);
+    }
+    assert_eq!(screen.cur[1], shade_color(world.cur[1], 0.5));
+}
+
+#[test]
+fn modal_screens_hide_the_hud_panel_shading() {
+    let (cols, rows) = (240, 43);
+    let mut sprites = load_all();
+    for hub in [false, true] {
+        let mut game = Game::new(cols, rows);
+        if hub {
+            game.open_kingdom();
+        }
+        let mut world = Screen::new_scaled(cols, rows, 2);
+        game.draw_battle(&mut world, &mut sprites);
+        let mut screen = Screen::new(cols, rows);
+        let mut scene = Screen::new_scaled(cols, rows, 2);
+        let bottom = (screen.ph - 1) * cols;
+        let corners = [0, cols - 1, bottom, bottom + cols - 1];
+
+        game.open_menu();
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        for index in corners {
+            assert_eq!(screen.cur[index], shade_color(world.cur[index], 0.35));
+        }
+
+        screen.tx.clear();
+        game.close_menu();
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        for index in corners {
+            assert_eq!(screen.cur[index], shade_color(world.cur[index], 0.5));
+        }
+
+        screen.tx.clear();
+        let dim = if hub {
+            game.open_war_table();
+            0.30
+        } else {
+            game.level_state = LevelState::Victory;
+            0.5
+        };
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        for index in corners {
+            assert_eq!(screen.cur[index], shade_color(world.cur[index], dim));
+        }
+    }
 }
 
 #[test]
@@ -3753,7 +4072,8 @@ fn battlefield_renders_without_framebuffer_downsampling() {
             tile_y0 + crate::data::TILE / 2 - 2,
         ),
     ];
-    for y in 0..screen.ph {
+    // The surrounding HUD panels are checked separately.
+    for y in 6..screen.ph - 4 {
         for x in 0..screen.pw {
             if !marker_pixels.contains(&(x as i32, y as i32)) {
                 assert_eq!(
@@ -3889,10 +4209,25 @@ fn drake_breath_covers_the_mouth_in_both_directions_and_respects_scenery_depth()
 }
 
 #[test]
-fn gold_floaters_use_regular_terminal_text() {
+fn floating_labels_use_bold_text_over_darkened_terrain() {
     let (cols, rows) = (128, 43);
     let mut game = game_with_origin_camera(cols, rows);
-    game.floater(20.0, 20.0, "+34".into(), 0xe8bf63);
+    game.floater(20.0, 20.0, "-1".into(), 0xf87559, 0.5);
+    game.floater(60.0, 20.0, "UPGRADED".into(), 0xe8bf63, 0.5);
+    game.floater(80.0, 20.0, "+28".into(), 0xe8bf63, 0.5);
+
+    game.spawn(Some(EnemyKind::Rat));
+    game.enemies[0].x = 45.0;
+    game.enemies[0].y = 38.0;
+    let starting_gold = game.gold;
+    game.kill_enemy(0);
+    let bounty = format!("+{}", game.gold - starting_gold);
+    let labels = [
+        (20, "-1", 0xf87559, 0.5),
+        (40, bounty.as_str(), 0xe8bf63, 0.3),
+        (60, "UPGRADED", 0xe8bf63, 0.5),
+        (80, "+28", 0xe8bf63, 0.5),
+    ];
     let mut screen = Screen::new(cols, rows);
     let mut scene_screen = Screen::new_scaled(cols, rows, 2);
     let mut sprites = load_all();
@@ -3900,11 +4235,22 @@ fn gold_floaters_use_regular_terminal_text() {
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
 
     let row = ((game.oy + 20) / 4) as usize;
-    let col = ((game.ox + 20) / 2) as usize;
-    for (offset, expected) in ['+', '3', '4'].into_iter().enumerate() {
-        let cell = screen.tx.get(&(row, col + offset)).unwrap();
-        assert_eq!(cell.ch, expected);
-        assert_eq!(cell.fg, 0xe8bf63);
+    for (x, label, color, opacity) in labels {
+        let start_col = ((game.ox + x) / 2) as usize;
+        for (offset, expected) in label.chars().enumerate() {
+            let col = start_col + offset;
+            let cell = &screen.tx[&(row, col)];
+            let top = screen.cur[row * 2 * cols + col];
+            let bottom = screen.cur[(row * 2 + 1) * cols + col];
+            assert_eq!(cell.ch, expected);
+            assert_eq!(cell.fg, color);
+            assert!(cell.bold);
+            assert!(!cell.scene_bg);
+            assert_eq!(
+                cell.bg,
+                mix_colors(mix_colors(top, bottom, 0.5), 0, opacity)
+            );
+        }
     }
 }
 
@@ -4151,6 +4497,8 @@ fn placement_marker_renders_on_odd_width_viewports() {
 fn placement_marker_does_not_overdraw_the_map_edge() {
     let mut game = Game::new(80, 24);
     game.cursor = (24, 12);
+    // Exercise a map boundary inside the output framebuffer.
+    game.clip.y1 = 88;
     let mut screen = Screen::new(80, 24);
     screen.cur.fill(0x123456);
 

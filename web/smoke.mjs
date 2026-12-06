@@ -124,7 +124,7 @@ async function exercise(url, endless) {
     }
     await page.goto(url + '?a11y=1');
     await accelerateIntro();
-    await wait('KINGDOM HUB');
+    await wait(/TERMIGATE_TD.*Peasants/);
     const hasWebgl = await page.locator('.xterm-screen > canvas').evaluateAll(
       canvases => canvases.some(canvas => canvas.getContext('webgl2') !== null)
     );
@@ -141,7 +141,7 @@ async function exercise(url, endless) {
     assert.match(saved, /show_enemy_hp=0\n/);
     await page.reload();
     await accelerateIntro();
-    await wait('KINGDOM HUB');
+    await wait(/TERMIGATE_TD.*Peasants/);
     await openHubMenu();
     await clickLabel('Settings');
     await wait(/Unit HP text: off/i);
@@ -149,7 +149,7 @@ async function exercise(url, endless) {
     await page.setViewportSize({ width: 280, height: 145 });
     await wait('Terminal too small');
     await page.setViewportSize(viewport);
-    await wait('KINGDOM HUB');
+    await wait(/TERMIGATE_TD.*Peasants/);
     if (endless) {
       const cdp = await page.context().newCDPSession(page);
       for (const scale of [1, 0.9, 1, 1.3]) {
@@ -174,7 +174,7 @@ async function exercise(url, endless) {
         assert(Number.isInteger(pixelWidth) && pixelWidth > 0, `expected integer pixel size at DPR ${scale}`);
         assert.equal(pixelHeight, pixelWidth, `expected square game pixels at DPR ${scale}`);
         assert.deepEqual(textBounds, artBounds, `expected aligned canvas layers at DPR ${scale}`);
-        await wait('KINGDOM HUB');
+        await wait(/TERMIGATE_TD.*Peasants/);
       }
       await wait('[war map]');
       const point = await page.locator('.termigate-layer:not(.termigate-overlay)').evaluate(art => {
@@ -268,7 +268,7 @@ async function exercise(url, endless) {
       await wait('Import this save?');
       await clickLabel('Replace save');
       await wait('Save imported');
-      await wait('KINGDOM HUB');
+      await wait(/TERMIGATE_TD.*Peasants/);
       assert.equal(await page.evaluate(key => localStorage.getItem(key), key), imported);
       await press('Escape');
       await wait('KINGDOM MENU');
@@ -281,7 +281,7 @@ async function exercise(url, endless) {
       await press('Enter');
       await page.locator('.xterm').waitFor();
       await accelerateIntro();
-      await wait('KINGDOM HUB');
+      await wait(/TERMIGATE_TD.*Peasants/);
       await openHubMenu();
       await clickLabel('Settings');
       await wait(/Unit HP text: on/i);
@@ -295,7 +295,7 @@ async function exercise(url, endless) {
       await accelerateIntro();
       await wait('The courtyard gate');
       await press('Escape');
-      await wait('KINGDOM HUB');
+      await wait(/TERMIGATE_TD.*Peasants/);
       await press('Escape');
       await wait('KINGDOM MENU');
       await clickLabel('Saves');

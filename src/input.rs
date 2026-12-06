@@ -549,6 +549,35 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         return true;
     }
 
+    // Tower context menu popup. Hover highlights a row; a left click outside
+    // the popup closes it and still reaches the battlefield.
+    if game.tower_menu_open() {
+        if is_motion {
+            if !(is_right && game.drag.is_some()) {
+                if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
+                    game.tower_menu_set_selected(index);
+                }
+                return true;
+            }
+        } else if left_click {
+            if game.tower_menu_back_rect().contains(cell_col, cell_row) {
+                game.tower_menu_back();
+                return true;
+            }
+            if game.tower_menu_confirm_rect().contains(cell_col, cell_row) {
+                game.tower_menu_confirm();
+                return true;
+            }
+            if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
+                return game.activate_tower_menu_item(index);
+            }
+            if game.tower_menu_panel_contains(cell_col, cell_row) {
+                return true;
+            }
+            game.close_tower_menu();
+        }
+    }
+
     // The navigation strip is available in every view, even when the terminal is small.
     if left_click {
         if game.menu_icon_rect().contains(cell_col, cell_row) {
@@ -589,6 +618,10 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     }
 
     if game.scene == Scene::Hub && !is_wheel && !is_right {
+        if game.hud_contains(cell_col, cell_row) {
+            game.clear_hub_hover();
+            return true;
+        }
         if is_motion || left_click {
             game.set_hub_hover_at(cell_col, cell_row);
         }
@@ -669,7 +702,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     }
 
     // HUD controls: pick a tower or summon the next wave.
-    if left_click {
+    if left_click && game.scene == Scene::Battle {
         for (index, rect) in game.tower_card_rects().iter().enumerate() {
             if rect.contains(cell_col, cell_row) {
                 game.close_tower_menu();
@@ -690,9 +723,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         }
     }
 
-    // HUD rows must never build or move the battlefield cursor. Keep an
-    // in-progress right-button drag alive even when it crosses the HUD.
-    let in_hud = cell_row < 2 || cell_row + 2 >= game.viewport_rows;
+    let in_hud = game.hud_contains(cell_col, cell_row);
     if in_hud && !(is_right && is_motion && game.drag.is_some()) {
         if left_click {
             game.close_tower_menu();
@@ -701,35 +732,6 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
             game.drag = None;
         }
         return true;
-    }
-
-    // Tower context menu popup. Hover highlights a row; a left click outside
-    // the popup closes it and still reaches the battlefield.
-    if game.tower_menu_open() {
-        if is_motion {
-            if !(is_right && game.drag.is_some()) {
-                if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
-                    game.tower_menu_set_selected(index);
-                }
-                return true;
-            }
-        } else if left_click {
-            if game.tower_menu_back_rect().contains(cell_col, cell_row) {
-                game.tower_menu_back();
-                return true;
-            }
-            if game.tower_menu_confirm_rect().contains(cell_col, cell_row) {
-                game.tower_menu_confirm();
-                return true;
-            }
-            if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
-                return game.activate_tower_menu_item(index);
-            }
-            if game.tower_menu_panel_contains(cell_col, cell_row) {
-                return true;
-            }
-            game.close_tower_menu();
-        }
     }
 
     let screen_x = (col as i32 - 1) * 2;
@@ -1048,7 +1050,7 @@ mod tests {
         }
         // Camera clamped to max pixel offset
         assert_eq!(game.camera.0, (game.world.pw - 160).max(0));
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
 
         // Verify a tile at the camera origin can be selected by mouse
         let tile = (
@@ -1121,25 +1123,25 @@ mod tests {
         for _ in 0..200 {
             wheel_event(&mut game, 64); // wheel up
         }
-        assert_eq!(game.camera, (0, 0));
+        assert_eq!((game.ox, game.oy), (0, 0));
 
         for _ in 0..200 {
             wheel_event(&mut game, 65); // wheel down
         }
         assert_eq!(game.camera.0, 0);
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
 
         for _ in 0..200 {
             wheel_event(&mut game, 73); // Alt+wheel down
         }
         assert_eq!(game.camera.0, (game.world.pw - 160).max(0));
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
 
         for _ in 0..200 {
             wheel_event(&mut game, 66); // horizontal wheel left
         }
         assert_eq!(game.camera.0, 0);
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
     }
 
     #[test]
@@ -1245,10 +1247,10 @@ mod tests {
             handle_event(&mut game, &Event::Key("down".into()));
         }
 
-        assert_eq!(game.cursor, (24, 12));
+        assert_eq!(game.cursor, (24, 13));
         handle_event(&mut game, &Event::Key("right".into()));
         handle_event(&mut game, &Event::Key("down".into()));
-        assert_eq!(game.cursor, (24, 12));
+        assert_eq!(game.cursor, (24, 13));
 
         handle_event(&mut game, &Event::Key("shift+left".into()));
         handle_event(&mut game, &Event::Key("shift+up".into()));
@@ -1602,6 +1604,68 @@ mod tests {
             assert!(!game.menu_open());
             assert_eq!(game.scene, scene);
         }
+    }
+
+    #[test]
+    fn map_interaction_uses_the_visible_hud_footprint() {
+        let (cols, rows) = (240, 43);
+        let mut game = Game::new(cols, rows);
+        let mut sprites = crate::sprites::load_all();
+        let mut screen = crate::gfx::Screen::new(cols, rows);
+        let mut scene = crate::gfx::Screen::new_scaled(cols, rows, 2);
+        game.enter_observation();
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        let mouse = |game: &mut Game, btn, col: usize, row: usize, press| {
+            handle_event(
+                game,
+                &Event::Mouse {
+                    btn,
+                    col: col as u32 + 1,
+                    row: row as u32 + 1,
+                    press,
+                },
+            )
+        };
+        for row in [0, rows - 1] {
+            let col = 205;
+            assert!(!game.hud_contains(col, row));
+            let tile = (
+                (col as i32 * 2 - game.ox) / crate::data::TILE,
+                (row as i32 * 4 - game.oy) / crate::data::TILE,
+            );
+            game.cursor = (0, 0);
+            mouse(&mut game, 35, col, row, true);
+            assert_eq!(game.cursor, tile);
+            game.cursor = (0, 0);
+            click(&mut game, col, row);
+            assert_eq!(game.cursor, tile);
+            mouse(&mut game, 35, 1, row, true);
+            assert_eq!(game.cursor, tile);
+        }
+        mouse(&mut game, 2, 205, 0, true);
+        mouse(&mut game, 34, 10, 0, true);
+        assert!(game.drag.as_ref().unwrap().panned);
+        mouse(&mut game, 2, 10, 0, false);
+        assert!(game.drag.is_none());
+
+        game.open_kingdom();
+        let (building, (_, ty)) = game.world.kingdom_buildings[0];
+        game.pan_camera(0, game.oy + ty * crate::data::TILE);
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        let rect = game
+            .kingdom_building_rects()
+            .into_iter()
+            .find(|(kind, _)| *kind == building)
+            .unwrap()
+            .1;
+        let col = (rect.x0..rect.x1)
+            .find(|&x| !game.hud_contains(x, 0))
+            .unwrap();
+        assert!(rect.contains(col, 0));
+        mouse(&mut game, 35, col, 0, true);
+        assert_eq!(game.hub_hovered_building(), Some(building));
+        click(&mut game, col, 0);
+        assert!(game.hub_upgrade_menu_open());
     }
 
     #[test]

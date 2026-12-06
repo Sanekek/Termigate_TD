@@ -1,6 +1,6 @@
 //! A terminal prompt dissolves into the live courtyard around the fountain.
 use crate::data::UI_BG;
-use crate::gfx::{mix_colors, Screen, TextCell};
+use crate::gfx::{mix_colors, HudCorner, Screen, TextCell};
 use crate::world::{h2, smooth_noise};
 
 pub const DURATION: std::time::Duration = std::time::Duration::from_secs(2);
@@ -135,6 +135,8 @@ pub fn reveal(fb: &mut Screen, cx: i32, cy: i32, elapsed: f32, cache: &mut Revea
                     fg,
                     bg,
                     bold: false,
+                    scene_bg: false,
+                    hud_corner: None,
                 },
             );
         }
@@ -159,22 +161,22 @@ pub fn reveal(fb: &mut Screen, cx: i32, cy: i32, elapsed: f32, cache: &mut Revea
     }
 }
 
-/// Composite the real HUD text over the independently settling map.
-pub fn reveal_hud(fb: &mut Screen, scene: &mut Screen, elapsed: f32) {
-    for ((row, col), mut cell) in scene.tx.drain() {
-        let group_delay = if row < 3 {
-            0.025 * row as f32
-        } else if row >= fb.rows.saturating_sub(2) {
-            0.41
-        } else {
-            0.20
+/// Decode the HUD layer independently of the map's static.
+pub fn reveal_hud(hud: &mut Screen, elapsed: f32) {
+    let cols = hud.cols;
+    hud.hud_bounds.clear();
+    hud.tx.retain(|&(row, col), cell| {
+        let group_delay = match cell.hud_corner {
+            Some(HudCorner::TopLeft | HudCorner::TopRight) => 0.025 * row as f32,
+            Some(HudCorner::BottomLeft | HudCorner::BottomRight) => 0.41,
+            None => 0.20,
         };
         let seed = h2(col as i32, row as i32);
-        let sweep = 0.24 * col as f32 / fb.cols.max(1) as f32;
+        let sweep = 0.24 * col as f32 / cols.max(1) as f32;
         let jitter = 0.07 * seed as f32 / 65535.0;
         let age = elapsed - (HUD_START + group_delay + sweep + jitter);
         if age < 0.0 {
-            continue;
+            return false;
         }
         if age < 0.13 {
             const SCRAMBLE: [char; 6] = ['▒', '╱', '┆', '░', '/', ':'];
@@ -183,8 +185,11 @@ pub fn reveal_hud(fb: &mut Screen, scene: &mut Screen, elapsed: f32) {
             cell.fg = mix_colors(cell.fg, 0x7bbcaf, 0.45);
             cell.bg = mix_colors(UI_BG, cell.bg, 0.35 + tick as f32 * 0.18);
         }
-        fb.tx.insert((row, col), cell);
-    }
+        if let Some(corner) = cell.hud_corner {
+            hud.hud_bounds.record(corner, row, col, col + 1);
+        }
+        true
+    });
 }
 
 #[cfg(test)]
@@ -235,7 +240,7 @@ mod tests {
             let top = normal
                 .tx
                 .iter()
-                .filter(|((row, _), cell)| *row < 3 && cell.ch.is_alphabetic());
+                .filter(|((row, _), cell)| *row < 2 && cell.ch.is_alphabetic());
             assert!(top.clone().any(|(pos, cell)| fb.tx.get(pos) == Some(cell)));
             assert!(top
                 .clone()

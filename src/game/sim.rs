@@ -42,6 +42,7 @@ fn sleep_z(x: f32, y: f32, life: f32) -> FloatLabel {
         y,
         text: "z".into(),
         color: BEAR_ZZZ_COLOR,
+        background_opacity: 0.5,
         life,
         maxlife: life,
     }
@@ -327,12 +328,20 @@ impl Game {
         }
     }
 
-    pub(in crate::game) fn floater(&mut self, x: f32, y: f32, text: String, color: u32) {
+    pub(in crate::game) fn floater(
+        &mut self,
+        x: f32,
+        y: f32,
+        text: String,
+        color: u32,
+        background_opacity: f32,
+    ) {
         self.floats.push(FloatLabel {
             x,
             y,
             text,
             color,
+            background_opacity,
             life: 0.9,
             maxlife: 0.9,
         });
@@ -990,6 +999,7 @@ impl Game {
                 t.cy as f32 - 8.0,
                 format!("+{}", refund),
                 0xe8bf63,
+                0.5,
             );
         }
     }
@@ -1241,7 +1251,13 @@ impl Game {
                 gate_damage >= self.lives,
             );
             self.lives -= gate_damage;
-            self.floater(ex - 3.0, ey - 14.0, format!("-{gate_damage}"), 0xf87559);
+            self.floater(
+                ex - 3.0,
+                ey - 14.0,
+                format!("-{gate_damage}"),
+                0xf87559,
+                0.5,
+            );
             if self.lives <= 0 {
                 self.lives = 0;
                 self.level_state = LevelState::Defeat;

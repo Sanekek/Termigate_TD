@@ -205,20 +205,7 @@ pub struct DragState {
     pub panned: bool,
 }
 
-/// A rectangle in terminal-cell coordinates (0-based, exclusive end).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CellRect {
-    pub x0: usize,
-    pub y0: usize,
-    pub x1: usize,
-    pub y1: usize,
-}
-
-impl CellRect {
-    pub fn contains(self, col: usize, row: usize) -> bool {
-        col >= self.x0 && col < self.x1 && row >= self.y0 && row < self.y1
-    }
-}
+pub use crate::gfx::CellRect;
 
 pub struct Game {
     pub t: f32,
@@ -320,7 +307,9 @@ pub struct Game {
     // Rendering
     pub ox: i32,
     pub oy: i32,
+    /// Visible world bounds in logical pixels, including terrain behind the HUD.
     pub clip: Clip,
+    hud_panels: Vec<CellRect>,
     background_dirty: bool,
     pub bg_day: Vec<u32>,
     pub bg_night: Vec<u32>,
@@ -440,6 +429,7 @@ impl Game {
             blood_splats: Vec::with_capacity(512),
             ox: 0,
             oy: 0,
+            hud_panels: Vec::new(),
             clip: Clip {
                 x0: 0,
                 y0: 0,
@@ -515,15 +505,6 @@ impl Game {
             .get(self.level_index)
             .map_or("Unknown", |def| def.name);
         format!("Level {}: {}", self.level_index + 1, name)
-    }
-
-    /// Human-readable title of the hub gate's next objective.
-    pub fn next_level_title(&self) -> String {
-        let Some(index) = self.next_level_index() else {
-            return "Campaign complete".to_string();
-        };
-        let name = LEVELS.get(index).map_or("Unknown", |def| def.name);
-        format!("Level {}: {}", index + 1, name)
     }
 
     /// The first uncleared level, or `None` once the campaign is complete.
@@ -634,6 +615,7 @@ impl Game {
         self.close_war_table();
         self.campaign.selected = None;
         self.clear_hub_hover();
+        self.hud_panels.clear();
         self.scene = Scene::Battle;
     }
 
@@ -650,6 +632,7 @@ impl Game {
         self.clear_hub_hover();
         self.dev_key_prefix = 0;
         self.asset_preview = None;
+        self.hud_panels.clear();
         self.scene = Scene::Bestiary;
         self.bestiary_scroll = 0;
         self.bestiary_drag_row = None;
@@ -672,6 +655,7 @@ impl Game {
         self.hub_hover = None;
         self.hub_hover_fade = None;
         self.drag = None;
+        self.hud_panels.clear();
         self.scene = Scene::Hub;
     }
 
@@ -712,6 +696,7 @@ impl Game {
         self.close_war_table();
         self.campaign.selected = None;
         self.clear_hub_hover();
+        self.hud_panels.clear();
         self.scene = Scene::Battle;
     }
 
@@ -900,7 +885,10 @@ impl Game {
     fn layout_camera(&mut self, cols: usize, rows: usize) {
         let previous = (self.ox, self.oy, self.viewport_cols, self.viewport_rows);
         let render_cols = cols.saturating_mul(2) as i32;
-        let avail_h = rows.saturating_mul(4).saturating_sub(12) as i32;
+        let render_height = rows.saturating_mul(4) as i32;
+        if (self.viewport_cols, self.viewport_rows) != (cols, rows) {
+            self.hud_panels.clear();
+        }
         self.viewport_cols = cols;
         self.viewport_rows = rows;
         self.too_small = cols < 40 || rows < 10;
@@ -909,26 +897,30 @@ impl Game {
 
         let w = &self.world;
         let max_camera_x = (w.pw - render_cols).max(0);
-        let max_camera_y = (w.ph - avail_h).max(0);
         // Each output pixel samples a 2×2 world block. Keep its sampled corner
         // fixed even when centering the map or clamping a pan at an edge.
         self.camera.0 = self.camera.0.clamp(0, max_camera_x) & !1;
-        self.camera.1 = self.camera.1.clamp(0, max_camera_y) & !1;
         self.ox = if render_cols >= w.pw {
             ((render_cols - w.pw) / 2) & !1
         } else {
             -self.camera.0
         };
-        self.oy = 4 + if avail_h >= w.ph {
-            ((avail_h - w.ph) / 2) & !1
+        // Camera framing uses a four-unit vertical offset. The visible map
+        // extends to both screen edges regardless of the HUD layout.
+        let top_inset = 4;
+        self.oy = if render_height >= w.ph {
+            self.camera.1 = 0;
+            ((render_height - w.ph) / 2) & !1
         } else {
-            -self.camera.1
+            let max_camera_y = top_inset + w.ph - render_height;
+            self.camera.1 = self.camera.1.clamp(top_inset, max_camera_y) & !1;
+            top_inset - self.camera.1
         };
         self.clip = Clip {
             x0: self.ox.max(0),
-            y0: self.oy.max(4),
+            y0: self.oy.max(0),
             x1: (self.ox + w.pw).min(render_cols),
-            y1: (self.oy + w.ph).min(4 + avail_h),
+            y1: (self.oy + w.ph).min(render_height),
         };
         self.background_dirty |= previous != (self.ox, self.oy, cols, rows);
         self.clamp_cursor_to_viewport();

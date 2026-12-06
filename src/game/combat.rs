@@ -116,7 +116,7 @@ impl Game {
                 self.discoveries.push(kind);
                 self.save_progress();
             }
-            self.floater(ax - 5.0, ay - 16.0, format!("+{}", bounty), 0xe8bf63);
+            self.floater(ax - 5.0, ay - 16.0, format!("+{}", bounty), 0xe8bf63, 0.3);
         }
         self.spawn_gore(Some(kind), ax, ay, ground_y, 1.0);
         if kind == EnemyKind::Drake {

@@ -1,6 +1,7 @@
 """Exercise startup, quit, and save transfers in a real pseudo-terminal."""
 import os
 import pty
+import re
 import select
 import subprocess
 import sys
@@ -8,6 +9,8 @@ import tempfile
 import termios
 import time
 from pathlib import Path
+
+SGR = re.compile(rb"\x1b\[[0-9;]*m")
 
 
 def play(command, args, directory, quit_key):
@@ -75,7 +78,8 @@ def play_saves(command, directory):
         while time.monotonic() < deadline:
             if select.select([master], [], [], 0.2)[0]:
                 output.extend(os.read(master, 65536))
-                if text.encode() in output:
+                # A translucent HUD can emit a different background for each letter.
+                if text.encode() in SGR.sub(b"", output):
                     return
         raise RuntimeError(f"Did not see {text!r} in terminal")
 
