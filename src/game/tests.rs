@@ -4445,6 +4445,91 @@ fn tower_hud_shows_bracketed_keys_and_colored_stats_with_cost_first() {
 }
 
 #[test]
+fn switching_towers_wipes_the_detail_line_instead_of_jumping() {
+    let (cols, rows) = (128, 43);
+    let mut game = Game::new(cols, rows);
+    // Let the line that types in at battle start settle.
+    game.update(0.2);
+    let row = rows - 2;
+    let mut screen = Screen::new(cols, rows);
+    game.draw_hud(&mut screen);
+    assert!(text_position_on_row(&screen, row, "cost 70g").is_some());
+
+    game.select_tower(1);
+    game.update(0.0);
+    let mut screen = Screen::new(cols, rows);
+    game.draw_hud(&mut screen);
+    assert!(
+        text_position_on_row(&screen, row, "cost 70g").is_some(),
+        "the old line must stay visible while the new one wipes in"
+    );
+    assert!(text_position_on_row(&screen, row, "cost 85g").is_none());
+
+    game.update(0.2);
+    let mut screen = Screen::new(cols, rows);
+    game.draw_hud(&mut screen);
+    assert!(text_position_on_row(&screen, row, "cost 85g").is_some());
+    assert!(text_position_on_row(&screen, row, "cost 70g").is_none());
+}
+
+#[test]
+fn detail_wipe_resizes_the_hud_panel_with_the_line() {
+    let (cols, rows) = (240, 43);
+    let mut game = Game::new(cols, rows);
+    let mut sprites = load_all();
+    let mut screen = Screen::new(cols, rows);
+    let mut scene_screen = Screen::new_scaled(cols, rows, 2);
+    let detail_width = |game: &Game| {
+        game.hud_panels
+            .iter()
+            .filter(|rect| rect.y0 == rows - 2 && rect.x0 == 0)
+            .map(|rect| rect.x1)
+            .max()
+            .unwrap()
+    };
+
+    // Let the line that types in at battle start settle.
+    game.update(0.2);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let archer = detail_width(&game);
+
+    // Holy Chapel has the longest description, so the panel must grow with it.
+    game.select_tower(3);
+    game.update(0.0);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert_eq!(detail_width(&game), archer, "the panel must not jump first");
+
+    game.update(0.09);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let mid = detail_width(&game);
+    assert!(mid > archer, "the panel should grow with the revealed text");
+
+    game.update(0.05);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let chapel = detail_width(&game);
+    assert!(chapel > mid, "the panel keeps growing");
+
+    // Returning to the shorter archer line retracts the panel from its end.
+    game.select_tower(0);
+    game.update(0.0);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert_eq!(detail_width(&game), chapel, "the panel must not jump first");
+
+    game.update(0.09);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let mid = detail_width(&game);
+    assert!(mid < chapel, "the panel should retract with the old text");
+
+    game.update(0.05);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert_eq!(
+        detail_width(&game),
+        archer,
+        "the wipe should settle on the old width"
+    );
+}
+
+#[test]
 fn observation_mode_removes_the_tower_card_highlight() {
     let mut game = Game::new(128, 43);
     let mut screen = Screen::new(128, 43);

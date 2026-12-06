@@ -262,6 +262,8 @@ pub struct Game {
     range_tile: (i32, i32),
     range_sel: usize,
     range_hold: f32,
+    /// Wipes the bottom-left tower detail line when its contents change.
+    detail_wipe: ui::LineWipe,
     pub auto: bool,
     pub show_enemy_hp: bool,
     /// Invert wheel/touchpad camera panning for users with natural scrolling.
@@ -387,6 +389,7 @@ impl Game {
             range_tile: (0, 0),
             range_sel: 0,
             range_hold: 0.0,
+            detail_wipe: ui::LineWipe::default(),
             auto: true,
             show_enemy_hp: true,
             invert_scroll: false,

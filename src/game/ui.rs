@@ -1,5 +1,6 @@
 //! HUD and navigation.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::data::*;
@@ -14,6 +15,8 @@ const MENU_CAP: &str = " Esc ";
 const MENU_LABEL: &str = "Menu";
 const SHORTCUT_BG: u32 = 0x34323a;
 const TOWER_DESCRIPTION_FG: u32 = 0xa59b94;
+/// Seconds for the tower detail line to replace itself completely.
+const DETAIL_WIPE_SECONDS: f32 = 0.1;
 const VIEW_TABS: [&str; 2] = ["[battle]", "[bestiary]"];
 const HUB_BESTIARY_TABS: [&str; 2] = ["[hub]", "[bestiary]"];
 const HUB_TABS: [&str; 2] = ["[war map]", "[bestiary]"];
@@ -431,34 +434,21 @@ impl Game {
                 fb.text(rect.y0, rect.x0, &label, fg, bg);
             }
             let detail_col = cards.last().map_or(3, |rect| rect.x1 + 3);
-            let (msg, tm) = &self.toast;
-            if *tm > 0.0 {
-                fb.text(r_bot, detail_col, msg, UI_RED, UI_BG);
+            let detail = self.tower_detail();
+            let (row, col) = if self.toast.1 > 0.0 || detail_col + detail.stats_width <= fb.cols {
+                (r_bot, detail_col)
             } else {
-                let sel = TORDER[self.sel].data();
-                let cost = format!("{}g", sel.cost);
-                if let Some(rate) = sel.fire_rate() {
-                    let range = (sel.rng as i32 / TILE).to_string();
-                    let damage = sel.dmg.to_string();
-                    let rate = format!("{rate:.2}/s");
-                    let stats = [
-                        ("cost ", cost.as_str(), "", UI_GOLD),
-                        ("  range ", &range, "", UI_CYAN),
-                        ("  dmg ", &damage, "", UI_RED),
-                        ("  rate ", &rate, "", UI_GREEN),
-                    ];
-                    draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
-                } else {
-                    let defenders = super::BARRACKS_BASE_GARRISON.to_string();
-                    let respawn = format!("{}s", super::BARRACKS_RECHARGE);
-                    let stats = [
-                        ("cost ", cost.as_str(), "", UI_GOLD),
-                        ("  ", &defenders, " defender", UI_CYAN),
-                        ("  respawn ", &respawn, "", UI_GREEN),
-                    ];
-                    draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
-                }
-            }
+                (r_bot.saturating_sub(1), 1)
+            };
+            let frame = self.detail_wipe.frame();
+            let cells = if self.detail_wipe.target() == detail.cells.as_slice() {
+                frame.as_ref()
+            } else {
+                // Nothing advanced the wipe yet (drawing without a frame, as
+                // tests do), so show the settled line rather than a stale one.
+                detail.cells.as_slice()
+            };
+            draw_styled_line(fb, row, col, cells);
             if self.tower_menu_open() {
                 self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
             } else {
@@ -474,6 +464,47 @@ impl Game {
                 );
             }
         });
+    }
+
+    /// The bottom-left line about the selected tower, or a toast that replaces
+    /// it. Built once so the wipe target and the renderer always agree.
+    fn tower_detail(&self) -> TowerDetail {
+        let mut cells = Vec::new();
+        if self.toast.1 > 0.0 {
+            push_styled(&mut cells, &self.toast.0, UI_RED);
+            return TowerDetail {
+                stats_width: 0,
+                cells,
+            };
+        }
+
+        let sel = TORDER[self.sel].data();
+        let cost = format!("{}g", sel.cost);
+        let mut stats_width = 0;
+        if let Some(rate) = sel.fire_rate() {
+            let range = (sel.rng as i32 / TILE).to_string();
+            let damage = sel.dmg.to_string();
+            let rate = format!("{rate:.2}/s");
+            stats_width += push_stat(&mut cells, "cost ", &cost, "", UI_GOLD);
+            stats_width += push_stat(&mut cells, "  range ", &range, "", UI_CYAN);
+            stats_width += push_stat(&mut cells, "  dmg ", &damage, "", UI_RED);
+            stats_width += push_stat(&mut cells, "  rate ", &rate, "", UI_GREEN);
+        } else {
+            let defenders = super::BARRACKS_BASE_GARRISON.to_string();
+            let respawn = format!("{}s", super::BARRACKS_RECHARGE);
+            stats_width += push_stat(&mut cells, "cost ", &cost, "", UI_GOLD);
+            stats_width += push_stat(&mut cells, "  ", &defenders, " defender", UI_CYAN);
+            stats_width += push_stat(&mut cells, "  respawn ", &respawn, "", UI_GREEN);
+        }
+        push_styled(&mut cells, "  ", TOWER_DESCRIPTION_FG);
+        push_styled(&mut cells, sel.lore, TOWER_DESCRIPTION_FG);
+        TowerDetail { stats_width, cells }
+    }
+
+    /// Advance the detail-line wipe. Called once per simulation step so drawing
+    /// stays a pure read of the state.
+    pub(super) fn update_detail_wipe(&mut self, dt: f32) {
+        self.detail_wipe.set_target(self.tower_detail().cells, dt);
     }
 
     /// The scratch text layer contains UI emitted this frame. World labels and
@@ -884,32 +915,197 @@ fn tower_card_label(index: usize, kind: TowerKind) -> String {
     format!(" [{}] {} ", index + 1, kind.data().name)
 }
 
-fn draw_tower_details(
-    fb: &mut Screen,
-    card_row: usize,
-    detail_col: usize,
-    stats: &[(&str, &str, &str, u32)],
-    description: &str,
-) {
-    let width: usize = stats
-        .iter()
-        .map(|(label, value, suffix, _)| label.len() + value.len() + suffix.len())
-        .sum();
-    let (row, mut col) = if detail_col + width <= fb.cols {
-        (card_row, detail_col)
-    } else {
-        (card_row.saturating_sub(1), 1)
-    };
-    for &(label, value, suffix, color) in stats {
-        fb.text(row, col, label, UI_DIM, UI_BG);
-        col += label.len();
-        fb.text(row, col, value, color, UI_BG);
-        col += value.len();
-        fb.text(row, col, suffix, UI_DIM, UI_BG);
-        col += suffix.len();
+/// One character of a HUD line and the colour it is drawn in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct StyledChar {
+    ch: char,
+    fg: u32,
+}
+
+fn push_styled(cells: &mut Vec<StyledChar>, text: &str, fg: u32) {
+    cells.extend(text.chars().map(|ch| StyledChar { ch, fg }));
+}
+
+/// Append one stat span and return its width in terminal cells.
+fn push_stat(
+    cells: &mut Vec<StyledChar>,
+    label: &str,
+    value: &str,
+    suffix: &str,
+    color: u32,
+) -> usize {
+    push_styled(cells, label, UI_DIM);
+    push_styled(cells, value, color);
+    push_styled(cells, suffix, UI_DIM);
+    label.len() + value.len() + suffix.len()
+}
+
+/// The bottom-left line about the selected tower.
+struct TowerDetail {
+    /// Width of the stats that precede the description, used to place the line.
+    stats_width: usize,
+    cells: Vec<StyledChar>,
+}
+
+/// Draw a coloured line, grouping equal colours into a few text runs.
+fn draw_styled_line(fb: &mut Screen, row: usize, col: usize, cells: &[StyledChar]) {
+    let mut start = 0;
+    while start < cells.len() {
+        let fg = cells[start].fg;
+        let mut end = start + 1;
+        while end < cells.len() && cells[end].fg == fg {
+            end += 1;
+        }
+        let run: String = cells[start..end].iter().map(|cell| cell.ch).collect();
+        fb.text(row, col + start, &run, fg, UI_BG);
+        start = end;
     }
-    if col + 2 < fb.cols {
-        fb.text(row, col, "  ", TOWER_DESCRIPTION_FG, UI_BG);
-        fb.text(row, col + 2, description, TOWER_DESCRIPTION_FG, UI_BG);
+}
+
+/// A HUD line that wipes in when its contents change. New characters replace
+/// the old ones from the left; a shorter line also retracts from its end, so
+/// the translucent panel behind it grows and shrinks one character at a time.
+#[derive(Default)]
+pub(super) struct LineWipe {
+    from: Vec<StyledChar>,
+    to: Vec<StyledChar>,
+    elapsed: f32,
+}
+
+impl LineWipe {
+    /// Aim at `line`. A change restarts the wipe from the frame that is on
+    /// screen, so switching again mid-wipe never jumps.
+    fn set_target(&mut self, line: Vec<StyledChar>, dt: f32) {
+        if line != self.to {
+            self.from = self.frame().into_owned();
+            self.to = line;
+            self.elapsed = 0.0;
+        }
+        self.elapsed = (self.elapsed + dt).min(DETAIL_WIPE_SECONDS);
+    }
+
+    fn target(&self) -> &[StyledChar] {
+        &self.to
+    }
+
+    /// The line as it should appear this frame. Borrows the target once the
+    /// wipe has settled, so a finished line costs nothing to draw.
+    fn frame(&self) -> Cow<'_, [StyledChar]> {
+        let progress = (self.elapsed / DETAIL_WIPE_SECONDS).clamp(0.0, 1.0);
+        if progress >= 1.0 {
+            return Cow::Borrowed(&self.to);
+        }
+
+        let span = self.from.len().max(self.to.len());
+        let revealed = (progress * self.to.len() as f32).ceil() as usize;
+        let surplus = self.from.len().saturating_sub(self.to.len());
+        let kept = self.from.len() - (progress * surplus as f32).ceil() as usize;
+        let mut cells = Vec::with_capacity(span);
+        for index in 0..span {
+            let cell = if index < revealed {
+                self.to.get(index).copied()
+            } else if index < kept {
+                self.from.get(index).copied()
+            } else {
+                None
+            };
+            cells.push(cell);
+        }
+        // Trailing blanks must not be emitted, or the panel behind the line
+        // would stay wide until the whole wipe ends.
+        while matches!(cells.last(), Some(None)) {
+            cells.pop();
+        }
+        Cow::Owned(
+            cells
+                .into_iter()
+                .map(|cell| {
+                    cell.unwrap_or(StyledChar {
+                        ch: ' ',
+                        fg: UI_DIM,
+                    })
+                })
+                .collect(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn styled(text: &str) -> Vec<StyledChar> {
+        text.chars()
+            .map(|ch| StyledChar { ch, fg: UI_FG })
+            .collect()
+    }
+
+    fn shown(wipe: &LineWipe) -> String {
+        wipe.frame().iter().map(|cell| cell.ch).collect()
+    }
+
+    /// Put `text` on screen and let the wipe settle.
+    fn settle(wipe: &mut LineWipe, text: &str) {
+        wipe.set_target(styled(text), DETAIL_WIPE_SECONDS);
+    }
+
+    #[test]
+    fn wipe_replaces_characters_from_the_left() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abcdef");
+
+        wipe.set_target(styled("ABCDEF"), 0.0);
+        assert_eq!(shown(&wipe), "abcdef", "the change must not jump");
+
+        wipe.set_target(styled("ABCDEF"), DETAIL_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "ABCdef");
+
+        wipe.set_target(styled("ABCDEF"), DETAIL_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "ABCDEF");
+    }
+
+    #[test]
+    fn wipe_extends_past_a_shorter_old_line() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abc");
+
+        wipe.set_target(styled("abcdef"), 0.0);
+        assert_eq!(shown(&wipe), "abc");
+
+        wipe.set_target(styled("abcdef"), DETAIL_WIPE_SECONDS * 0.75);
+        assert_eq!(shown(&wipe), "abcde");
+
+        wipe.set_target(styled("abcdef"), DETAIL_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "abcdef");
+    }
+
+    #[test]
+    fn wipe_retracts_a_shorter_line_from_its_end() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abcdef");
+
+        wipe.set_target(styled("xy"), 0.0);
+        assert_eq!(shown(&wipe), "abcdef");
+
+        wipe.set_target(styled("xy"), DETAIL_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "xbcd");
+
+        wipe.set_target(styled("xy"), DETAIL_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "xy");
+    }
+
+    #[test]
+    fn wipe_restarts_from_the_frame_on_screen() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abcdef");
+
+        wipe.set_target(styled("ABCDEF"), DETAIL_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "ABCdef");
+
+        wipe.set_target(styled("123456"), 0.0);
+        assert_eq!(shown(&wipe), "ABCdef", "a second switch keeps the mix");
+
+        wipe.set_target(styled("123456"), DETAIL_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "123456");
     }
 }
