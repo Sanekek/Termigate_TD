@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{TILE, UI_BG, UI_CYAN, UI_DIM, UI_FG, UI_GOLD};
-use crate::game::ui::HUD_TITLE;
+use crate::game::ui::{draw_styled_line, styled_line, HUD_TITLE};
 use crate::game::{CellRect, Game};
 use crate::gfx::*;
 use crate::levels::LEVELS;
@@ -89,6 +89,36 @@ impl Game {
         self.cell_rect_for_world_rect(x, y, w, h)
     }
 
+    /// The bottom-left line: the pointed building, else the selected plot,
+    /// else the gate prompt. Used by both the renderer and the wipe.
+    pub(in crate::game) fn hub_detail(&self) -> (String, u32) {
+        if let Some(hover) = self.hub_hover_target() {
+            let text = match hover {
+                HubTarget::Building(building) => format!(
+                    "◇ {} — {} · click opens upgrades",
+                    building.name(),
+                    building.description()
+                ),
+                HubTarget::Gate => "◇ Gate — open the War Map and choose a battlefield".to_string(),
+            };
+            (text, UI_FG)
+        } else if let Some(building) = self.campaign.selected {
+            (
+                format!(
+                    "◆ {} — {} · Enter opens the upgrade tree",
+                    building.name(),
+                    building.description()
+                ),
+                UI_GOLD,
+            )
+        } else {
+            (
+                "◆ WAR MAP — Enter or click the gate to choose a battlefield".to_string(),
+                UI_GOLD,
+            )
+        }
+    }
+
     pub(in crate::game) fn draw_kingdom_ui(&self, fb: &mut Screen) {
         fb.hud_group(Some(HudCorner::TopLeft), |fb| {
             fb.text_bold(0, 1, HUD_TITLE, UI_BG, UI_GOLD);
@@ -133,7 +163,7 @@ impl Game {
                     )
                 } else {
                     format!(
-                        "Last march: Level {} cleared  ·  +{} peasants  ·  best {} lives{}",
+                        "Last battle: Level {} cleared  ·  +{} peasants  ·  best {} lives{}",
                         result.level + 1,
                         result.reward,
                         result.lives,
@@ -159,34 +189,18 @@ impl Game {
         });
         fb.hud_group(Some(HudCorner::BottomLeft), |fb| {
             let detail_row = self.viewport_rows.saturating_sub(2);
-            if let Some(hover) = self.hub_hover_target() {
-                let detail = match hover {
-                    HubTarget::Building(building) => format!(
-                        "◇ {} — {} · click opens upgrades",
-                        building.name(),
-                        building.description()
-                    ),
-                    HubTarget::Gate => {
-                        "◇ Gate — open the War Map and choose a battlefield".to_string()
-                    }
-                };
-                self.hub_text_at(fb, detail_row, 1, &detail, UI_FG);
-            } else if let Some(building) = self.campaign.selected {
-                let detail = format!(
-                    "◆ {} — {} · Enter opens the upgrade tree",
-                    building.name(),
-                    building.description()
-                );
-                self.hub_text_at(fb, detail_row, 1, &detail, UI_GOLD);
+            let (detail, color) = self.hub_detail();
+            let target = styled_line(&detail, color);
+            let frame = self.hub_detail_wipe.frame();
+            let cells = if self.hub_detail_wipe.target() == target.as_slice() {
+                frame.as_ref()
             } else {
-                self.hub_text_at(
-                    fb,
-                    detail_row,
-                    1,
-                    "◆ WAR MAP — Enter or click the gate to choose a battlefield",
-                    UI_GOLD,
-                );
-            }
+                // Drawing before the simulation advances the wipe (tests, or a
+                // resize): show the settled line instead of a stale frame.
+                target.as_slice()
+            };
+            let width = self.viewport_cols.saturating_sub(1);
+            draw_styled_line(fb, detail_row, 1, &cells[..cells.len().min(width)]);
 
             if self.toast.1 > 0.0 {
                 let toast_row = self.viewport_rows.saturating_sub(3);

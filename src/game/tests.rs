@@ -5,7 +5,8 @@ use super::{
     BARRACKS_BASE_GARRISON, BARRACKS_RECHARGE, BEAR_SLEEP_DAMAGE_MULT, BEAR_SLEEP_DURATION,
     BEAR_SLEEP_INTERVAL, BLOOD_NECROTIC_COLS, DEFENDER_ATTACK_CD, DEFENDER_DAMAGE, DEFENDER_HP,
     DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE, ERYMANTHIAN_BOAR_ENRAGE_HP_FRACTION,
-    ERYMANTHIAN_BOAR_ENRAGE_SPEED_MULT, GHOST_OPACITY, TOWER_RANGE_HEIGHT_RATIO,
+    ERYMANTHIAN_BOAR_ENRAGE_SPEED_MULT, GHOST_OPACITY, PURCHASE_FLASH_DURATION,
+    TOWER_RANGE_HEIGHT_RATIO,
 };
 use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{
@@ -14,6 +15,8 @@ use crate::data::{
 };
 use crate::gfx::{mix_colors, shade_color, Clip, Screen};
 use crate::sprites::{load_all, Px};
+
+use super::ui::LINE_WIPE_SECONDS;
 
 fn game_with_origin_camera(cols: usize, rows: usize) -> Game {
     let mut game = Game::new(cols, rows);
@@ -2936,6 +2939,59 @@ fn placement_color_turns_grey_when_unaffordable() {
 }
 
 #[test]
+fn unaffordable_placement_flashes_ghost_and_range_red() {
+    let (cols, rows) = (128, 43);
+    let mut game = game_with_origin_camera(cols, rows);
+    game.sel = TORDER
+        .iter()
+        .position(|&kind| kind == TowerKind::Archer)
+        .unwrap();
+    game.gold = 0;
+    let tile = (0..game.world.tw)
+        .flat_map(|x| (0..game.world.th).map(move |y| (x, y)))
+        .find(|&tile| game.buildable(tile, TowerKind::Archer))
+        .expect("a buildable tile");
+    game.cursor = tile;
+    game.range_hold = 1.0;
+    game.t = 5.0;
+    game.try_build(tile);
+
+    assert!(!game.world.towers.contains_key(&tile));
+    assert_eq!(
+        game.toast.0,
+        format!(
+            "Not enough gold! Need {} more.",
+            TowerKind::Archer.data().cost
+        )
+    );
+    assert!(game.placement_flash_active());
+
+    let mut screen = Screen::new_scaled(cols, rows, 2);
+    screen.cur.fill(0);
+    let mut sprites = load_all();
+    game.draw_cursor(&mut screen, &mut sprites);
+
+    // The ghost truncates each channel and the range ellipse rounds, so the
+    // same UI_RED at half opacity lands one value apart.
+    let ghost = mix_colors(0, UI_RED, GHOST_OPACITY);
+    let range = 0x7b4437;
+    let painted: Vec<u32> = screen.cur.iter().copied().filter(|&p| p != 0).collect();
+    assert!(
+        !painted.is_empty(),
+        "the denied placement should be visible"
+    );
+    assert!(
+        painted
+            .iter()
+            .all(|&pixel| pixel == ghost || pixel == range),
+        "expected only the red ghost and range, got {painted:x?}"
+    );
+
+    game.t += PURCHASE_FLASH_DURATION;
+    assert!(!game.placement_flash_active());
+}
+
+#[test]
 fn hovering_a_built_tower_draws_a_blue_range() {
     let (cols, rows) = (128, 43);
     let mut game = game_with_origin_camera(cols, rows);
@@ -4449,7 +4505,7 @@ fn switching_towers_wipes_the_detail_line_instead_of_jumping() {
     let (cols, rows) = (128, 43);
     let mut game = Game::new(cols, rows);
     // Let the line that types in at battle start settle.
-    game.update(0.2);
+    game.update(LINE_WIPE_SECONDS);
     let row = rows - 2;
     let mut screen = Screen::new(cols, rows);
     game.draw_hud(&mut screen);
@@ -4465,7 +4521,7 @@ fn switching_towers_wipes_the_detail_line_instead_of_jumping() {
     );
     assert!(text_position_on_row(&screen, row, "cost 85g").is_none());
 
-    game.update(0.2);
+    game.update(LINE_WIPE_SECONDS);
     let mut screen = Screen::new(cols, rows);
     game.draw_hud(&mut screen);
     assert!(text_position_on_row(&screen, row, "cost 85g").is_some());
@@ -4489,7 +4545,7 @@ fn detail_wipe_resizes_the_hud_panel_with_the_line() {
     };
 
     // Let the line that types in at battle start settle.
-    game.update(0.2);
+    game.update(LINE_WIPE_SECONDS);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     let archer = detail_width(&game);
 
@@ -4499,12 +4555,12 @@ fn detail_wipe_resizes_the_hud_panel_with_the_line() {
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     assert_eq!(detail_width(&game), archer, "the panel must not jump first");
 
-    game.update(0.09);
+    game.update(LINE_WIPE_SECONDS * 0.5);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     let mid = detail_width(&game);
     assert!(mid > archer, "the panel should grow with the revealed text");
 
-    game.update(0.05);
+    game.update(LINE_WIPE_SECONDS * 0.5);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     let chapel = detail_width(&game);
     assert!(chapel > mid, "the panel keeps growing");
@@ -4515,17 +4571,87 @@ fn detail_wipe_resizes_the_hud_panel_with_the_line() {
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     assert_eq!(detail_width(&game), chapel, "the panel must not jump first");
 
-    game.update(0.09);
+    game.update(LINE_WIPE_SECONDS * 0.5);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     let mid = detail_width(&game);
     assert!(mid < chapel, "the panel should retract with the old text");
 
-    game.update(0.05);
+    game.update(LINE_WIPE_SECONDS * 0.5);
     game.draw(&mut screen, &mut scene_screen, &mut sprites);
     assert_eq!(
         detail_width(&game),
         archer,
         "the wipe should settle on the old width"
+    );
+}
+
+#[test]
+fn switching_hub_selection_wipes_the_detail_line_instead_of_jumping() {
+    let (cols, rows) = (128, 43);
+    let mut game = Game::new(cols, rows);
+    game.open_kingdom();
+    // Let the gate prompt that types in on entry settle.
+    game.update(LINE_WIPE_SECONDS);
+    let row = rows - 2;
+    let mut screen = Screen::new(cols, rows);
+    game.draw_kingdom_ui(&mut screen);
+    assert!(text_position_on_row(&screen, row, "WAR MAP").is_some());
+
+    game.campaign.selected = Some(CampaignBuilding::Chapel);
+    game.update(0.0);
+    let mut screen = Screen::new(cols, rows);
+    game.draw_kingdom_ui(&mut screen);
+    assert!(
+        text_position_on_row(&screen, row, "WAR MAP").is_some(),
+        "the old line must stay visible while the new one wipes in"
+    );
+    assert!(text_position_on_row(&screen, row, "Church").is_none());
+
+    game.update(LINE_WIPE_SECONDS);
+    let mut screen = Screen::new(cols, rows);
+    game.draw_kingdom_ui(&mut screen);
+    assert!(text_position_on_row(&screen, row, "Church").is_some());
+    assert!(text_position_on_row(&screen, row, "WAR MAP").is_none());
+}
+
+#[test]
+fn hub_detail_wipe_resizes_the_hud_panel_with_the_line() {
+    let (cols, rows) = (240, 43);
+    let mut game = Game::new(cols, rows);
+    game.open_kingdom();
+    let mut sprites = load_all();
+    let mut screen = Screen::new(cols, rows);
+    let mut scene_screen = Screen::new_scaled(cols, rows, 2);
+    let detail_width = |game: &Game| {
+        game.hud_panels
+            .iter()
+            .filter(|rect| rect.y0 == rows - 2 && rect.x0 == 0)
+            .map(|rect| rect.x1)
+            .max()
+            .unwrap()
+    };
+
+    // Let the gate prompt that types in on entry settle.
+    game.update(LINE_WIPE_SECONDS);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let gate = detail_width(&game);
+
+    // The Church description is longer, so the panel must grow with it.
+    game.campaign.selected = Some(CampaignBuilding::Chapel);
+    game.update(0.0);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert_eq!(detail_width(&game), gate, "the panel must not jump first");
+
+    game.update(LINE_WIPE_SECONDS * 0.5);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let mid = detail_width(&game);
+    assert!(mid > gate, "the panel should grow with the revealed text");
+
+    game.update(LINE_WIPE_SECONDS * 0.5);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert!(
+        detail_width(&game) > mid,
+        "the panel keeps growing with the wipe"
     );
 }
 
@@ -5699,7 +5825,7 @@ fn chapel_and_kingdom_trees_pay_off_at_run_start_and_on_kills() {
     let chapel = game.campaign_bonuses.for_tower(TowerKind::Chapel);
     assert!((chapel.armor_damage_pct - 0.50).abs() < 0.001);
     assert!((chapel.slow_pct - 0.20).abs() < 0.001);
-    // Both kingdom trees fund the opening march.
+    // Both kingdom trees fund the opening battle.
     assert_eq!(game.campaign_bonuses.kingdom.starting_gold, 100);
     assert_eq!(game.gold, 200 + 100);
 

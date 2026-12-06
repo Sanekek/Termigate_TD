@@ -4,7 +4,7 @@
 use crate::campaign::{
     upgrade_tree_kind, CampaignBuilding, NodeStatus, PurchaseError, UpgradeTreeKind,
 };
-use crate::game::{Game, UPGRADE_FLASH_DURATION};
+use crate::game::{Game, PURCHASE_FLASH_DURATION};
 
 use super::menu_layout::{
     nearest_visible_node, node_slot, slot_kind, slot_node, tree_cache, HubTreeRow,
@@ -315,7 +315,7 @@ impl Game {
                         PurchaseError::NotEnoughPeasants { .. } | PurchaseError::RequiresParent(_)
                     ) {
                         menu.failure_flash =
-                            Some((menu.selected, self.t + UPGRADE_FLASH_DURATION, error));
+                            Some((menu.selected, self.t + PURCHASE_FLASH_DURATION, error));
                     }
                     menu.feedback = Some(message.clone());
                     menu.feedback_ok = false;

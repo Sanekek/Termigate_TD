@@ -64,7 +64,8 @@ pub const BASE_LIVES: i32 = 20;
 /// Peasants paid the first time a level is cleared.
 pub const FIRST_CLEAR_REWARD: i32 = 30;
 
-const UPGRADE_FLASH_DURATION: f32 = 0.2;
+/// How long a denied purchase (upgrade, hub node, or tower placement) flashes.
+const PURCHASE_FLASH_DURATION: f32 = 0.2;
 
 pub(in crate::game) const TOWER_RANGE_HEIGHT_RATIO: f32 = 0.75;
 /// Enemies advance along vertical path segments at three quarters of their
@@ -262,8 +263,12 @@ pub struct Game {
     range_tile: (i32, i32),
     range_sel: usize,
     range_hold: f32,
+    /// Time until which an unaffordable placement attempt keeps flashing.
+    placement_flash_until: f32,
     /// Wipes the bottom-left tower detail line when its contents change.
     detail_wipe: ui::LineWipe,
+    /// The same wipe for the hub's bottom-left help line.
+    hub_detail_wipe: ui::LineWipe,
     pub auto: bool,
     pub show_enemy_hp: bool,
     /// Invert wheel/touchpad camera panning for users with natural scrolling.
@@ -389,7 +394,9 @@ impl Game {
             range_tile: (0, 0),
             range_sel: 0,
             range_hold: 0.0,
+            placement_flash_until: 0.0,
             detail_wipe: ui::LineWipe::default(),
+            hub_detail_wipe: ui::LineWipe::default(),
             auto: true,
             show_enemy_hp: true,
             invert_scroll: false,
@@ -1272,6 +1279,12 @@ impl Game {
         } else {
             self.range_hold = (self.range_hold + dt).min(RANGE_FADE_DELAY + RANGE_FADE_DURATION);
         }
+    }
+
+    /// True briefly after an unaffordable build attempt, so the placement
+    /// preview can flash red.
+    pub(in crate::game) fn placement_flash_active(&self) -> bool {
+        self.t < self.placement_flash_until
     }
 
     /// 0 until the cursor rests for `RANGE_FADE_DELAY`, then fades to 1 over

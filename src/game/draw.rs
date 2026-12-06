@@ -1864,8 +1864,11 @@ impl Game {
         let ok = self.buildable(tile, k);
         let affordable = self.gold >= d.cost;
         let observing = self.observing;
+        let denied = !observing && ok && !affordable && self.placement_flash_active();
         let col = if observing {
             TOWER_HOVER_RANGE
+        } else if denied {
+            UI_RED
         } else {
             placement_color(ok, affordable)
         };
@@ -1928,7 +1931,13 @@ impl Game {
                 y0 + 15 - sph + 1,
                 clip,
                 GHOST_OPACITY,
-                |color| tower_ghost_tint(color, affordable),
+                |color| {
+                    if denied {
+                        UI_RED
+                    } else {
+                        tower_ghost_tint(color, affordable)
+                    }
+                },
             );
             if d.rng > 0.0 && range_fade > 0.0 {
                 let range = self.new_tower_for_tile(k, tile).range_px();
@@ -1972,10 +1981,14 @@ impl Game {
         let kind = TORDER[self.sel];
         let d = kind.data();
         let ok = self.buildable(tile, kind);
+        let affordable = self.gold >= d.cost;
+        let denied = !self.observing && ok && !affordable && self.placement_flash_active();
         let (col, opacity) = if self.observing {
             (TOWER_HOVER_RANGE, 0.75)
+        } else if denied {
+            (UI_RED, 1.0)
         } else {
-            (placement_color(ok, self.gold >= d.cost), 1.0)
+            (placement_color(ok, affordable), 1.0)
         };
         let x0 = (self.ox + tx * TILE + 1).div_euclid(2);
         let y0 = (self.oy + ty * TILE + 1).div_euclid(2);

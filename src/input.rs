@@ -2492,6 +2492,7 @@ mod tests {
         assert_eq!(row_background(&game, &mut screen), UI_RED);
         assert_eq!(game.world.towers[&tile].level, 1);
         assert_eq!(game.gold, cost - 1);
+        assert_eq!(game.toast.0, "Not enough gold! Need 1 more.");
 
         game.update(0.19);
         assert_eq!(row_background(&game, &mut screen), UI_RED);

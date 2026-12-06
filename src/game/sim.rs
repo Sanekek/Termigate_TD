@@ -14,7 +14,7 @@ use super::{
     Game, LevelResult, LevelState, Scene, WaveSpawn, BEAR_SLEEP_DURATION, BEAR_SLEEP_INTERVAL,
     COURTYARD_TOWER_LIMIT, DEATH_HORIZONTAL_SPREAD, DEFENDER_DEPLOY_SPEED, DEFENDER_HP,
     FIRST_CLEAR_REWARD, GORE_LIFETIME, HYDRA_REGEN_DELAY, HYDRA_REGEN_RATE, LICH_SUMMON_INTERVAL,
-    MAX_ENEMIES,
+    MAX_ENEMIES, PURCHASE_FLASH_DURATION,
 };
 
 const BEAR_ZZZ_COLOR: u32 = 0xb8e5ee;
@@ -392,7 +392,7 @@ impl Game {
         let mut rng = Rng::new(self.spawn_idx as u64 * 1234567 + self.wave as u64);
         // Rats and kikimoras pour out as a loose pack: they fan out across the road and
         // drift at slightly different speeds so the group breathes instead of
-        // marching in a single-file line.
+        // moving in a single-file line.
         let (path_lateral, speed_scale) = if matches!(kind, EnemyKind::Rat | EnemyKind::Kikimora) {
             (
                 (rng.next_f32() * 2.0 - 1.0) * 6.0,
@@ -929,7 +929,9 @@ impl Game {
             }
         }
         if self.gold < d.cost {
-            self.say("Not enough gold!");
+            self.placement_flash_until = self.t + PURCHASE_FLASH_DURATION;
+            let short = d.cost - self.gold;
+            self.say(&format!("Not enough gold! Need {short} more."));
             return;
         }
         self.gold -= d.cost;

@@ -9,7 +9,7 @@ use crate::gfx::*;
 
 use super::entities::TargetMode;
 use super::fx::Fx;
-use super::{CellRect, Game, UPGRADE_FLASH_DURATION};
+use super::{CellRect, Game, PURCHASE_FLASH_DURATION};
 
 const UPGRADE_UNAFFORDABLE_BG: u32 = 0x505050;
 const UPGRADE_AFFORDABLE_BG: u32 = 0x243b2b;
@@ -368,10 +368,11 @@ impl Game {
             } else {
                 UpgradeFlash::Purchased
             };
-            menu.upgrade_flash = Some((flash, self.t + UPGRADE_FLASH_DURATION));
+            menu.upgrade_flash = Some((flash, self.t + PURCHASE_FLASH_DURATION));
         }
         if unaffordable {
-            self.say(&format!("Need {} gold", cost));
+            let short = cost - self.gold;
+            self.say(&format!("Not enough gold! Need {short} more."));
             return;
         }
         let kind = tower.kind;
@@ -560,7 +561,8 @@ impl Game {
                     if tower.is_max_level() {
                         "Max level".to_string()
                     } else if self.gold < tower.upgrade_cost() {
-                        format!("Need {} gold", tower.upgrade_cost())
+                        let short = tower.upgrade_cost() - self.gold;
+                        format!("Not enough gold! Need {short} more.")
                     } else {
                         upgrade_summary(tower.kind, tower.level).to_string()
                     }

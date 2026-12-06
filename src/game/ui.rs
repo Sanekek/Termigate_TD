@@ -15,8 +15,8 @@ const MENU_CAP: &str = " Esc ";
 const MENU_LABEL: &str = "Menu";
 const SHORTCUT_BG: u32 = 0x34323a;
 const TOWER_DESCRIPTION_FG: u32 = 0xa59b94;
-/// Seconds for the tower detail line to replace itself completely.
-const DETAIL_WIPE_SECONDS: f32 = 0.1;
+/// Seconds for a HUD detail line to replace itself completely.
+pub(super) const LINE_WIPE_SECONDS: f32 = 0.06;
 const VIEW_TABS: [&str; 2] = ["[battle]", "[bestiary]"];
 const HUB_BESTIARY_TABS: [&str; 2] = ["[hub]", "[bestiary]"];
 const HUB_TABS: [&str; 2] = ["[war map]", "[bestiary]"];
@@ -471,7 +471,18 @@ impl Game {
     fn tower_detail(&self) -> TowerDetail {
         let mut cells = Vec::new();
         if self.toast.1 > 0.0 {
-            push_styled(&mut cells, &self.toast.0, UI_RED);
+            if let Some(short) = self
+                .toast
+                .0
+                .strip_prefix("Not enough gold! Need ")
+                .and_then(|text| text.strip_suffix(" more."))
+            {
+                push_styled(&mut cells, "Not enough gold! Need ", UI_RED);
+                push_styled_bold(&mut cells, short, UI_GOLD);
+                push_styled(&mut cells, " more.", UI_RED);
+            } else {
+                push_styled(&mut cells, &self.toast.0, UI_RED);
+            }
             return TowerDetail {
                 stats_width: 0,
                 cells,
@@ -504,7 +515,13 @@ impl Game {
     /// Advance the detail-line wipe. Called once per simulation step so drawing
     /// stays a pure read of the state.
     pub(super) fn update_detail_wipe(&mut self, dt: f32) {
-        self.detail_wipe.set_target(self.tower_detail().cells, dt);
+        if self.scene == super::Scene::Hub {
+            let (text, color) = self.hub_detail();
+            self.hub_detail_wipe
+                .set_target(styled_line(&text, color), dt);
+        } else {
+            self.detail_wipe.set_target(self.tower_detail().cells, dt);
+        }
     }
 
     /// The scratch text layer contains UI emitted this frame. World labels and
@@ -917,13 +934,33 @@ fn tower_card_label(index: usize, kind: TowerKind) -> String {
 
 /// One character of a HUD line and the colour it is drawn in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct StyledChar {
+pub(super) struct StyledChar {
     ch: char,
     fg: u32,
+    bold: bool,
+}
+
+/// Build a one-colour HUD line.
+pub(super) fn styled_line(text: &str, fg: u32) -> Vec<StyledChar> {
+    text.chars()
+        .map(|ch| StyledChar {
+            ch,
+            fg,
+            bold: false,
+        })
+        .collect()
 }
 
 fn push_styled(cells: &mut Vec<StyledChar>, text: &str, fg: u32) {
-    cells.extend(text.chars().map(|ch| StyledChar { ch, fg }));
+    cells.extend(text.chars().map(|ch| StyledChar {
+        ch,
+        fg,
+        bold: false,
+    }));
+}
+
+fn push_styled_bold(cells: &mut Vec<StyledChar>, text: &str, fg: u32) {
+    cells.extend(text.chars().map(|ch| StyledChar { ch, fg, bold: true }));
 }
 
 /// Append one stat span and return its width in terminal cells.
@@ -948,23 +985,29 @@ struct TowerDetail {
 }
 
 /// Draw a coloured line, grouping equal colours into a few text runs.
-fn draw_styled_line(fb: &mut Screen, row: usize, col: usize, cells: &[StyledChar]) {
+pub(super) fn draw_styled_line(fb: &mut Screen, row: usize, col: usize, cells: &[StyledChar]) {
     let mut start = 0;
     while start < cells.len() {
         let fg = cells[start].fg;
+        let bold = cells[start].bold;
         let mut end = start + 1;
-        while end < cells.len() && cells[end].fg == fg {
+        while end < cells.len() && cells[end].fg == fg && cells[end].bold == bold {
             end += 1;
         }
         let run: String = cells[start..end].iter().map(|cell| cell.ch).collect();
-        fb.text(row, col + start, &run, fg, UI_BG);
+        if bold {
+            fb.text_bold(row, col + start, &run, fg, UI_BG);
+        } else {
+            fb.text(row, col + start, &run, fg, UI_BG);
+        }
         start = end;
     }
 }
 
 /// A HUD line that wipes in when its contents change. New characters replace
-/// the old ones from the left; a shorter line also retracts from its end, so
-/// the translucent panel behind it grows and shrinks one character at a time.
+/// the old ones from the left while the width moves toward the new length at a
+/// constant rate, so growth and shrinkage feel equally paced and the
+/// translucent panel behind the line grows or shrinks one character at a time.
 #[derive(Default)]
 pub(super) struct LineWipe {
     from: Vec<StyledChar>,
@@ -975,58 +1018,54 @@ pub(super) struct LineWipe {
 impl LineWipe {
     /// Aim at `line`. A change restarts the wipe from the frame that is on
     /// screen, so switching again mid-wipe never jumps.
-    fn set_target(&mut self, line: Vec<StyledChar>, dt: f32) {
+    pub(super) fn set_target(&mut self, line: Vec<StyledChar>, dt: f32) {
         if line != self.to {
             self.from = self.frame().into_owned();
             self.to = line;
             self.elapsed = 0.0;
         }
-        self.elapsed = (self.elapsed + dt).min(DETAIL_WIPE_SECONDS);
+        self.elapsed = (self.elapsed + dt).min(LINE_WIPE_SECONDS);
     }
 
-    fn target(&self) -> &[StyledChar] {
+    pub(super) fn target(&self) -> &[StyledChar] {
         &self.to
     }
 
     /// The line as it should appear this frame. Borrows the target once the
     /// wipe has settled, so a finished line costs nothing to draw.
-    fn frame(&self) -> Cow<'_, [StyledChar]> {
-        let progress = (self.elapsed / DETAIL_WIPE_SECONDS).clamp(0.0, 1.0);
+    pub(super) fn frame(&self) -> Cow<'_, [StyledChar]> {
+        let progress = (self.elapsed / LINE_WIPE_SECONDS).clamp(0.0, 1.0);
         if progress >= 1.0 {
             return Cow::Borrowed(&self.to);
         }
 
-        let span = self.from.len().max(self.to.len());
-        let revealed = (progress * self.to.len() as f32).ceil() as usize;
-        let surplus = self.from.len().saturating_sub(self.to.len());
-        let kept = self.from.len() - (progress * surplus as f32).ceil() as usize;
-        let mut cells = Vec::with_capacity(span);
-        for index in 0..span {
-            let cell = if index < revealed {
-                self.to.get(index).copied()
-            } else if index < kept {
-                self.from.get(index).copied()
+        let from_len = self.from.len();
+        let to_len = self.to.len();
+        // Move the width toward the new length at a constant rate in both
+        // directions. Scaling this by the new length instead would keep a
+        // longer line at its old width until the sweep passed the old end,
+        // squeezing all growth into the last fraction of the animation.
+        let width = if to_len >= from_len {
+            from_len + (progress * (to_len - from_len) as f32).ceil() as usize
+        } else {
+            from_len - (progress * (from_len - to_len) as f32).ceil() as usize
+        };
+        // Rewrite the overlapping characters from the left across the wipe.
+        let rewritten = (progress * from_len.min(to_len) as f32).ceil() as usize;
+
+        let mut cells = Vec::with_capacity(width);
+        for index in 0..width {
+            let cell = if index < rewritten {
+                self.to[index]
+            } else if index < from_len {
+                self.from[index]
             } else {
-                None
+                // Growth beyond the old line: the extra characters are new.
+                self.to[index]
             };
             cells.push(cell);
         }
-        // Trailing blanks must not be emitted, or the panel behind the line
-        // would stay wide until the whole wipe ends.
-        while matches!(cells.last(), Some(None)) {
-            cells.pop();
-        }
-        Cow::Owned(
-            cells
-                .into_iter()
-                .map(|cell| {
-                    cell.unwrap_or(StyledChar {
-                        ch: ' ',
-                        fg: UI_DIM,
-                    })
-                })
-                .collect(),
-        )
+        Cow::Owned(cells)
     }
 }
 
@@ -1036,7 +1075,11 @@ mod tests {
 
     fn styled(text: &str) -> Vec<StyledChar> {
         text.chars()
-            .map(|ch| StyledChar { ch, fg: UI_FG })
+            .map(|ch| StyledChar {
+                ch,
+                fg: UI_FG,
+                bold: false,
+            })
             .collect()
     }
 
@@ -1046,7 +1089,7 @@ mod tests {
 
     /// Put `text` on screen and let the wipe settle.
     fn settle(wipe: &mut LineWipe, text: &str) {
-        wipe.set_target(styled(text), DETAIL_WIPE_SECONDS);
+        wipe.set_target(styled(text), LINE_WIPE_SECONDS);
     }
 
     #[test]
@@ -1057,10 +1100,10 @@ mod tests {
         wipe.set_target(styled("ABCDEF"), 0.0);
         assert_eq!(shown(&wipe), "abcdef", "the change must not jump");
 
-        wipe.set_target(styled("ABCDEF"), DETAIL_WIPE_SECONDS * 0.5);
+        wipe.set_target(styled("ABCDEF"), LINE_WIPE_SECONDS * 0.5);
         assert_eq!(shown(&wipe), "ABCdef");
 
-        wipe.set_target(styled("ABCDEF"), DETAIL_WIPE_SECONDS);
+        wipe.set_target(styled("ABCDEF"), LINE_WIPE_SECONDS);
         assert_eq!(shown(&wipe), "ABCDEF");
     }
 
@@ -1072,11 +1115,30 @@ mod tests {
         wipe.set_target(styled("abcdef"), 0.0);
         assert_eq!(shown(&wipe), "abc");
 
-        wipe.set_target(styled("abcdef"), DETAIL_WIPE_SECONDS * 0.75);
+        // Growth is spread across the whole wipe: the overlap is rewritten
+        // while the extra characters appear at the end.
+        wipe.set_target(styled("abcdef"), LINE_WIPE_SECONDS * 0.5);
         assert_eq!(shown(&wipe), "abcde");
 
-        wipe.set_target(styled("abcdef"), DETAIL_WIPE_SECONDS);
+        wipe.set_target(styled("abcdef"), LINE_WIPE_SECONDS);
         assert_eq!(shown(&wipe), "abcdef");
+    }
+
+    #[test]
+    fn growing_and_shrinking_move_at_the_same_rate() {
+        let mut grow = LineWipe::default();
+        settle(&mut grow, "abc");
+        let mut shrink = LineWipe::default();
+        settle(&mut shrink, "abcdef");
+
+        let step = LINE_WIPE_SECONDS * 0.5;
+        grow.set_target(styled("abcdef"), step);
+        shrink.set_target(styled("abc"), step);
+
+        let grown = grow.frame().len() - "abc".len();
+        let shrunk = "abcdef".len() - shrink.frame().len();
+        assert_eq!(grown, shrunk);
+        assert_eq!(grown, 2);
     }
 
     #[test]
@@ -1087,10 +1149,10 @@ mod tests {
         wipe.set_target(styled("xy"), 0.0);
         assert_eq!(shown(&wipe), "abcdef");
 
-        wipe.set_target(styled("xy"), DETAIL_WIPE_SECONDS * 0.5);
+        wipe.set_target(styled("xy"), LINE_WIPE_SECONDS * 0.5);
         assert_eq!(shown(&wipe), "xbcd");
 
-        wipe.set_target(styled("xy"), DETAIL_WIPE_SECONDS);
+        wipe.set_target(styled("xy"), LINE_WIPE_SECONDS);
         assert_eq!(shown(&wipe), "xy");
     }
 
@@ -1099,13 +1161,13 @@ mod tests {
         let mut wipe = LineWipe::default();
         settle(&mut wipe, "abcdef");
 
-        wipe.set_target(styled("ABCDEF"), DETAIL_WIPE_SECONDS * 0.5);
+        wipe.set_target(styled("ABCDEF"), LINE_WIPE_SECONDS * 0.5);
         assert_eq!(shown(&wipe), "ABCdef");
 
         wipe.set_target(styled("123456"), 0.0);
         assert_eq!(shown(&wipe), "ABCdef", "a second switch keeps the mix");
 
-        wipe.set_target(styled("123456"), DETAIL_WIPE_SECONDS);
+        wipe.set_target(styled("123456"), LINE_WIPE_SECONDS);
         assert_eq!(shown(&wipe), "123456");
     }
 }
