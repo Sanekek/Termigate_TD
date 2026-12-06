@@ -803,6 +803,32 @@ fn hub_nameplates_identify_every_building_and_its_state() {
 }
 
 #[test]
+fn hub_nameplates_clip_at_the_viewport_edge_during_camera_pans() {
+    let (cols, rows) = (100, 50);
+    let mut game = Game::new(cols, rows);
+    game.open_kingdom();
+    let workshop = CampaignBuilding::Workshop;
+    game.campaign.selected = Some(workshop);
+    let &(_, (tx, ty)) = game
+        .world
+        .kingdom_buildings
+        .iter()
+        .find(|&&(building, _)| building == workshop)
+        .unwrap();
+    game.pan_camera(tx * TILE - game.camera.0, ty * TILE - game.camera.1);
+
+    let mut sprites = load_all();
+    let mut screen = Screen::new(cols, rows);
+    let mut scene_screen = Screen::new_scaled(cols, rows, 2);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    let (row, col) = text_position(&screen, "WORKSHOP").unwrap();
+
+    game.pan_camera((col as i32 + 4) * 2, 0);
+    game.draw(&mut screen, &mut scene_screen, &mut sprites);
+    assert_eq!(text_position_on_row(&screen, row, "SHOP ◆"), Some(0));
+}
+
+#[test]
 fn hub_selection_and_hover_use_diamonds_instead_of_frames() {
     let (cols, rows) = (200, 60);
     let mut game = Game::new(cols, rows);

@@ -152,17 +152,43 @@ async function exercise(url, endless) {
     await wait('KINGDOM HUB');
     if (endless) {
       const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        ...viewport, deviceScaleFactor: 1.3, mobile: false,
+      for (const scale of [1, 0.9, 1, 1.3]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          ...viewport, deviceScaleFactor: scale, mobile: false,
+        });
+        await page.waitForFunction(scale => {
+          const text = document.querySelector('.termigate-overlay');
+          return Math.abs(devicePixelRatio - scale) < 0.001 &&
+            Math.abs(text.width / text.getBoundingClientRect().width - scale) < 0.01;
+        }, scale);
+        const { pixelWidth, pixelHeight, artBounds, textBounds } = await page.evaluate(() => {
+          const art = document.querySelector('.termigate-layer:not(.termigate-overlay)');
+          const text = document.querySelector('.termigate-overlay');
+          return {
+            pixelWidth: text.width / art.width,
+            pixelHeight: text.height / art.height,
+            artBounds: art.getBoundingClientRect().toJSON(),
+            textBounds: text.getBoundingClientRect().toJSON(),
+          };
+        });
+        assert(Number.isInteger(pixelWidth) && pixelWidth > 0, `expected integer pixel size at DPR ${scale}`);
+        assert.equal(pixelHeight, pixelWidth, `expected square game pixels at DPR ${scale}`);
+        assert.deepEqual(textBounds, artBounds, `expected aligned canvas layers at DPR ${scale}`);
+        await wait('KINGDOM HUB');
+      }
+      await wait('[war map]');
+      const point = await page.locator('.termigate-layer:not(.termigate-overlay)').evaluate(art => {
+        const bounds = art.getBoundingClientRect();
+        const cellWidth = bounds.width / art.width;
+        const cellHeight = bounds.height / (art.height / 2);
+        // The last row ends with "[war map] [bestiary]".
+        const offset = ' [bestiary]'.length + '[war map]'.length / 2;
+        return [bounds.right - offset * cellWidth, bounds.bottom - cellHeight / 2];
       });
-      await page.waitForFunction(() => {
-        const canvas = document.querySelector('.termigate-overlay');
-        return canvas && devicePixelRatio > 1 &&
-          Math.abs(canvas.width / canvas.getBoundingClientRect().width - devicePixelRatio) < 0.01;
-      });
-      await wait('KINGDOM HUB');
+      await page.mouse.click(...point);
+    } else {
+      await press('m');
     }
-    await press('m');
     await wait('[ Campaign ]');
     if (endless) {
       await clickLabel('[ Endless ]');

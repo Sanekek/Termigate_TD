@@ -66,12 +66,10 @@ class FramebufferRenderer {
   handleResize(cols, rows) {
     const dpr = window.devicePixelRatio;
     const width = Math.max(1, Math.floor(this.charSize.width * dpr));
-    // Each terminal cell contains two game pixels. Give both halves the same
-    // integer number of device pixels, including at fractional browser zoom.
-    const height = 2 * Math.max(1, Math.ceil(this.charSize.height * dpr / 2));
-    const previousCell = this.dimensions?.device.cell;
+    // Each terminal cell stacks two square game pixels.
+    const height = 2 * width;
     if (dpr === this.dpr && cols === this.cols && rows === this.rows &&
-        width === previousCell.width && height === previousCell.height) return;
+        width === this.dimensions.device.cell.width) return;
 
     this.dpr = dpr;
     const deviceCell = { width, height };
@@ -103,8 +101,10 @@ class FramebufferRenderer {
     this.screen.style.height = `${cssCanvas.height}px`;
 
     const { fontSize, fontFamily } = this.term.options;
-    this.regularFont = `400 ${fontSize * dpr}px ${fontFamily}`;
-    this.boldFont = `700 ${fontSize * dpr}px ${fontFamily}`;
+    const baseCellWidth = Math.max(1, Math.floor(this.charSize.width));
+    const deviceFontSize = fontSize * width / baseCellWidth;
+    this.regularFont = `400 ${deviceFontSize}px ${fontFamily}`;
+    this.boldFont = `700 ${deviceFontSize}px ${fontFamily}`;
     this.text.font = this.regularFont;
     const metrics = this.text.measureText('M');
     const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;

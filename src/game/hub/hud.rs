@@ -257,9 +257,7 @@ impl Game {
             let footprint_cells = building_tiles_w(building) * TILE / 2;
             let width = plate.chars().count().min(footprint_cells as usize);
             let left_cell = x.div_euclid(2);
-            let start = (left_cell + (footprint_cells - width as i32) / 2)
-                .clamp(0, self.viewport_cols.saturating_sub(1) as i32)
-                as usize;
+            let start = left_cell + (footprint_cells - width as i32) / 2;
             let (fg, bg) = if selected {
                 (UI_GOLD, NAMEPLATE_SELECTED_BG)
             } else if hovered {
@@ -273,10 +271,15 @@ impl Game {
             } else {
                 (UI_DIM, NAMEPLATE_BG)
             };
-            let available = self.viewport_cols.saturating_sub(start);
-            let clipped: String = plate.chars().take(available).collect();
+            let col = start.max(0) as usize;
+            let available = self.viewport_cols.saturating_sub(col);
+            let clipped: String = plate
+                .chars()
+                .skip(start.min(0).unsigned_abs() as usize)
+                .take(available)
+                .collect();
             if !clipped.trim().is_empty() {
-                fb.text(row as usize, start, &clipped, fg, bg);
+                fb.text(row as usize, col, &clipped, fg, bg);
             }
         }
     }
