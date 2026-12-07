@@ -1,6 +1,6 @@
 pkgbase = termigate-td
 	pkgdesc = Terminal tower defense game
-	pkgver = 0.3.0
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/Sanekek/Termigate_TD
 	arch = x86_64
@@ -8,7 +8,7 @@ pkgbase = termigate-td
 	makedepends = cargo
 	depends = glibc
 	depends = libgcc
-	source = termigate-td-0.3.0.tar.gz::https://github.com/Sanekek/Termigate_TD/archive/refs/tags/v0.3.tar.gz
-	sha256sums = 0c20da973267846a0ac232e2d7ee11bf087eb72d6e6c5203b2f81b6c37a9418d
+	source = termigate-td-0.4.0.tar.gz::https://github.com/Sanekek/Termigate_TD/archive/refs/tags/v0.4.tar.gz
+	sha256sums = c1f2fe2861e3f1d1f9a9d04017a49a8babca9e4cd30b1b71f0a36e63fef9af72
 
 pkgname = termigate-td
