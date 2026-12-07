@@ -2,7 +2,7 @@
 
 ## Opening the game
 
-Choose the download for your computer in the [README](../README.md#download-and-play). Open the extracted folder and keep its files together.
+Play the [browser version](https://sanekek.github.io/Termigate_TD/) or choose the download for your computer in the [README](../README.md#download-and-play). Open the extracted folder and keep its files together.
 
 - **Mac** — Double-click **Play Termigate TD.command**. If macOS blocks it and you trust the download, open **System Settings → Privacy & Security**, find the message about the blocked file, and choose **Open Anyway**. Then open the launcher again.
 - **Linux** — Double-click **termigate-td**. If your file manager cannot launch it, open a terminal in the extracted folder, type `./termigate-td`, and press **Enter**.

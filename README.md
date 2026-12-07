@@ -4,9 +4,11 @@
 
 Build towers, hold the gate, and upgrade your defenses between battles. Play through six campaign levels or see how long you can last on five Endless maps, using a mouse or keyboard.
 
-[Download and play](#download-and-play) · [Gameplay video](#gameplay-video) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
+[Play in your browser](https://sanekek.github.io/Termigate_TD/) · [Download and play](#download-and-play) · [Gameplay video](#gameplay-video) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
 
 ## Download and play
+
+Play the [browser version](https://sanekek.github.io/Termigate_TD/) without installing anything.
 
 [**Open the downloads page**](https://github.com/Sanekek/Termigate_TD/releases) to find prebuilt versions. When a release is available, open its **Assets** list, download the file for your computer, and extract it.
 
