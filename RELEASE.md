@@ -22,16 +22,16 @@ You can set `CHROMIUM_PATH` to an installed Chromium executable. The release hel
 From a clean, up-to-date `main` checkout:
 
 ```sh
-scripts/release.sh v4.1
+scripts/release.sh v0.5
 ```
 
-Use `v4.1` for Cargo version `4.1.0` or `v4.1.1` for a patch. The helper bumps Cargo.toml and Cargo.lock, checks formatting, runs the Rust tests, builds and smoke-tests native and browser packages, commits the version bump, and atomically pushes `main` and the tag. It watches the packaging run, checks all four draft assets, and prints the draft URL. The AUR recipe has its own source checksum and release cycle.
+Use `v0.5` for Cargo version `0.5.0` or `v0.5.1` for a patch. The helper bumps Cargo.toml and Cargo.lock, checks formatting, runs the Rust tests, builds and smoke-tests native and browser packages, commits the version bump, and atomically pushes `main` and the tag. It watches the packaging run, checks all four draft assets, and prints the draft URL. The AUR recipe has its own source checksum and release cycle.
 
 Review the generated notes and download the draft web asset. To play those exact files in a browser, run:
 
 ```sh
 preview=$(mktemp -d)
-gh release download v4.1 --pattern Termigate-TD-web.zip --dir "$preview"
+gh release download v0.5 --pattern Termigate-TD-web.zip --dir "$preview"
 unzip -q "$preview/Termigate-TD-web.zip" -d "$preview/Termigate_TD"
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$preview"
 ```
@@ -43,7 +43,7 @@ Open `http://127.0.0.1:8000/Termigate_TD/`. The game loads its assets over stati
 Click **Publish release** in GitHub, or use the same checkout and run:
 
 ```sh
-scripts/release.sh v4.1 --publish
+scripts/release.sh v0.5 --publish
 ```
 
 You can also pass `--publish` on the first invocation to publish immediately after the asset checks. The Pages workflow downloads the web asset identified by the publication event and checks its SHA-256 digest before deployment. The helper watches the deployment, compares the hosted files with the release zip, and prints the Pages URL. When publishing in the UI, the Actions run links to the deployed site.
