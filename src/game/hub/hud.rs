@@ -175,16 +175,17 @@ impl Game {
                     )
                 }
             } else if ready > 0 {
-                format!("Affordable upgrades  {ready}")
+                format!("Available upgrades  {ready}")
             } else {
                 "Clear a new battlefield or play Endless to earn peasants.".to_string()
             };
-            let banner_color =
-                if self.endless_result.is_some() || self.last_result.is_some() || ready > 0 {
-                    UI_GOLD
-                } else {
-                    UI_DIM
-                };
+            let banner_color = if self.endless_result.is_some() || self.last_result.is_some() {
+                UI_GOLD
+            } else if ready > 0 {
+                UI_FG
+            } else {
+                UI_DIM
+            };
             self.hub_text(fb, 1, &banner, banner_color);
         });
         fb.hud_group(Some(HudCorner::BottomLeft), |fb| {

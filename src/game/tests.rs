@@ -1244,7 +1244,8 @@ fn hub_hud_counts_purchased_tower_and_kingdom_upgrades() {
 
     game.draw_kingdom_ui(&mut screen);
     assert!(text_position_on_row(&screen, 0, "Upgrades 0/58").is_some());
-    assert!(text_position_on_row(&screen, 1, "Affordable upgrades").is_some());
+    let available_col = text_position_on_row(&screen, 1, "Available upgrades").unwrap();
+    assert_eq!(screen.tx[&(1, available_col)].fg, UI_FG);
 
     let building = CampaignBuilding::TrainingCamp;
     game.campaign.purchase_node(building, 0).unwrap();
