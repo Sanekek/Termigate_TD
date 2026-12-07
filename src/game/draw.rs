@@ -9,7 +9,7 @@ use crate::world::h2;
 
 use super::entities::*;
 use super::fx::*;
-use super::hub::MoteLayer;
+use super::hub::{MoteLayer, Wanderer};
 use super::pond::{
     color_value, BreezeRipples, LapFrame, PAD_COLORS, POND_PADDING, POND_PIXEL, RIPPLE_PERIOD,
     RIPPLE_TICKS, SURFACE_COLORS, WATER_COLORS, WATER_HZ,
@@ -732,6 +732,7 @@ impl Game {
         // 0=decor 1=tower 2=gate 3=enemy 4=defender 5=organ 6=particle
         // 7=wall 8=hub building 9=particle drawn in front at equal depth
         // 10=villager 11=intruder 12=hub sheep 13=hub wool particle
+        // 14=hub kikimora 15=hub boar/wolf
         let mut items = std::mem::take(&mut self.draw_items);
         items.clear();
         let mut n = 0u32;
@@ -781,6 +782,14 @@ impl Game {
             }
             for (index, particle) in self.hub_sheep.particles.iter().enumerate() {
                 items.push((particle.ground_y as i32, n, 13, index));
+                n += 1;
+            }
+            for (index, kikimora) in self.hub_kikimora.kikimoras.iter().enumerate() {
+                items.push((kikimora.feet_y(), n, 14, index));
+                n += 1;
+            }
+            for (index, beast) in self.hub_wild.beasts.iter().enumerate() {
+                items.push((beast.feet_y(), n, 15, index));
                 n += 1;
             }
         }
@@ -989,6 +998,12 @@ impl Game {
                 }
                 13 => {
                     draw_particle(fb, &self.hub_sheep.particles[*idx], clip, ox, oy, night);
+                }
+                14 => {
+                    self.draw_hub_kikimora_at(fb, sprites, *idx);
+                }
+                15 => {
+                    self.draw_hub_wild_at(fb, sprites, *idx);
                 }
                 _ => {}
             }
@@ -1461,6 +1476,61 @@ impl Game {
             self.clip,
         );
         let px = sp.get(frame, sheep.flip, self.night, false);
+        blit_sprite_pixels(fb, px, x0, y0, self.clip, false, |color| color);
+    }
+
+    fn draw_hub_kikimora_at(&self, fb: &mut Screen, sprites: &mut SpriteMap, index: usize) {
+        let kikimora = &self.hub_kikimora.kikimoras[index];
+        self.draw_hub_wanderer_at(fb, sprites, "kikimora", kikimora.frame(2), kikimora);
+    }
+
+    fn draw_hub_wild_at(&self, fb: &mut Screen, sprites: &mut SpriteMap, index: usize) {
+        let beast = &self.hub_wild.beasts[index];
+        let kind = self.hub_wild.kind(index);
+        self.draw_hub_wanderer_at(
+            fb,
+            sprites,
+            kind.sprite_name(),
+            beast.frame(kind.frames()),
+            beast,
+        );
+    }
+
+    fn draw_hub_wanderer_at(
+        &self,
+        fb: &mut Screen,
+        sprites: &mut SpriteMap,
+        sprite_name: &'static str,
+        frame: usize,
+        wanderer: &Wanderer,
+    ) {
+        let sp = sprites.get_mut(sprite_name).unwrap();
+        let scale = fb.coord_scale;
+        let spw = sp.w * scale;
+        let sph = sp.h * scale;
+        let x = self.ox + wanderer.x.round() as i32;
+        let yb = self.oy + wanderer.feet_y();
+        let y0 = yb - sph + 1;
+        let x0 = x - spw / 2;
+        if x0 >= self.clip.x1
+            || y0 >= self.clip.y1
+            || x0 + spw <= self.clip.x0
+            || y0 + sph <= self.clip.y0
+        {
+            return;
+        }
+        let shadow_left = x0.div_euclid(scale) + 1;
+        let shadow_top = y0.div_euclid(scale) + sp.h - 1;
+        let shadow_brightness = 1.0 - 0.30 * if self.night { 0.5 } else { 1.0 };
+        shade_enemy_shadow(
+            fb,
+            shadow_left,
+            shadow_top,
+            sp.w - 2,
+            shadow_brightness,
+            self.clip,
+        );
+        let px = sp.get(frame, wanderer.flip, self.night, false);
         blit_sprite_pixels(fb, px, x0, y0, self.clip, false, |color| color);
     }
 

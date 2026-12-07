@@ -5,9 +5,11 @@ mod focus;
 mod fountain;
 mod geometry;
 mod hud;
+mod kikimora;
 mod menu_draw;
 mod menu_layout;
 mod menu_state;
+mod roam;
 mod scene;
 mod selection;
 mod sheep;
@@ -15,11 +17,15 @@ mod sheep;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod wild;
 
+pub(in crate::game) use kikimora::KikimoraRoamers;
 pub(crate) use menu_state::HubUpgradeMenuState;
+pub(in crate::game) use roam::Wanderer;
 pub(crate) use selection::HubTarget;
 pub(super) use selection::{MoteLayer, SelectionFade};
 pub(in crate::game) use sheep::SheepFlock;
+pub(in crate::game) use wild::WildRoamers;
 
 use crate::campaign::CampaignBuilding;
 

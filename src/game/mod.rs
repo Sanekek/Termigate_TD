@@ -303,6 +303,8 @@ pub struct Game {
     pub fx: Vec<Fx>,
     villagers: villagers::Villagers,
     hub_sheep: hub::SheepFlock,
+    hub_kikimora: hub::KikimoraRoamers,
+    hub_wild: hub::WildRoamers,
     fireflies: fireflies::Fireflies,
     pub cloud: Vec<(f32, f32, f32)>,
     pub organs: Vec<Organ>,
@@ -347,9 +349,13 @@ impl Game {
         let villagers = villagers::Villagers::new(&world, BASE_LIVES, 731);
         let kingdom_world = World::kingdom();
         let hub_sheep = hub::SheepFlock::new(&kingdom_world, 0x54ee_9001);
+        let hub_kikimora = hub::KikimoraRoamers::new(&kingdom_world, 0x4b1c_1a01);
+        let hub_wild = hub::WildRoamers::new(&kingdom_world, 0xb04a_5701);
         let mut g = Game {
             villagers,
             hub_sheep,
+            hub_kikimora,
+            hub_wild,
             t: 0.0,
             night: false,
             paused: false,
