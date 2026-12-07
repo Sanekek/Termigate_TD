@@ -3,11 +3,15 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './fonts.css';
 import './quit-menu.css';
+import './save-warning.css';
 import init, { BrowserGame, BrowserSaveAction } from '../pkg/termigate_td.js';
 import { installFramebuffer } from './framebuffer.js';
 
 const host = document.querySelector('#terminal');
 const status = document.querySelector('#status');
+const saveWarning = document.querySelector('#save-warning');
+const saveDownload = document.querySelector('#save-download');
+const quitSaveWarning = document.querySelector('#quit-save-warning');
 const fontFamily = '"Termigate Mono"';
 const fontSize = 14;
 const deadlineToleranceMs = 0.5;
@@ -43,7 +47,10 @@ function downloadSave(text) {
   const link = document.createElement('a');
   link.href = url;
   link.download = 'termigate-td-progress.txt';
+  // Safari can ignore a programmatic click on a detached anchor.
+  document.body.append(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -53,11 +60,13 @@ async function play() {
     document.fonts.load(`400 ${fontSize}px ${fontFamily}`),
     document.fonts.load(`700 ${fontSize}px ${fontFamily}`),
   ]);
-  const screenReaderMode = new URLSearchParams(location.search).get('a11y') === '1';
+  // xterm's screen-reader buffer is the browser smoke test's text oracle.
+  // This is a test-only hook, not a supported accessibility mode.
+  const textMirror = new URLSearchParams(location.search).get('test-text') === '1';
   const term = new Terminal({
     fontFamily, fontSize, scrollback: 0,
     customGlyphs: true, lineHeight: 1, letterSpacing: 0,
-    screenReaderMode,
+    screenReaderMode: textMirror,
     theme: { background: '#101010' },
   });
   const fit = new FitAddon();
@@ -81,7 +90,8 @@ async function play() {
   const { signal } = listeners;
   let running = true;
   let choosingSave = false;
-  let accessibilityWritePending = false;
+  let saveFailed = false;
+  let textWritePending = false;
   let needsFit = false;
   let dpr = window.devicePixelRatio;
   let lastFrame;
@@ -90,6 +100,17 @@ async function play() {
   let request;
 
   const requestFit = () => { needsFit = true; };
+  // Rust records failed browser-storage writes (private mode, blocked site
+  // data, quota). Keep the warning in sync instead of losing progress silently.
+  function syncSaveWarning() {
+    const failed = game.save_failed();
+    if (failed === saveFailed) return;
+    saveFailed = failed;
+    saveWarning.hidden = !failed;
+    if (failed) {
+      console.warn('Termigate TD: browser storage is blocked or full; progress is not being saved.');
+    }
+  }
   const observer = new ResizeObserver(requestFit);
   observer.observe(host);
   window.visualViewport?.addEventListener('resize', requestFit, { signal });
@@ -104,9 +125,13 @@ async function play() {
     observer.disconnect();
     listeners.abort();
     game.finish();
+    // `finish` performs the final save, so check the result before freeing.
+    const exitSaveFailed = game.save_failed();
     game.free();
     term.dispose();
     host.replaceChildren();
+    saveWarning.hidden = true;
+    quitSaveWarning.hidden = !exitSaveFailed;
   }
 
   host.addEventListener('webglcontextlost', () => {
@@ -121,6 +146,12 @@ async function play() {
     choosingSave = false;
     if (running) term.focus();
   }
+
+  saveDownload.addEventListener('click', () => {
+    if (!running) return;
+    downloadSave(game.export_save());
+    term.focus();
+  }, { signal });
 
   fileInput.addEventListener('cancel', closeFilePicker, { signal });
   fileInput.addEventListener('change', async () => {
@@ -180,18 +211,19 @@ async function play() {
     const glyphs = new Uint32Array(memory.buffer, pointer + pixelBytes, game.frame_words() - pixelWords);
     renderer.draw(pixels, glyphs);
 
-    // Only screen readers need a terminal buffer. Keep its diffs in order
-    // without letting the asynchronous parser hold up a visual frame.
-    if (screenReaderMode && !accessibilityWritePending) {
-      const bytes = terminalDiff(game.accessibility_frame());
+    // Keep the test-only text mirror in order without letting the
+    // asynchronous parser hold up a visual frame.
+    if (textMirror && !textWritePending) {
+      const bytes = terminalDiff(game.mirror_frame());
       if (bytes.length) {
-        accessibilityWritePending = true;
-        term.write(bytes, () => { accessibilityWritePending = false; });
+        textWritePending = true;
+        term.write(bytes, () => { textWritePending = false; });
       }
     }
   }
 
   function advance(now) {
+    syncSaveWarning();
     const cap = game.fps_limit();
     const period = cap > 0 ? 1000 / cap : 0;
     if (period !== framePeriod || nextFrame === undefined) {
@@ -204,7 +236,7 @@ async function play() {
       // Skip missed presentation deadlines while retaining their elapsed time.
       nextFrame += (1 + Math.floor((due - nextFrame) / period)) * period;
     }
-    if (needsFit && !accessibilityWritePending) {
+    if (needsFit && !textWritePending) {
       renderer.handleDevicePixelRatioChange();
       fit.fit();
       game.resize(term.cols, term.rows);

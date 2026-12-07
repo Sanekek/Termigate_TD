@@ -2,7 +2,7 @@ const boldBit = 1 << 21;
 
 export function installFramebuffer(term) {
   // xterm 6 has no public renderer registration API. Keep that integration
-  // here so the existing fit, input, and accessibility APIs work.
+  // here so the existing fit and input APIs keep working.
   const { _renderService, _charSizeService, screenElement } = term._core;
   const renderer = new FramebufferRenderer(term, screenElement, _charSizeService);
   _renderService.setRenderer(renderer);

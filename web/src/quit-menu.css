@@ -59,6 +59,12 @@
   visibility: visible;
 }
 
+.quit-save-warning {
+  margin: 0.75rem 0 0;
+  color: #ff9e85;
+  font-size: 0.8125rem;
+}
+
 .quit-shortcuts {
   display: flex;
   flex-wrap: wrap;

@@ -143,6 +143,16 @@ pub(crate) fn export_to(path: &Path, progress: &SavedProgress) -> io::Result<()>
 const STORAGE_KEY: &str = "termigate-td.progress";
 
 #[cfg(target_arch = "wasm32")]
+const STORAGE_PROBE_KEY: &str = "termigate-td.storage-probe";
+
+/// True while the latest browser-storage write (or the startup probe) failed.
+/// `save_failed()` is polled by the web frontend so it can warn a player whose
+/// progress is not being saved, for example in private browsing or when site
+/// data is blocked.
+#[cfg(target_arch = "wasm32")]
+static SAVE_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_arch = "wasm32")]
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
@@ -153,18 +163,48 @@ pub fn load() -> Option<SavedProgress> {
     parse(&text).ok()
 }
 
+/// Check that browser storage can actually be written before the game starts.
+/// Merely opening `localStorage` is not enough: private modes can expose the
+/// object while rejecting every write. The probe uses its own key so a real
+/// save is never touched.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn check_storage() -> bool {
+    let writable = match storage() {
+        Some(store) => {
+            let wrote = store.set_item(STORAGE_PROBE_KEY, "1").is_ok();
+            if wrote {
+                let _ = store.remove_item(STORAGE_PROBE_KEY);
+            }
+            wrote
+        }
+        None => false,
+    };
+    SAVE_FAILED.store(!writable, std::sync::atomic::Ordering::Relaxed);
+    writable
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn save_failed() -> bool {
+    SAVE_FAILED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[cfg(target_arch = "wasm32")]
 pub fn save(progress: &SavedProgress) {
+    // Failures are recorded in `persist` so the web frontend can surface them;
+    // the game itself keeps running with in-memory progress.
     let _ = persist(progress);
 }
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn persist(progress: &SavedProgress) -> io::Result<()> {
     let unavailable = || io::Error::other("could not write to browser storage");
-    storage()
-        .ok_or_else(unavailable)?
-        .set_item(STORAGE_KEY, &encode(progress))
-        .map_err(|_| unavailable())
+    let result = storage().ok_or_else(unavailable).and_then(|store| {
+        store
+            .set_item(STORAGE_KEY, &encode(progress))
+            .map_err(|_| unavailable())
+    });
+    SAVE_FAILED.store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+    result
 }
 
 pub(crate) fn decode_import(text: &str) -> io::Result<SavedProgress> {

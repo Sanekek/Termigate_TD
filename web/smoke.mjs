@@ -122,7 +122,9 @@ async function exercise(url, endless) {
       assert.equal(await quitMenu.getByRole('button').count(), 1);
       assert(await restart.evaluate(el => el === document.activeElement));
     }
-    await page.goto(url + '?a11y=1');
+    // `test-text` mirrors the rendered frame into xterm's text buffer so the
+    // assertions below can read labels. It is a test-only hook.
+    await page.goto(url + '?test-text=1');
     await accelerateIntro();
     await wait(/TERMIGATE_TD.*Peasants/);
     const hasWebgl = await page.locator('.xterm-screen > canvas').evaluateAll(
@@ -139,6 +141,8 @@ async function exercise(url, endless) {
     assert.match(saved, /currency=49\n/);
     assert.match(saved, /cleared=1\n/);
     assert.match(saved, /show_enemy_hp=0\n/);
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('#save-warning').isHidden(), true);
     await page.reload();
     await accelerateIntro();
     await wait(/TERMIGATE_TD.*Peasants/);
@@ -309,8 +313,16 @@ async function exercise(url, endless) {
       await press('ArrowUp');
       await wait('▶ Download save');
       assert.equal(await download(), progress);
+
+      // The blocked-storage banner offers a way to keep progress.
+      await page.locator('#save-warning').waitFor({ state: 'visible' });
+      const pending = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download save' }).click();
+      assert.equal((await pending).suggestedFilename(), 'termigate-td-progress.txt');
+
       await press('Control+c');
       await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+      await page.locator('#quit-save-warning').waitFor({ state: 'visible' });
     }
     assert.deepEqual(errors, []);
   } finally {
@@ -331,6 +343,7 @@ async function checkRendererFailure(url, disabled) {
     } else {
       await page.locator('#status').waitFor({ state: 'hidden' });
       assert.equal(await page.locator('.xterm-accessibility-tree').count(), 0);
+      assert.equal(await page.locator('#save-warning').isHidden(), true);
       const lost = await page.locator('.xterm-screen > canvas').evaluateAll(canvases => {
         const gl = canvases.map(canvas => canvas.getContext('webgl2')).find(Boolean);
         const extension = gl?.getExtension('WEBGL_lose_context');

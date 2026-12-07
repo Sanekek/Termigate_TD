@@ -737,8 +737,9 @@ impl Game {
         self.gold += self.campaign_bonuses.kingdom.starting_gold;
     }
 
-    /// Persist campaign progress and player preferences. Save failures are
-    /// intentionally silent; the game keeps running with in-memory state.
+    /// Persist campaign progress and player preferences. Failures never stop
+    /// the game; the browser build records them so the web frontend can warn
+    /// that progress is only held in memory.
     pub fn save_progress(&self) {
         // Unit tests exercise `save` directly and must never touch the real
         // player save. Set TERMIGATE_TD_SAVE to opt a test into persistence.

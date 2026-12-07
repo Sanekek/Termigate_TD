@@ -43,6 +43,12 @@ impl BrowserGame {
         self.session.fps_limit()
     }
 
+    /// True while browser storage is rejecting writes. The web frontend keeps
+    /// a warning visible instead of letting progress disappear silently.
+    pub fn save_failed(&self) -> bool {
+        crate::save::save_failed()
+    }
+
     /// Return the byte offset of a borrowed WASM buffer. It contains the
     /// logical RGBA pixels followed by [cell index, glyph + bold flag, RGB]
     /// triples. Read it before calling any other game methods that allocate.
@@ -75,10 +81,12 @@ impl BrowserGame {
         self.frame.len()
     }
 
-    pub fn accessibility_frame(&mut self) -> Vec<u8> {
+    /// Mirror the rendered frame into terminal text for the browser smoke
+    /// test's text oracle. This is a test hook, not an accessibility feature.
+    pub fn mirror_frame(&mut self) -> Vec<u8> {
         let mut output = Vec::new();
         self.session
-            .present_terminal(&mut output)
+            .present_mirror(&mut output)
             .expect("writing to memory");
         output
     }

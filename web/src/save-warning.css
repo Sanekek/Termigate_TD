@@ -1,0 +1,37 @@
+#save-warning {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.75rem;
+  background: #3a1d22;
+  border-bottom: 1px solid #efc576;
+  color: #f1e5c9;
+  font: 0.8125rem/1.4 system-ui, sans-serif;
+}
+
+/* The author display rule above would otherwise override [hidden]. */
+#save-warning[hidden] {
+  display: none;
+}
+
+#save-warning span {
+  flex: 1;
+}
+
+#save-download {
+  flex: none;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid #efc576;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#save-download:hover,
+#save-download:focus-visible {
+  background: #efc576;
+  color: #100d18;
+}

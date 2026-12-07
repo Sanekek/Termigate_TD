@@ -61,9 +61,9 @@ To play Endless, open the War Map and press **Tab** to switch modes, or click **
 
 In Campaign, **Auto-wave On** starts each wave after the first as soon as the previous wave finishes spawning and awards the full early-start gold bonus. **Off** gives you a countdown after each wave finishes spawning. The next wave starts at zero, or you can press **E** or click the wave bar to start it early and earn gold for the remaining time.
 
-Open **Settings** from the in-game menu to toggle unit HP text, change the frame-rate limit, or reset campaign progress. Progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
+Open **Settings** from the in-game menu to toggle unit HP text, change the frame-rate limit, or reset campaign progress. In the terminal edition, progress and settings are saved in `~/.local/share/termigate-td/progress.txt` by default. If `XDG_DATA_HOME` is set, the game uses that directory in place of `~/.local/share`. Set `TERMIGATE_TD_SAVE` to use a different file.
 
-Open **Saves** from the game menu in the Kingdom Hub or in battle. **Download save** exports your campaign progress and preferences to a file you can move between the terminal and browser editions. In the terminal, enter a new file path or press **Enter** to use `termigate-td-progress.txt` in the working directory. The web edition uses your browser's downloads.
+Open **Saves** from the game menu in the Kingdom Hub or in battle. **Download save** exports your campaign progress and preferences to a file you can move between the terminal and browser editions. In the terminal, enter a new file path or press **Enter** to use `termigate-td-progress.txt` in the working directory. The web edition uses your browser's downloads and stores progress in that site's localStorage. If your browser blocks storage, the game shows a warning and you can use **Download save** to keep a copy.
 
 Choose **Import save** and enter the file path in the terminal or select the file in the browser. Confirm **Replace save** to apply it immediately and return to the Kingdom Hub. Importing replaces your current progress and settings and ends any active run.
 

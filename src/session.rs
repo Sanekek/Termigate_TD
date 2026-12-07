@@ -25,6 +25,10 @@ pub struct Session {
 
 impl Session {
     pub fn new(cols: usize, rows: usize, level: Option<usize>, fps_override: Option<f64>) -> Self {
+        // Probe browser storage up front: loading and saving share it, and the
+        // web frontend warns immediately when writes are rejected.
+        #[cfg(target_arch = "wasm32")]
+        save::check_storage();
         let mut game = Game::new(cols, rows);
         game.load_progress();
         match level {
@@ -144,8 +148,10 @@ impl Session {
         &self.screen
     }
 
+    /// Render the visible frame into terminal bytes for the browser test
+    /// mirror. This is a test hook, not an accessibility feature.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn present_terminal(&mut self, out: &mut impl Write) -> io::Result<()> {
+    pub(crate) fn present_mirror(&mut self, out: &mut impl Write) -> io::Result<()> {
         self.screen.present(out)
     }
 
