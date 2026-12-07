@@ -68,7 +68,7 @@ class FramebufferRenderer {
     const width = Math.max(1, Math.floor(this.charSize.width * dpr));
     // Each terminal cell stacks two square game pixels.
     const height = 2 * width;
-    if (dpr === this.dpr && cols === this.cols && rows === this.rows &&
+    if (this.dimensions && dpr === this.dpr && cols === this.cols && rows === this.rows &&
         width === this.dimensions.device.cell.width) return;
 
     this.dpr = dpr;
@@ -107,13 +107,20 @@ class FramebufferRenderer {
     this.boldFont = `700 ${deviceFontSize}px ${fontFamily}`;
     this.text.font = this.regularFont;
     const metrics = this.text.measureText('M');
-    const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;
-    const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent;
+    // Fall back to typical font proportions when a browser exposes neither
+    // bounding-box metric, so the baseline never becomes NaN.
+    const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent ?? deviceFontSize * 0.8;
+    const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent ?? deviceFontSize * 0.2;
     this.baseline = Math.round((height + ascent - descent) / 2);
   }
 
   draw(pixels, glyphs) {
     const { cols, rows, gl } = this;
+    // Ladybird drops the read-framebuffer binding when the canvas drawing
+    // buffer is resized, so re-bind every frame instead of trusting the
+    // binding made in the constructor.
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.framebuffer);
     gl.texSubImage2D(
       gl.TEXTURE_2D, 0, 0, 0, cols, rows * 2, gl.RGBA, gl.UNSIGNED_BYTE, pixels,
     );

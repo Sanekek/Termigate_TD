@@ -261,7 +261,8 @@ async function exercise(url, endless) {
       assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
 
       const imported = original.replace('show_enemy_hp=0', 'show_enemy_hp=1');
-      await upload(imported);
+      // A byte-order mark from a Windows editor must not invalidate a save.
+      await upload(`\uFEFF${imported}`);
       await wait('Import this save?');
       await wait('▶ Cancel');
       await press('Enter');

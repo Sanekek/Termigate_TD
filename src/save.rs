@@ -304,6 +304,8 @@ pub fn load_from(path: &Path) -> io::Result<SavedProgress> {
 }
 
 fn parse(text: &str) -> io::Result<SavedProgress> {
+    // Saves edited in Windows editors may start with a UTF-8 byte-order mark.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     // Saves predating the tutorial belong to returning players.
     let mut progress = SavedProgress {
         tutorial_seen: true,
@@ -451,6 +453,15 @@ mod tests {
         let roundtrip = decode_import(&encode(&progress)).unwrap();
         assert_eq!(roundtrip.campaign.currency, 49);
         assert_eq!(roundtrip.campaign.cleared, 1);
+    }
+
+    #[test]
+    fn byte_order_mark_is_ignored() {
+        let text = "\u{feff}version=2\ncurrency=10\ncleared=1\n";
+        let progress = parse(text).unwrap();
+        assert_eq!(progress.campaign.currency, 10);
+        assert_eq!(progress.campaign.cleared, 1);
+        assert!(decode_import(text).is_ok());
     }
 
     #[test]

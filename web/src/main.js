@@ -90,6 +90,7 @@ async function play() {
   const { signal } = listeners;
   let running = true;
   let choosingSave = false;
+  let filePickerTimer;
   let saveFailed = false;
   let textWritePending = false;
   let needsFit = false;
@@ -115,11 +116,18 @@ async function play() {
   observer.observe(host);
   window.visualViewport?.addEventListener('resize', requestFit, { signal });
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && choosingSave) closeFilePicker();
     nextFrame = undefined;
     lastFrame = undefined;
   }, { signal });
+  // Some browsers and webviews never fire `cancel` for a dismissed file
+  // dialog. Regaining focus is the reliable signal that it closed.
+  window.addEventListener('focus', () => {
+    if (choosingSave) closeFilePicker();
+  }, { signal });
 
   function stop() {
+    if (!running) return;
     running = false;
     cancelAnimationFrame(request);
     observer.disconnect();
@@ -144,7 +152,16 @@ async function play() {
 
   function closeFilePicker() {
     choosingSave = false;
+    clearTimeout(filePickerTimer);
     if (running) term.focus();
+  }
+
+  function openFilePicker() {
+    choosingSave = true;
+    // Keep a fallback in case neither `change`, `cancel`, nor `focus` arrives.
+    clearTimeout(filePickerTimer);
+    filePickerTimer = setTimeout(closeFilePicker, 60000);
+    fileInput.click();
   }
 
   saveDownload.addEventListener('click', () => {
@@ -180,8 +197,7 @@ async function play() {
         downloadSave(game.export_save());
         break;
       case BrowserSaveAction.PickFile:
-        choosingSave = true;
-        fileInput.click();
+        openFilePicker();
         break;
     }
   };
