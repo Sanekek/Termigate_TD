@@ -54,4 +54,4 @@ You can also pass `--publish` on the first invocation to publish immediately aft
 - Run **Package Termigate TD → Run workflow** to rehearse all platform jobs. Tag pushes create drafts.
 - If local checks fail before the version commit, inspect the changes. Restore the two generated version edits before fixing the failure and retrying from a clean checkout.
 - After a push or a lost connection, repeat the same command at the tagged commit on `main`. The helper recognizes the existing tag and draft. For a failed CI job use `gh run rerun RUN_ID --failed` on the original run. After a packaging retry, review any replaced asset.
-- For a Pages failure, fix the reported deployment configuration and rerun the failed Pages jobs. The workflow reuses the publication event and asset ID. If a released archive itself needs a fix, ship a new version.
+- For a Pages failure, fix the reported deployment configuration and rerun the failed Pages jobs. To deploy a published release manually, run **Deploy released browser game** with its tag; the workflow verifies the archive digest before deployment. If a released archive itself needs a fix, ship a new version.

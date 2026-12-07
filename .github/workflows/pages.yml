@@ -1,8 +1,14 @@
 name: Deploy released browser game
-run-name: Deploy ${{ github.event.release.tag_name }}
+run-name: Deploy ${{ github.event.release.tag_name || inputs.tag }}
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to deploy
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -20,9 +26,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
         run: |
-          asset=$(jq -ec '[.release.assets[] | select(.name == "Termigate-TD-web.zip")] |
-            select(length == 1) | first' "$GITHUB_EVENT_PATH")
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            release=$(jq -ec '.release' "$GITHUB_EVENT_PATH")
+            TAG=$(jq -er '.tag_name' <<< "$release")
+          else
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
+              echo "Invalid release tag: $TAG" >&2
+              exit 1
+            }
+            release=$(gh api "repos/{owner}/{repo}/releases/tags/$TAG")
+            [[ $(jq -er '.tag_name' <<< "$release") == "$TAG" ]]
+          fi
+          asset=$(jq -ec '[.assets[] | select(.name == "Termigate-TD-web.zip")] |
+            select(length == 1) | first' <<< "$release")
           id=$(jq -er '.id | numbers' <<< "$asset")
           digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$asset")
           gh api "repos/{owner}/{repo}/releases/assets/$id" -H 'Accept: application/octet-stream' > game.zip
