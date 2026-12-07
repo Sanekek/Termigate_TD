@@ -12,7 +12,7 @@ use super::fx::*;
 use super::{
     in_tower_range, Game, BARRACKS_RECHARGE, BEAR_SLEEP_DAMAGE_MULT, CATAPULT_SPLASH_VISUAL_SCALE,
     DEFENDER_ATTACK_CD, DEFENDER_DAMAGE, DEFENDER_DEPLOY_SPEED, DEFENDER_RANGE,
-    DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE, SPLASH_HEIGHT_RATIO,
+    DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE,
 };
 
 struct Candidate {
@@ -864,7 +864,7 @@ impl Game {
                     let mut rng = Rng::new(lx.to_bits() as u64);
                     // The debris cloud uses the same vertical squash as the
                     // splash so it cannot spill past the elliptical rim.
-                    let vsquash = SPLASH_HEIGHT_RATIO;
+                    let vsquash = GROUND_VERTICAL_RATIO;
                     for _ in 0..18 {
                         let a = rng.next_f32() * TAU;
                         let v = 34.0 * (0.3 + rng.next_f32() * 0.7);
@@ -913,7 +913,7 @@ impl Game {
                         r1: splash_radius * CATAPULT_SPLASH_VISUAL_SCALE,
                         // Match the squashed splash so the ring covers exactly
                         // the area that deals damage.
-                        ry_scale: SPLASH_HEIGHT_RATIO,
+                        ry_scale: GROUND_VERTICAL_RATIO,
                         cols: vec![0xe2d5b7, 0x9b8c75],
                         life: 0.4,
                         age: 0.0,

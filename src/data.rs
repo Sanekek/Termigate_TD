@@ -666,3 +666,8 @@ pub const UI_GREEN: u32 = 0xacce82;
 pub const UI_CYAN: u32 = 0x91d7ce;
 
 pub const TILE: i32 = 16;
+
+/// How much shorter the battlefield's vertical axis is than its horizontal
+/// axis. Tower ranges, boulder splashes, and vertical travel all use this so
+/// gameplay areas and the ellipses drawn for them stay proportional.
+pub const GROUND_VERTICAL_RATIO: f32 = 0.8;

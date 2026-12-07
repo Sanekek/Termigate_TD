@@ -6,12 +6,11 @@ use super::{
     BEAR_SLEEP_INTERVAL, BLOOD_NECROTIC_COLS, DEFENDER_ATTACK_CD, DEFENDER_DAMAGE, DEFENDER_HP,
     DEFENDER_REGEN_DELAY, DEFENDER_REGEN_RATE, ERYMANTHIAN_BOAR_ENRAGE_HP_FRACTION,
     ERYMANTHIAN_BOAR_ENRAGE_SPEED_MULT, GHOST_OPACITY, PURCHASE_FLASH_DURATION,
-    TOWER_RANGE_HEIGHT_RATIO,
 };
 use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{
-    EnemyKind, TowerKind, MAX_TOWER_LEVEL, ORDER, TILE, TORDER, UI_BG, UI_CYAN, UI_DIM, UI_FG,
-    UI_GATE, UI_GOLD, UI_GREEN, UI_LOCKED, UI_RED, UI_SELECT, UI_SPAWN,
+    EnemyKind, TowerKind, GROUND_VERTICAL_RATIO, MAX_TOWER_LEVEL, ORDER, TILE, TORDER, UI_BG,
+    UI_CYAN, UI_DIM, UI_FG, UI_GATE, UI_GOLD, UI_GREEN, UI_LOCKED, UI_RED, UI_SELECT, UI_SPAWN,
 };
 use crate::gfx::{mix_colors, shade_color, Clip, Screen};
 use crate::sprites::{load_all, Px};
@@ -2513,12 +2512,16 @@ fn enemy_health_tint_scales_from_zero_to_twenty_percent() {
 }
 
 #[test]
-fn tower_range_is_elliptical_with_three_quarter_vertical_radius() {
+fn tower_range_is_elliptical_with_a_squashed_vertical_radius() {
     assert!(in_tower_range(100.0, 0.0, 100.0));
-    assert!(in_tower_range(0.0, 75.0, 100.0));
-    assert!(!in_tower_range(0.0, 76.0, 100.0));
+    assert!(in_tower_range(0.0, 100.0 * GROUND_VERTICAL_RATIO, 100.0));
+    assert!(!in_tower_range(
+        0.0,
+        100.0 * GROUND_VERTICAL_RATIO + 1.0,
+        100.0
+    ));
     assert!(!in_tower_range(80.0, 60.0, 100.0));
-    assert_eq!(TOWER_RANGE_HEIGHT_RATIO, 0.75);
+    assert_eq!(GROUND_VERTICAL_RATIO, 0.8);
 }
 
 #[test]
@@ -4446,7 +4449,7 @@ fn tower_hud_shows_bracketed_keys_and_colored_stats_with_cost_first() {
         ],
         &[
             ("cost 105g", 5, UI_GOLD),
-            ("1 defender", 0, UI_CYAN),
+            ("defender 1", 9, UI_CYAN),
             ("respawn 15s", 8, UI_GREEN),
         ],
         &[
@@ -5638,9 +5641,14 @@ fn heavy_impact_boosts_damage_only_in_the_inner_third_of_the_blast() {
     ] {
         game.enemies.clear();
         push_enemy(&mut game, EnemyKind::Wolf, 10.0, 100.0, 100.0, 100.0, 1);
-        // A vertical offset of 15 is exactly 20 units in the splash ellipse.
-        push_enemy(&mut game, EnemyKind::Wolf, 10.0, 100.0, 100.0, 115.0, 2);
-        push_enemy(&mut game, EnemyKind::Wolf, 10.0, 100.0, 100.0, 115.75, 3);
+        // Place one target exactly on the inner-third rim and one just beyond
+        // it, letting the shared vertical ratio define the offsets.
+        let splash_radius = 60.0;
+        let inner_radius = splash_radius / 3.0;
+        let inner_y = 100.0 + inner_radius * GROUND_VERTICAL_RATIO;
+        let outer_y = 100.0 + (inner_radius + 1.0) * GROUND_VERTICAL_RATIO;
+        push_enemy(&mut game, EnemyKind::Wolf, 10.0, 100.0, 100.0, inner_y, 2);
+        push_enemy(&mut game, EnemyKind::Wolf, 10.0, 100.0, 100.0, outer_y, 3);
         push_enemy(&mut game, EnemyKind::Harpy, 20.0, 100.0, 100.0, 100.0, 4);
         game.projs.push(super::Projectile::Boulder {
             x0: 100.0,
@@ -5944,7 +5952,7 @@ fn catapult_impact_ring_sits_just_inside_the_damage_radius() {
         "the impact ring must stay close to the splash radius, got {ring}"
     );
     assert!(
-        (ry_scale - super::SPLASH_HEIGHT_RATIO).abs() < 0.001,
+        (ry_scale - GROUND_VERTICAL_RATIO).abs() < 0.001,
         "the impact ring must be squashed vertically like the splash"
     );
 }
@@ -5956,13 +5964,13 @@ fn boulder_splash_is_squashed_vertically_like_enemy_movement() {
     game.enemies.clear();
     let (lx, ly) = (200.0, 200.0);
     let radius = super::CATAPULT_SPLASH_RADIUS;
-    let ratio = super::SPLASH_HEIGHT_RATIO;
+    let ratio = GROUND_VERTICAL_RATIO;
 
     // 20 units sideways: inside the horizontal radius.
     push_enemy(&mut game, EnemyKind::Wolf, 10.0, 1000.0, lx + 20.0, ly, 1);
-    // 30 units down: 30 / 0.75 = 40, outside the squashed splash.
+    // 30 units down: 30 / 0.8 = 37.5, outside the squashed splash.
     push_enemy(&mut game, EnemyKind::Wolf, 10.0, 1000.0, lx, ly + 30.0, 2);
-    // 20 units down: 20 / 0.75 = 26.7, inside the squashed splash.
+    // 20 units down: 20 / 0.8 = 25, inside the squashed splash.
     push_enemy(&mut game, EnemyKind::Wolf, 10.0, 1000.0, lx, ly + 20.0, 3);
 
     game.projs.push(super::Projectile::Boulder {

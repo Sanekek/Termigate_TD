@@ -782,6 +782,7 @@ pub fn apply_light_with_opacity(
 #[cfg(test)]
 mod tests {
     use super::{ellipse_blended, ellipse_shade, shade_color, Clip, Screen};
+    use crate::data::GROUND_VERTICAL_RATIO;
 
     #[test]
     fn truecolor_output_encodes_both_colors_exactly() {
@@ -892,15 +893,16 @@ mod tests {
     }
 
     #[test]
-    fn tower_range_ellipse_is_three_quarters_as_tall_as_wide() {
+    fn tower_range_ellipse_matches_the_ground_vertical_ratio() {
         let mut screen = Screen::new(40, 30);
         screen.cur.fill(0);
+        let rx = 12.0;
         ellipse_blended(
             &mut screen,
             20,
             15,
-            12.0,
-            9.0,
+            rx,
+            rx * GROUND_VERTICAL_RATIO,
             0xffffff,
             1.0,
             Clip::full(40, 30),
@@ -925,7 +927,7 @@ mod tests {
 
         let width = max_x - min_x;
         let height = max_y - min_y;
-        assert!((width as f32 * 0.75 - height as f32).abs() <= 1.0);
+        assert!((width as f32 * GROUND_VERTICAL_RATIO - height as f32).abs() <= 1.0);
     }
 
     #[test]

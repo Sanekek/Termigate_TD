@@ -504,7 +504,7 @@ impl Game {
             let defenders = super::BARRACKS_BASE_GARRISON.to_string();
             let respawn = format!("{}s", super::BARRACKS_RECHARGE);
             stats_width += push_stat(&mut cells, "cost ", &cost, "", UI_GOLD);
-            stats_width += push_stat(&mut cells, "  ", &defenders, " defender", UI_CYAN);
+            stats_width += push_stat(&mut cells, "  defender ", &defenders, "", UI_CYAN);
             stats_width += push_stat(&mut cells, "  respawn ", &respawn, "", UI_GREEN);
         }
         push_styled(&mut cells, "  ", TOWER_DESCRIPTION_FG);

@@ -39,7 +39,7 @@ impl Default for SavedProgress {
             tutorial_seen: false,
             campaign: CampaignState::default(),
             show_enemy_hp: true,
-            auto: true,
+            auto: false,
             invert_scroll: false,
             fps_limit: crate::game::DEFAULT_FPS_LIMIT,
         }
@@ -434,6 +434,13 @@ mod tests {
         assert!(parse("version=2").unwrap().tutorial_seen);
         assert!(!parse("version=2\ntutorial_seen=0").unwrap().tutorial_seen);
         assert!(parse("version=2\ntutorial_seen=1").unwrap().tutorial_seen);
+    }
+
+    #[test]
+    fn auto_wave_defaults_off() {
+        assert!(!SavedProgress::default().auto);
+        assert!(!parse("version=2").unwrap().auto);
+        assert!(parse("version=2\nauto=1").unwrap().auto);
     }
 
     #[test]

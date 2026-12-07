@@ -69,12 +69,6 @@ const PURCHASE_FLASH_DURATION: f32 = 0.2;
 /// Seconds the tower popup takes to wipe open from its top edge.
 pub(crate) const TOWER_MENU_OPEN_SECONDS: f32 = 0.05;
 
-pub(in crate::game) const TOWER_RANGE_HEIGHT_RATIO: f32 = 0.75;
-/// Enemies advance along vertical path segments at three quarters of their
-/// horizontal speed, so the boulder's splash is squashed by the same ratio.
-/// This keeps the damage area proportional to the ground it can actually
-/// threaten instead of covering extra distance up and down.
-pub(in crate::game) const SPLASH_HEIGHT_RATIO: f32 = 0.75;
 /// A barracks starts with one defender and can be expanded by the Training
 /// Camp's Banner Guard upgrade.
 pub(in crate::game) const BARRACKS_BASE_GARRISON: usize = 1;
@@ -114,13 +108,13 @@ const MAP_WIDTH: i32 = 40;
 const MAP_HEIGHT: i32 = 20;
 
 pub(in crate::game) fn in_tower_range(dx: f32, dy: f32, range: f32) -> bool {
-    dx * dx + (dy / TOWER_RANGE_HEIGHT_RATIO).powi(2) <= range * range
+    dx * dx + (dy / GROUND_VERTICAL_RATIO).powi(2) <= range * range
 }
 
 /// Distance from a splash centre, normalised so the ellipse's rim is exactly
-/// `splash_radius`. The vertical axis is compressed by `SPLASH_HEIGHT_RATIO`.
+/// `splash_radius`. The vertical axis is compressed by `GROUND_VERTICAL_RATIO`.
 pub(in crate::game) fn splash_distance(dx: f32, dy: f32) -> f32 {
-    (dx * dx + (dy / SPLASH_HEIGHT_RATIO).powi(2)).sqrt()
+    (dx * dx + (dy / GROUND_VERTICAL_RATIO).powi(2)).sqrt()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -403,7 +397,7 @@ impl Game {
             placement_flash_until: 0.0,
             detail_wipe: ui::LineWipe::default(),
             hub_detail_wipe: ui::LineWipe::default(),
-            auto: true,
+            auto: false,
             show_enemy_hp: true,
             invert_scroll: false,
             fps_limit: DEFAULT_FPS_LIMIT,

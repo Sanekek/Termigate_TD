@@ -14,7 +14,7 @@ use super::pond::{
     color_value, BreezeRipples, LapFrame, PAD_COLORS, POND_PADDING, POND_PIXEL, RIPPLE_PERIOD,
     RIPPLE_TICKS, SURFACE_COLORS, WATER_COLORS, WATER_HZ,
 };
-use super::{Game, Scene, TOWER_RANGE_HEIGHT_RATIO};
+use super::{Game, Scene};
 
 const ENEMY_DAMAGE_TINT: u32 = 0x68222a;
 const PLACEMENT_OK: u32 = 0xfde6a0;
@@ -1938,7 +1938,7 @@ impl Game {
                             ox + key.0 * TILE + 8,
                             oy + key.1 * TILE + 8,
                             range,
-                            range * TOWER_RANGE_HEIGHT_RATIO,
+                            range * GROUND_VERTICAL_RATIO,
                             TOWER_HOVER_RANGE,
                             0.5,
                             clip,
@@ -1962,7 +1962,7 @@ impl Game {
                     x0 + 8,
                     y0 + 8,
                     range,
-                    range * TOWER_RANGE_HEIGHT_RATIO,
+                    range * GROUND_VERTICAL_RATIO,
                     TOWER_HOVER_RANGE,
                     0.5 * range_fade,
                     clip,
@@ -1996,7 +1996,7 @@ impl Game {
                     x0 + 8,
                     y0 + 8,
                     range,
-                    range * TOWER_RANGE_HEIGHT_RATIO,
+                    range * GROUND_VERTICAL_RATIO,
                     col,
                     0.5 * range_fade,
                     clip,

@@ -497,8 +497,8 @@ mod tests {
                                 0.0,
                             );
                             let dx = px - (x as f32 + 0.5) * crate::data::TILE as f32;
-                            let dy = (py - (y as f32 + 0.5) * crate::data::TILE as f32) / 0.75;
-                            if dx * dx + dy * dy < archer.rng * archer.rng {
+                            let dy = py - (y as f32 + 0.5) * crate::data::TILE as f32;
+                            if crate::game::in_tower_range(dx, dy, archer.rng) {
                                 score += 1;
                             }
                         }
