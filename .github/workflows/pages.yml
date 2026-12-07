@@ -1,40 +1,48 @@
-name: Deploy web version
-
+name: Deploy released browser game
+run-name: Deploy ${{ github.event.release.tag_name }}
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 concurrency:
   group: github-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  build:
-    permissions:
-      contents: read
-      pages: write
-    runs-on: ubuntu-latest
+  extract:
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Download the published asset and verify its digest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          asset=$(jq -ec '[.release.assets[] | select(.name == "Termigate-TD-web.zip")] |
+            select(length == 1) | first' "$GITHUB_EVENT_PATH")
+          id=$(jq -er '.id | numbers' <<< "$asset")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$asset")
+          gh api "repos/{owner}/{repo}/releases/assets/$id" -H 'Accept: application/octet-stream' > game.zip
+          echo "${digest#sha256:}  game.zip" | sha256sum --check
+          unzip -q game.zip -d site
+          test -s site/index.html
+      - uses: actions/upload-pages-artifact@v4
         with:
-          path: web/dist
+          path: site
 
   deploy:
-    needs: build
+    needs: extract
+    runs-on: ubuntu-24.04
     permissions:
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy reviewed game
         id: deployment
         uses: actions/deploy-pages@v4

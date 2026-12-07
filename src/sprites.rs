@@ -1467,6 +1467,52 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         "..f..f..", ".ff.ff_.", "fff'f___", "ff,_____", ".-____-.", "..-__-..",
     ];
 
+    let sheep_stand = &[
+        "........",
+        "..www...",
+        ".wwŵww..",
+        "wwŵwww9.",
+        "ŵŵŵŵŵjjj",
+        ".sŵsŵsjj",
+        ".j..j...",
+    ];
+    let sheep_trot_a = &[
+        "..www...",
+        ".wwŵww..",
+        "wwŵwww9.",
+        "ŵŵŵŵŵjjj",
+        ".sŵsŵsjj",
+        "j....j..",
+        "........",
+    ];
+    let sheep_trot_b = &[
+        "..www...",
+        ".wwŵww..",
+        "wwŵwww9.",
+        "ŵŵŵŵŵjjj",
+        ".sŵsŵsjj",
+        "..j.j...",
+        "........",
+    ];
+    let sheep_graze_a = &[
+        "........",
+        "........",
+        "..www...",
+        "wwwŵww..",
+        "ŵwŵwww9.",
+        ".sŵsŵ9j9",
+        ".j..j.jj",
+    ];
+    let sheep_graze_b = &[
+        "........",
+        "........",
+        "..www...",
+        "wwwŵww9.",
+        "ŵwŵwwwj9",
+        ".sŵsŵ9jj",
+        ".j..j...",
+    ];
+
     // Build frames
     let rat_frames = vec![rat_frame_a.to_vec(), rat_frame_b.to_vec()];
     let wolf_frames = vec![
@@ -1509,6 +1555,12 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         mountain_troll_b.to_vec(),
         mountain_troll_c.to_vec(),
         mountain_troll_d.to_vec(),
+    ];
+    let sheep_frames = vec![
+        sheep_stand.to_vec(),
+        sheep_trot_a.to_vec(),
+        sheep_stand.to_vec(),
+        sheep_trot_b.to_vec(),
     ];
 
     // (helper removed)
@@ -1618,6 +1670,8 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         make("rock4", single!(rock_pebbles)),
         make("rock5", single!(rock_mossy)),
         make("bush", single!(bush)),
+        make("sheep", sheep_frames),
+        make("sheep_graze", two!(sheep_graze_a, sheep_graze_b)),
     ];
 
     entries
@@ -2079,5 +2133,47 @@ mod tests {
         let tower = sprites.get_mut("wall_tower").unwrap();
         assert_eq!((tower.w, tower.h), (8, 14));
         assert_eq!(tower.nframes, 1);
+    }
+
+    #[test]
+    fn sheep_sprites_are_well_formed_with_walk_and_graze_cycles() {
+        let mut sprites = load_all();
+        let sheep = sprites.get_mut("sheep").unwrap();
+        assert_eq!((sheep.w, sheep.h), (8, 7));
+        assert_eq!(sheep.nframes, 4);
+
+        let frames: Vec<Vec<_>> = (0..sheep.nframes)
+            .map(|frame| {
+                sheep
+                    .get(frame, false, false, false)
+                    .iter()
+                    .map(|px| (px.x, px.y, px.c))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(frames[0], frames[2]);
+        assert_ne!(frames[0], frames[1]);
+        assert_ne!(frames[1], frames[3]);
+
+        let graze = sprites.get_mut("sheep_graze").unwrap();
+        assert_eq!((graze.w, graze.h), (8, 7));
+        assert_eq!(graze.nframes, 2);
+        let g0: Vec<_> = graze
+            .get(0, false, false, false)
+            .iter()
+            .map(|px| (px.x, px.y, px.c))
+            .collect();
+        let g1: Vec<_> = graze
+            .get(1, false, false, false)
+            .iter()
+            .map(|px| (px.x, px.y, px.c))
+            .collect();
+        assert_ne!(g0, g1);
+
+        for px in g0.iter().chain(frames[0].iter()) {
+            assert_ne!(px.2, 0x000000);
+            assert_ne!(px.2, 0x101314);
+            assert_ne!(px.2, 0x1b241f);
+        }
     }
 }

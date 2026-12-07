@@ -359,6 +359,7 @@ pub struct FloatLabel {
     pub y: f32,
     pub text: String,
     pub color: u32,
+    pub background_opacity: f32,
     pub life: f32,
     pub maxlife: f32,
 }

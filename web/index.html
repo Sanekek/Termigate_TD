@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101010">
+  <title>Termigate TD</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #101010; }
+    main { display: flex; flex-direction: column; }
+    #terminal { flex: 1 1 auto; min-height: 0; }
+    #status { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+      color: #eee; font: 16px system-ui, sans-serif; background: #101010; padding: 1em; text-align: center; }
+  </style>
+</head>
+<body>
+  <main aria-label="Termigate TD">
+    <div id="save-warning" role="status" aria-live="polite" hidden>
+      <span>Progress isn't being saved: browser storage is blocked or full.</span>
+      <button id="save-download" type="button">Download save</button>
+    </div>
+    <div id="terminal"></div>
+    <div id="status" role="status">Loading Termigate TD…</div>
+    <input id="save-file" type="file" accept=".txt,text/plain" hidden>
+    <section id="quit-menu" aria-labelledby="quit-title" hidden>
+      <h1 id="quit-title">Termigate TD</h1>
+      <div class="quit-actions">
+        <button id="restart" type="button"><span aria-hidden="true">▶</span>Play</button>
+      </div>
+      <p id="quit-save-warning" class="quit-save-warning" role="status" hidden>
+        Progress could not be saved. Browser storage is blocked or full.
+      </p>
+      <p class="quit-shortcuts">
+        <span><kbd>Enter</kbd> select</span>
+      </p>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "termigate-td-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bash build-wasm.sh && vite",
+    "build": "bash build-wasm.sh && vite build",
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0",
+    "vite": "^7.2.0"
+  }
+}

@@ -10,6 +10,7 @@
 | Upgrade panel rendering | `menu_draw.rs` |
 | Buildings, shadows, and gatehouse | `scene.rs` |
 | Fountain | `fountain.rs` |
+| Sheep flock | `sheep.rs` |
 | Courtyard bounds and wall geometry | `geometry.rs` |
 | Nameplates, gate label, and HUD hit areas | `hud.rs` |
 | Darkness outside the walls | `../darkness.rs` |

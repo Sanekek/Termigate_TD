@@ -14,7 +14,7 @@ use super::pond::{
     color_value, BreezeRipples, LapFrame, PAD_COLORS, POND_PADDING, POND_PIXEL, RIPPLE_PERIOD,
     RIPPLE_TICKS, SURFACE_COLORS, WATER_COLORS, WATER_HZ,
 };
-use super::{Game, Scene, TOWER_RANGE_HEIGHT_RATIO};
+use super::{Game, Scene};
 
 const ENEMY_DAMAGE_TINT: u32 = 0x68222a;
 const PLACEMENT_OK: u32 = 0xfde6a0;
@@ -360,6 +360,23 @@ pub(in crate::game) fn blit_organ_pixels(
     }
 }
 
+fn draw_particle(fb: &mut Screen, p: &Particle, clip: Clip, ox: i32, oy: i32, night: bool) {
+    let idx = ((1.0 - p.life / p.maxlife) * (p.cols.len() - 1) as f32 + 0.5) as usize;
+    let idx = idx.clamp(0, p.cols.len() - 1);
+    let c = if night && !p.emis {
+        night_tint(p.cols[idx])
+    } else {
+        p.cols[idx]
+    };
+    let px = ox + p.x as i32;
+    let py = oy + p.y as i32;
+    if p.size > 1 {
+        rect_fill(fb, px, py, px + p.size, py + p.size - 1, c, clip);
+    } else {
+        put(fb, px, py, c, clip);
+    }
+}
+
 // Tower
 
 impl Game {
@@ -371,23 +388,30 @@ impl Game {
         scene: &mut Screen,
         sprites: &mut SpriteMap,
         elapsed: f32,
+        cache: &mut crate::startup::RevealCache,
     ) {
         self.draw_battle(scene, sprites);
+        std::mem::swap(&mut fb.cur, &mut scene.cur);
         let (x, y) = self.fountain_position();
         crate::startup::reveal(
             fb,
-            scene,
             x / scene.coord_scale,
             y / scene.coord_scale,
             elapsed,
+            cache,
         );
         if elapsed >= crate::startup::HUD_START {
+            self.draw_hub_nameplates(scene, None);
+            self.draw_hub_gate_label(scene);
             self.draw_kingdom_ui(scene);
-            crate::startup::reveal_hud(fb, scene, elapsed);
+            crate::startup::reveal_hud(scene, elapsed);
+            self.draw_hud_background(fb, scene, true);
+            self.overlay_hud_text(fb, scene);
         }
     }
 
     pub fn draw(&mut self, fb: &mut Screen, scene_fb: &mut Screen, sprites: &mut SpriteMap) {
+        self.hud_panels.clear();
         if self.too_small {
             self.draw_too_small(fb);
             if !self.tutorial_active() {
@@ -401,22 +425,42 @@ impl Game {
             return;
         }
 
+        self.draw_scene(fb, scene_fb, sprites, true);
+    }
+
+    pub(super) fn draw_scene(
+        &mut self,
+        fb: &mut Screen,
+        scene_fb: &mut Screen,
+        sprites: &mut SpriteMap,
+        shade_hud: bool,
+    ) {
         match self.scene {
             Scene::Hub => {
                 self.draw_battle(scene_fb, sprites);
-                fb.cur.copy_from_slice(&scene_fb.cur);
-                self.draw_kingdom_ui(fb);
+                std::mem::swap(&mut fb.cur, &mut scene_fb.cur);
+                if self.hub_upgrade_menu_open() {
+                    self.draw_hub_upgrade_menu(fb);
+                } else {
+                    self.draw_hub_nameplates(fb, None);
+                    self.draw_hub_gate_label(fb);
+                    self.draw_kingdom_ui(scene_fb);
+                    self.draw_hud_background(fb, scene_fb, shade_hud);
+                    self.overlay_hud_text(fb, scene_fb);
+                }
                 self.draw_war_table(fb);
             }
             Scene::Battle => {
                 self.draw_battle(scene_fb, sprites);
                 self.draw_upcoming_entrances(scene_fb);
-                fb.cur.copy_from_slice(&scene_fb.cur);
+                std::mem::swap(&mut fb.cur, &mut scene_fb.cur);
                 self.draw_health_bars(fb, sprites);
                 self.draw_cursor_frame(fb);
                 self.draw_float_labels(fb);
+                self.draw_hud(scene_fb);
+                self.draw_hud_background(fb, scene_fb, shade_hud);
                 self.draw_entrance_tooltip(fb);
-                self.draw_hud(fb);
+                self.overlay_hud_text(fb, scene_fb);
                 self.draw_tower_menu(fb);
                 self.draw_level_banner(fb);
             }
@@ -433,7 +477,7 @@ impl Game {
             return;
         }
         let tile = if let Some((col, row)) = self.pointer_cell {
-            if row < 2 || row + 2 >= fb.rows || col >= fb.cols {
+            if self.hud_contains(col, row) || row >= fb.rows || col >= fb.cols {
                 return;
             }
             let (x, y) = (col as i32 * 2, row as i32 * 4);
@@ -584,12 +628,17 @@ impl Game {
             }
             let base_x = self.tile_left_on_grid(tx, scale);
             let base_y = oy + ty * TILE;
-            let sample_x = (base_x + TILE / 2).div_euclid(scale);
-            let sample_y = (base_y + TILE / 2).div_euclid(scale);
-            if !(0..fb.pw as i32).contains(&sample_x) || !(0..fb.ph as i32).contains(&sample_y) {
+            if base_x >= clip.x1
+                || base_y >= clip.y1
+                || base_x + TILE <= clip.x0
+                || base_y + TILE <= clip.y0
+            {
                 continue;
             }
-            let local_color = bg[sample_y as usize * fb.pw + sample_x as usize];
+            let sample_x = (tx * TILE + TILE / 2) as usize;
+            let sample_y = (ty * TILE + TILE / 2) as usize;
+            let ground = self.terrain[sample_y * self.world.pw as usize + sample_x];
+            let local_color = self.night_c(ground);
             for dy in (0..TILE).step_by(scale as usize) {
                 for dx in (0..TILE).step_by(scale as usize) {
                     let edge = dx.min(TILE - 1 - dx).min(dy.min(TILE - 1 - dy));
@@ -682,6 +731,7 @@ impl Game {
         // Y-sorted items
         // 0=decor 1=tower 2=gate 3=enemy 4=defender 5=organ 6=particle
         // 7=wall 8=hub building 9=particle drawn in front at equal depth
+        // 10=villager 11=intruder 12=hub sheep 13=hub wool particle
         let mut items = std::mem::take(&mut self.draw_items);
         items.clear();
         let mut n = 0u32;
@@ -725,6 +775,14 @@ impl Game {
                 items.push((ty * TILE + 47, n, 8, index));
                 n += 1;
             }
+            for (index, sheep) in self.hub_sheep.sheep.iter().enumerate() {
+                items.push((sheep.feet_y(), n, 12, index));
+                n += 1;
+            }
+            for (index, particle) in self.hub_sheep.particles.iter().enumerate() {
+                items.push((particle.ground_y as i32, n, 13, index));
+                n += 1;
+            }
         }
         if self.scene != Scene::Hub {
             for (i, enemy) in self.villagers.intruders.iter().enumerate() {
@@ -762,7 +820,7 @@ impl Game {
         items.sort_unstable_by_key(|&(y, seq, kind, _)| {
             let layer_priority = match kind {
                 5 | 6 => 0,
-                9 => 2,
+                9 | 13 => 2,
                 _ => 1,
             };
             (y, layer_priority, seq)
@@ -886,22 +944,7 @@ impl Game {
                     );
                 }
                 6 | 9 => {
-                    let p = &self.parts[*idx];
-                    let idx =
-                        ((1.0 - p.life / p.maxlife) * (p.cols.len() - 1) as f32 + 0.5) as usize;
-                    let idx = idx.clamp(0, p.cols.len() - 1);
-                    let c = if night && !p.emis {
-                        night_tint(p.cols[idx])
-                    } else {
-                        p.cols[idx]
-                    };
-                    let px = ox + p.x as i32;
-                    let py = oy + p.y as i32;
-                    if p.size > 1 {
-                        rect_fill(fb, px, py, px + p.size, py + p.size - 1, c, clip);
-                    } else {
-                        put(fb, px, py, c, clip);
-                    }
+                    draw_particle(fb, &self.parts[*idx], clip, ox, oy, night);
                 }
                 7 => {
                     let (wx, wy) = self.world.walls[*idx];
@@ -940,6 +983,12 @@ impl Game {
                 8 => {
                     let (building, (tx, ty)) = self.world.kingdom_buildings[*idx];
                     self.draw_building_pixels(fb, building, tx, ty, clip);
+                }
+                12 => {
+                    self.draw_hub_sheep_at(fb, sprites, *idx);
+                }
+                13 => {
+                    draw_particle(fb, &self.hub_sheep.particles[*idx], clip, ox, oy, night);
                 }
                 _ => {}
             }
@@ -1382,6 +1431,39 @@ impl Game {
         }
     }
 
+    fn draw_hub_sheep_at(&self, fb: &mut Screen, sprites: &mut SpriteMap, index: usize) {
+        let sheep = &self.hub_sheep.sheep[index];
+        let (sprite_name, frame) = sheep.sprite_and_frame();
+        let sp = sprites.get_mut(sprite_name).unwrap();
+        let scale = fb.coord_scale;
+        let spw = sp.w * scale;
+        let sph = sp.h * scale;
+        let x = self.ox + sheep.x.round() as i32;
+        let yb = self.oy + sheep.feet_y();
+        let y0 = yb - sph + 1;
+        let x0 = x - spw / 2;
+        if x0 >= self.clip.x1
+            || y0 >= self.clip.y1
+            || x0 + spw <= self.clip.x0
+            || y0 + sph <= self.clip.y0
+        {
+            return;
+        }
+        let shadow_left = x0.div_euclid(scale) + 1;
+        let shadow_top = y0.div_euclid(scale) + sp.h - 1;
+        let shadow_brightness = 1.0 - 0.30 * if self.night { 0.5 } else { 1.0 };
+        shade_enemy_shadow(
+            fb,
+            shadow_left,
+            shadow_top,
+            sp.w - 2,
+            shadow_brightness,
+            self.clip,
+        );
+        let px = sp.get(frame, sheep.flip, self.night, false);
+        blit_sprite_pixels(fb, px, x0, y0, self.clip, false, |color| color);
+    }
+
     pub(in crate::game) fn draw_defender_at(
         &self,
         fb: &mut Screen,
@@ -1560,7 +1642,8 @@ impl Game {
 
     pub(in crate::game) fn draw_health_bars(&self, fb: &mut Screen, sprites: &mut SpriteMap) {
         const BAR_WIDTH: i32 = 8;
-        let clip = Clip::full(fb.pw, fb.ph);
+        let clip = self.clip.sampled(2, 2);
+        let cells = self.clip.sampled(2, 4);
         for e in &self.enemies {
             if e.hp >= e.maxhp {
                 continue;
@@ -1604,13 +1687,7 @@ impl Game {
                 let hp = (e.hp.ceil() as i32).to_string();
                 let hp = &hp[..hp.len().min(BAR_WIDTH as usize)];
                 let text_x = bar_x + (BAR_WIDTH - hp.len() as i32) / 2;
-                fb.text(
-                    (bar_y / 2).max(0) as usize,
-                    text_x.max(0) as usize,
-                    hp,
-                    color,
-                    UI_BG,
-                );
+                fb.text_clipped(bar_y / 2, text_x, hp, color, UI_BG, cells);
             }
         }
         for defender in &self.defenders {
@@ -1645,13 +1722,7 @@ impl Game {
                 let hp = (defender.hp.ceil() as i32).to_string();
                 let hp = &hp[..hp.len().min(BAR_WIDTH as usize)];
                 let text_x = bar_x + (BAR_WIDTH - hp.len() as i32) / 2;
-                fb.text(
-                    (bar_y / 2).max(0) as usize,
-                    text_x.max(0) as usize,
-                    hp,
-                    0x7cb8dc,
-                    UI_BG,
-                );
+                fb.text_clipped(bar_y / 2, text_x, hp, 0x7cb8dc, UI_BG, cells);
             }
         }
     }
@@ -1662,7 +1733,7 @@ impl Game {
             let y = self.oy + f.y as i32;
             let row = y.div_euclid(4);
             let col = x.div_euclid(2);
-            if !self.clip.contains(x, y) || row < 0 || col < 0 {
+            if y < self.clip.y0 || y >= self.clip.y1 {
                 continue;
             }
 
@@ -1680,13 +1751,9 @@ impl Game {
                     let col = char_col as usize;
                     let top = fb.cur[(row * 2) * fb.pw + col];
                     let bottom = fb.cur[(row * 2 + 1) * fb.pw + col];
-                    fb.text(
-                        row,
-                        col,
-                        &ch.to_string(),
-                        color,
-                        mix_colors(top, bottom, 0.5),
-                    );
+                    let background =
+                        mix_colors(mix_colors(top, bottom, 0.5), 0x000000, f.background_opacity);
+                    fb.text_bold(row, col, ch.encode_utf8(&mut [0; 4]), color, background);
                 }
             }
         }
@@ -1847,8 +1914,11 @@ impl Game {
         let ok = self.buildable(tile, k);
         let affordable = self.gold >= d.cost;
         let observing = self.observing;
+        let denied = !observing && ok && !affordable && self.placement_flash_active();
         let col = if observing {
             TOWER_HOVER_RANGE
+        } else if denied {
+            UI_RED
         } else {
             placement_color(ok, affordable)
         };
@@ -1868,7 +1938,7 @@ impl Game {
                             ox + key.0 * TILE + 8,
                             oy + key.1 * TILE + 8,
                             range,
-                            range * TOWER_RANGE_HEIGHT_RATIO,
+                            range * GROUND_VERTICAL_RATIO,
                             TOWER_HOVER_RANGE,
                             0.5,
                             clip,
@@ -1892,7 +1962,7 @@ impl Game {
                     x0 + 8,
                     y0 + 8,
                     range,
-                    range * TOWER_RANGE_HEIGHT_RATIO,
+                    range * GROUND_VERTICAL_RATIO,
                     TOWER_HOVER_RANGE,
                     0.5 * range_fade,
                     clip,
@@ -1911,7 +1981,13 @@ impl Game {
                 y0 + 15 - sph + 1,
                 clip,
                 GHOST_OPACITY,
-                |color| tower_ghost_tint(color, affordable),
+                |color| {
+                    if denied {
+                        UI_RED
+                    } else {
+                        tower_ghost_tint(color, affordable)
+                    }
+                },
             );
             if d.rng > 0.0 && range_fade > 0.0 {
                 let range = self.new_tower_for_tile(k, tile).range_px();
@@ -1920,7 +1996,7 @@ impl Game {
                     x0 + 8,
                     y0 + 8,
                     range,
-                    range * TOWER_RANGE_HEIGHT_RATIO,
+                    range * GROUND_VERTICAL_RATIO,
                     col,
                     0.5 * range_fade,
                     clip,
@@ -1955,13 +2031,17 @@ impl Game {
         let kind = TORDER[self.sel];
         let d = kind.data();
         let ok = self.buildable(tile, kind);
+        let affordable = self.gold >= d.cost;
+        let denied = !self.observing && ok && !affordable && self.placement_flash_active();
         let (col, opacity) = if self.observing {
             (TOWER_HOVER_RANGE, 0.75)
+        } else if denied {
+            (UI_RED, 1.0)
         } else {
-            (placement_color(ok, self.gold >= d.cost), 1.0)
+            (placement_color(ok, affordable), 1.0)
         };
-        let x0 = (self.ox + tx * TILE + 1) / 2;
-        let y0 = (self.oy + ty * TILE + 1) / 2;
+        let x0 = (self.ox + tx * TILE + 1).div_euclid(2);
+        let y0 = (self.oy + ty * TILE + 1).div_euclid(2);
         let x1 = x0 + TILE / 2 - 1;
         let y1 = y0 + TILE / 2 - 1;
         let clip = self.clip;

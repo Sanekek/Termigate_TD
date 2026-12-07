@@ -2,6 +2,7 @@ use super::Game;
 use crate::data::EnemyKind::{self, *};
 use crate::waves::{Wave, WaveGroup, WaveSet};
 use crate::world::{Rng, World};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) const MAPS: [(&str, &str); 5] = [
@@ -166,6 +167,9 @@ impl Game {
     pub fn begin_endless(&mut self) {
         self.finish_endless();
         let previous_result = self.endless_result_text();
+        #[cfg(target_arch = "wasm32")]
+        let seed = js_sys::Date::now() as u64;
+        #[cfg(not(target_arch = "wasm32"))]
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(1, |time| time.as_nanos() as u64);
@@ -493,8 +497,8 @@ mod tests {
                                 0.0,
                             );
                             let dx = px - (x as f32 + 0.5) * crate::data::TILE as f32;
-                            let dy = (py - (y as f32 + 0.5) * crate::data::TILE as f32) / 0.75;
-                            if dx * dx + dy * dy < archer.rng * archer.rng {
+                            let dy = py - (y as f32 + 0.5) * crate::data::TILE as f32;
+                            if crate::game::in_tower_range(dx, dy, archer.rng) {
                                 score += 1;
                             }
                         }

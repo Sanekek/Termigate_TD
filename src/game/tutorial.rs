@@ -1,9 +1,13 @@
 //! A frozen playthrough of The Green Road, drawn by the gameplay renderer.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 
 use super::menu::MenuPage;
-use super::{CellRect, Game, FIRST_CLEAR_REWARD};
+use super::{CellRect, Game, FIRST_CLEAR_REWARD, TOWER_MENU_OPEN_SECONDS};
 use crate::data::{TILE, UI_BG, UI_DIM, UI_FG, UI_GOLD, UI_PANEL};
 use crate::gfx::Screen;
 use crate::levels::LEVELS;
@@ -108,7 +112,8 @@ impl Playthrough {
             stage(&mut self.demo, step);
             let mut output = Screen::new(cols, rows);
             let mut terrain = Screen::new_scaled(cols, rows, 2);
-            self.demo.draw(&mut output, &mut terrain, sprites);
+            self.demo
+                .draw_scene(&mut output, &mut terrain, sprites, false);
             let regions = shot_regions(&self.demo, step);
             // Gameplay HUD text is a separate layer over the original world pixels.
             match step {
@@ -254,6 +259,8 @@ fn stage(game: &mut Game, step: SceneStep) {
         SceneStep::TowerMenu => {
             game.enter_observation();
             game.observe_tower(tower);
+            // The still shows the popup fully open, not mid-wipe.
+            game.t += TOWER_MENU_OPEN_SECONDS;
         }
         SceneStep::UpgradedTower => {
             game.tower_menu_confirm();
@@ -410,7 +417,6 @@ impl Game {
             SHOTS[guide.page].step,
             SceneStep::WarMap | SceneStep::UpgradeTree
         ) {
-            // The modal backdrop includes dark strips where the world HUD normally sits.
             // Composite only the actual panel into the shared tutorial image area.
             crop.x0 = crop.x0.max(focus.x0);
             crop.x1 = crop.x1.min(focus.x1);
@@ -627,7 +633,15 @@ mod tests {
                     3 => assert!(demo.buildable(demo.cursor, crate::data::TowerKind::Archer)),
                     4 => assert_eq!(demo.gold, 130),
                     5 => assert!(!demo.projs.is_empty() && !demo.enemies.is_empty()),
-                    6 => assert_eq!(demo.tower_menu_labels()[0], "Upgrade  55g"),
+                    6 => {
+                        assert_eq!(demo.tower_menu_labels()[0], "Upgrade  55g");
+                        let panel = demo.tower_menu_panel_rect();
+                        let (image, _) = &run.frames[page];
+                        assert!(
+                            image.tx.contains_key(&(panel.y1 - 1, panel.x0 + 2)),
+                            "tutorial tower-menu detail row is missing at {cols}x{rows}"
+                        );
+                    }
                     7 => assert_eq!((demo.world.towers[&(9, 5)].level, demo.gold), (2, 75)),
                     8 => assert_eq!(demo.campaign.currency, FIRST_CLEAR_REWARD),
                     9 => assert!(demo.hub_upgrade_menu_open()),
@@ -636,18 +650,33 @@ mod tests {
                 let (image, regions) = &run.frames[page];
                 let mut reference = Screen::new(image.cols, image.rows);
                 let mut scene = Screen::new_scaled(image.cols, image.rows, 2);
-                demo.draw(&mut reference, &mut scene, &mut sprites);
+                demo.draw_scene(&mut reference, &mut scene, &mut sprites, false);
                 if matches!(page, 1 | 3 | 4 | 6 | 9) {
                     let control = regions.last().unwrap();
                     reference.tx.retain(|&(y, x), _| control.contains(x, y));
                     assert!(!image.tx.is_empty() && image.tx == reference.tx);
                 } else {
-                    assert!(image
-                        .tx
-                        .keys()
-                        .all(|&(row, _)| row > 1 && row < image.rows - 1));
+                    // World labels can reach the screen edges in these shots.
+                    reference.tx.clear();
+                    match SHOTS[page].step {
+                        SceneStep::CourtyardGate => demo.draw_hub_gate_label(&mut reference),
+                        SceneStep::UpgradedTower => demo.draw_float_labels(&mut reference),
+                        SceneStep::ArcheryRange => {
+                            demo.draw_hub_nameplates(&mut reference, demo.campaign.selected)
+                        }
+                        _ => {}
+                    }
+                    assert!(image.tx == reference.tx);
                 }
                 assert_eq!(image.cur, reference.cur);
+                if matches!(page, 0 | 2 | 8) {
+                    demo.draw(&mut reference, &mut scene, &mut sprites);
+                    assert!(image.cur != reference.cur, "tutorial page {}", page + 1);
+                }
+                if matches!(page, 0 | 8) {
+                    demo.draw_battle(&mut scene, &mut sprites);
+                    assert!(image.cur == scene.cur, "tutorial page {}", page + 1);
+                }
                 assert!(regions
                     .iter()
                     .all(|r| r.x1 <= image.cols && r.y1 <= image.rows));

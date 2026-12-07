@@ -1,0 +1,19 @@
+@font-face {
+  font-family: "Termigate Mono";
+  src: url("./fonts/DejaVuSansMono.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Termigate Mono";
+  src: url("./fonts/DejaVuSansMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+}
+
+.termigate-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+}

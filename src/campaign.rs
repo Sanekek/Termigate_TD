@@ -639,7 +639,7 @@ const CHAPEL_KINGDOM_NODES: [UpgradeNode; 7] = [
     UpgradeNode {
         name: "Royal Purse",
         effect: "+50 starting gold",
-        detail: "The crown pays out before each march.",
+        detail: "The crown pays out before each battle.",
         cost: 7,
         parent: Some(0),
         branch: Some(2),
@@ -864,7 +864,7 @@ const WORKSHOP_KINGDOM_NODES: [UpgradeNode; 7] = [
     UpgradeNode {
         name: "Royal Commission",
         effect: "+50 starting gold",
-        detail: "A royal commission funds the march from day one.",
+        detail: "A royal commission funds the battle from day one.",
         cost: 6,
         parent: Some(0),
         branch: Some(1),

@@ -18,6 +18,8 @@ Play the [browser version](https://sanekek.github.io/Termigate_TD/) without inst
 | 64-bit Linux PC (Intel or AMD) | [`Termigate-TD-linux-x86_64.tar.gz`](https://github.com/Sanekek/Termigate_TD/releases) | **termigate-td** |
 | ARM64 Linux | [`Termigate-TD-linux-arm64.tar.gz`](https://github.com/Sanekek/Termigate_TD/releases) | **termigate-td** |
 
+The browser edition runs entirely on your device and saves progress in localStorage. To preview the downloadable web archive locally, see the [release guide](RELEASE.md#make-and-review-a-draft).
+
 You can also [build the game from source](docs/guide.md#build-from-source).
 
 Press **Q** to open the quit confirmation or **Ctrl+C** to exit immediately. The game saves campaign progress and settings automatically.

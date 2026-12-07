@@ -75,6 +75,7 @@ fn parse_input_mode(buf: &[u8], flush_lone_esc: bool) -> (Vec<Event>, Vec<u8>) {
                             b"5" => Some("pageup"),
                             b"6" => Some("pagedown"),
                             b"1" => Some("home"),
+                            b"3" => Some("delete"),
                             b"4" => Some("end"),
                             _ => None,
                         };
@@ -120,6 +121,25 @@ fn parse_input_mode(buf: &[u8], flush_lone_esc: bool) -> (Vec<Event>, Vec<u8>) {
             }
             events.push(Event::Key("esc".into()));
             i += 1;
+        } else if !ch.is_ascii() {
+            // Keep a split UTF-8 character for the next terminal read.
+            let width = match ch {
+                0xc2..=0xdf => 2,
+                0xe0..=0xef => 3,
+                0xf0..=0xf4 => 4,
+                _ => 1,
+            };
+            let bytes = &buf[i..(i + width).min(buf.len())];
+            match std::str::from_utf8(bytes) {
+                Ok(key) => {
+                    events.push(Event::Key(key.into()));
+                    i += width;
+                }
+                Err(error) => match error.error_len() {
+                    Some(len) => i += len,
+                    None => return (events, buf[i..].to_vec()),
+                },
+            }
         } else {
             let name = match ch {
                 b'\x03' => "ctrl+c",
@@ -210,6 +230,12 @@ pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
 
 fn handle_key(game: &mut Game, key: &str) -> bool {
     use crate::data::TILE;
+
+    // File paths take literal text, including game shortcuts such as Q and WASD.
+    #[cfg(not(target_arch = "wasm32"))]
+    if game.menu_page() == crate::game::MenuPage::SavePath {
+        return game.handle_save_path_key(key);
+    }
 
     // Match the literal sequence before WASD is translated to arrows.
     if game.scene == Scene::Bestiary && !game.menu_open() && !game.tutorial_active() {
@@ -409,9 +435,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     if game.menu_open() {
         if is_motion {
             if let Some(index) = game.menu_item_at(cell_col, cell_row) {
-                if let Some(menu) = &mut game.menu {
-                    menu.sel = index;
-                }
+                game.menu_select(index);
             }
             return true;
         }
@@ -525,6 +549,35 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         return true;
     }
 
+    // Tower context menu popup. Hover highlights a row; a left click outside
+    // the popup closes it and still reaches the battlefield.
+    if game.tower_menu_open() {
+        if is_motion {
+            if !(is_right && game.drag.is_some()) {
+                if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
+                    game.tower_menu_set_selected(index);
+                }
+                return true;
+            }
+        } else if left_click {
+            if game.tower_menu_back_rect().contains(cell_col, cell_row) {
+                game.tower_menu_back();
+                return true;
+            }
+            if game.tower_menu_confirm_rect().contains(cell_col, cell_row) {
+                game.tower_menu_confirm();
+                return true;
+            }
+            if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
+                return game.activate_tower_menu_item(index);
+            }
+            if game.tower_menu_panel_contains(cell_col, cell_row) {
+                return true;
+            }
+            game.close_tower_menu();
+        }
+    }
+
     // The navigation strip is available in every view, even when the terminal is small.
     if left_click {
         if game.menu_icon_rect().contains(cell_col, cell_row) {
@@ -565,6 +618,10 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     }
 
     if game.scene == Scene::Hub && !is_wheel && !is_right {
+        if game.hud_contains(cell_col, cell_row) {
+            game.clear_hub_hover();
+            return true;
+        }
         if is_motion || left_click {
             game.set_hub_hover_at(cell_col, cell_row);
         }
@@ -582,6 +639,9 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
                 .find(|(_, rect)| rect.contains(cell_col, cell_row))
             {
                 game.open_hub_upgrade_menu(building);
+                return true;
+            }
+            if game.click_hub_sheep_at(cell_col, cell_row) {
                 return true;
             }
         }
@@ -645,7 +705,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
     }
 
     // HUD controls: pick a tower or summon the next wave.
-    if left_click {
+    if left_click && game.scene == Scene::Battle {
         for (index, rect) in game.tower_card_rects().iter().enumerate() {
             if rect.contains(cell_col, cell_row) {
                 game.close_tower_menu();
@@ -666,9 +726,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         }
     }
 
-    // HUD rows must never build or move the battlefield cursor. Keep an
-    // in-progress right-button drag alive even when it crosses the HUD.
-    let in_hud = cell_row < 2 || cell_row + 2 >= game.viewport_rows;
+    let in_hud = game.hud_contains(cell_col, cell_row);
     if in_hud && !(is_right && is_motion && game.drag.is_some()) {
         if left_click {
             game.close_tower_menu();
@@ -677,35 +735,6 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
             game.drag = None;
         }
         return true;
-    }
-
-    // Tower context menu popup. Hover highlights a row; a left click outside
-    // the popup closes it and still reaches the battlefield.
-    if game.tower_menu_open() {
-        if is_motion {
-            if !(is_right && game.drag.is_some()) {
-                if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
-                    game.tower_menu_set_selected(index);
-                }
-                return true;
-            }
-        } else if left_click {
-            if game.tower_menu_back_rect().contains(cell_col, cell_row) {
-                game.tower_menu_back();
-                return true;
-            }
-            if game.tower_menu_confirm_rect().contains(cell_col, cell_row) {
-                game.tower_menu_confirm();
-                return true;
-            }
-            if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
-                return game.activate_tower_menu_item(index);
-            }
-            if game.tower_menu_panel_contains(cell_col, cell_row) {
-                return true;
-            }
-            game.close_tower_menu();
-        }
     }
 
     let screen_x = (col as i32 - 1) * 2;
@@ -1024,7 +1053,7 @@ mod tests {
         }
         // Camera clamped to max pixel offset
         assert_eq!(game.camera.0, (game.world.pw - 160).max(0));
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
 
         // Verify a tile at the camera origin can be selected by mouse
         let tile = (
@@ -1097,25 +1126,25 @@ mod tests {
         for _ in 0..200 {
             wheel_event(&mut game, 64); // wheel up
         }
-        assert_eq!(game.camera, (0, 0));
+        assert_eq!((game.ox, game.oy), (0, 0));
 
         for _ in 0..200 {
             wheel_event(&mut game, 65); // wheel down
         }
         assert_eq!(game.camera.0, 0);
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
 
         for _ in 0..200 {
             wheel_event(&mut game, 73); // Alt+wheel down
         }
         assert_eq!(game.camera.0, (game.world.pw - 160).max(0));
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
 
         for _ in 0..200 {
             wheel_event(&mut game, 66); // horizontal wheel left
         }
         assert_eq!(game.camera.0, 0);
-        assert_eq!(game.camera.1, (game.world.ph - 84).max(0));
+        assert_eq!(game.oy + game.world.ph, 24 * 4);
     }
 
     #[test]
@@ -1221,10 +1250,10 @@ mod tests {
             handle_event(&mut game, &Event::Key("down".into()));
         }
 
-        assert_eq!(game.cursor, (24, 12));
+        assert_eq!(game.cursor, (24, 13));
         handle_event(&mut game, &Event::Key("right".into()));
         handle_event(&mut game, &Event::Key("down".into()));
-        assert_eq!(game.cursor, (24, 12));
+        assert_eq!(game.cursor, (24, 13));
 
         handle_event(&mut game, &Event::Key("shift+left".into()));
         handle_event(&mut game, &Event::Key("shift+up".into()));
@@ -1436,16 +1465,14 @@ mod tests {
 
         // Quit from the main menu opens the prompt and defaults to Cancel.
         handle_event(&mut game, &Event::Key("esc".into()));
-        for _ in 0..6 {
-            handle_event(&mut game, &Event::Key("down".into()));
-        }
-        assert_eq!(game.menu_selected(), 6);
+        handle_event(&mut game, &Event::Key("up".into()));
+        assert_eq!(game.menu_selected(), 7);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         assert_eq!(game.menu_selected(), 0);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::Main);
-        assert_eq!(game.menu_selected(), 6);
+        assert_eq!(game.menu_selected(), 7);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert!(handle_event(&mut game, &Event::Key("down".into())));
         assert!(!handle_event(&mut game, &Event::Key("enter".into())));
@@ -1518,11 +1545,36 @@ mod tests {
 
         let icon = game.menu_icon_rect();
         assert!(click_rect(&mut game, icon));
-        let quit = game.menu_item_rect(6, game.viewport_cols, game.viewport_rows);
+        let quit = game.menu_item_rect(7, game.viewport_cols, game.viewport_rows);
         assert!(click_rect(&mut game, quit));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);
         assert!(!click_rect(&mut game, confirm));
+    }
+
+    #[test]
+    fn saves_is_reachable_on_a_short_terminal() {
+        let (cols, rows) = (40, 10);
+        for scene in [Scene::Battle, Scene::Hub] {
+            let mut game = Game::new(cols, rows);
+            if scene == Scene::Hub {
+                game.open_kingdom();
+            }
+            game.open_menu();
+            for key in ["w", "left"] {
+                handle_event(&mut game, &Event::Key(key.into()));
+            }
+            let saves = game.menu_selected();
+            assert_eq!(game.menu_item_labels()[saves], "Saves");
+            let rect = game.menu_item_rect(saves, cols, rows);
+            assert_eq!(game.menu_item_at(rect.x0, rect.y0), Some(saves));
+            assert!(click_rect(&mut game, rect));
+            assert_eq!(game.menu_page(), MenuPage::Saves);
+            handle_event(&mut game, &Event::Key("esc".into()));
+            assert_eq!(game.menu_selected(), saves);
+            let rect = game.menu_item_rect(saves, cols, rows);
+            assert_eq!(game.menu_item_at(rect.x0, rect.y0), Some(saves));
+        }
     }
 
     #[test]
@@ -1555,6 +1607,68 @@ mod tests {
             assert!(!game.menu_open());
             assert_eq!(game.scene, scene);
         }
+    }
+
+    #[test]
+    fn map_interaction_uses_the_visible_hud_footprint() {
+        let (cols, rows) = (240, 43);
+        let mut game = Game::new(cols, rows);
+        let mut sprites = crate::sprites::load_all();
+        let mut screen = crate::gfx::Screen::new(cols, rows);
+        let mut scene = crate::gfx::Screen::new_scaled(cols, rows, 2);
+        game.enter_observation();
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        let mouse = |game: &mut Game, btn, col: usize, row: usize, press| {
+            handle_event(
+                game,
+                &Event::Mouse {
+                    btn,
+                    col: col as u32 + 1,
+                    row: row as u32 + 1,
+                    press,
+                },
+            )
+        };
+        for row in [0, rows - 1] {
+            let col = 205;
+            assert!(!game.hud_contains(col, row));
+            let tile = (
+                (col as i32 * 2 - game.ox) / crate::data::TILE,
+                (row as i32 * 4 - game.oy) / crate::data::TILE,
+            );
+            game.cursor = (0, 0);
+            mouse(&mut game, 35, col, row, true);
+            assert_eq!(game.cursor, tile);
+            game.cursor = (0, 0);
+            click(&mut game, col, row);
+            assert_eq!(game.cursor, tile);
+            mouse(&mut game, 35, 1, row, true);
+            assert_eq!(game.cursor, tile);
+        }
+        mouse(&mut game, 2, 205, 0, true);
+        mouse(&mut game, 34, 10, 0, true);
+        assert!(game.drag.as_ref().unwrap().panned);
+        mouse(&mut game, 2, 10, 0, false);
+        assert!(game.drag.is_none());
+
+        game.open_kingdom();
+        let (building, (_, ty)) = game.world.kingdom_buildings[0];
+        game.pan_camera(0, game.oy + ty * crate::data::TILE);
+        game.draw(&mut screen, &mut scene, &mut sprites);
+        let rect = game
+            .kingdom_building_rects()
+            .into_iter()
+            .find(|(kind, _)| *kind == building)
+            .unwrap()
+            .1;
+        let col = (rect.x0..rect.x1)
+            .find(|&x| !game.hud_contains(x, 0))
+            .unwrap();
+        assert!(rect.contains(col, 0));
+        mouse(&mut game, 35, col, 0, true);
+        assert_eq!(game.hub_hovered_building(), Some(building));
+        click(&mut game, col, 0);
+        assert!(game.hub_upgrade_menu_open());
     }
 
     #[test]
@@ -2364,6 +2478,8 @@ mod tests {
         use crate::gfx::Screen;
 
         let (mut game, tile) = game_with_open_tower_menu(TowerKind::Archer);
+        // Let the opening wipe finish so every popup row is drawn.
+        game.update(crate::game::TOWER_MENU_OPEN_SECONDS);
         let cost = game.world.towers[&tile].upgrade_cost();
         game.gold = cost - 1;
         let mut screen = Screen::new(128, 43);
@@ -2381,6 +2497,7 @@ mod tests {
         assert_eq!(row_background(&game, &mut screen), UI_RED);
         assert_eq!(game.world.towers[&tile].level, 1);
         assert_eq!(game.gold, cost - 1);
+        assert_eq!(game.toast.0, "Not enough gold! Need 1 more.");
 
         game.update(0.19);
         assert_eq!(row_background(&game, &mut screen), UI_RED);
@@ -2401,6 +2518,47 @@ mod tests {
         assert_eq!(row_background(&game, &mut screen), UI_GREEN);
         game.update(0.02);
         assert_eq!(row_background(&game, &mut screen), 0x505050);
+    }
+
+    #[test]
+    fn tower_menu_wipes_open_from_the_top_down() {
+        use crate::data::{TowerKind, UI_PANEL};
+        use crate::gfx::Screen;
+
+        let (mut game, _) = game_with_open_tower_menu(TowerKind::Archer);
+        let panel = game.tower_menu_panel_rect();
+        let top_px = panel.y0 * 2;
+        let height_px = (panel.y1 - panel.y0) * 2;
+        let last_item = game.tower_menu_item_rect(game.tower_menu_item_count() - 1);
+        let draw = |game: &Game| {
+            let mut screen = Screen::new(game.viewport_cols, game.viewport_rows);
+            game.draw_tower_menu(&mut screen);
+            screen
+        };
+
+        // Nothing is visible at the moment the popup opens.
+        let screen = draw(&game);
+        assert!(screen.tx.is_empty());
+        assert_ne!(screen.cur[top_px * screen.pw + panel.x0 + 1], UI_PANEL);
+
+        // Halfway through, the top half is drawn and only fully uncovered
+        // text rows have appeared.
+        game.t += crate::game::TOWER_MENU_OPEN_SECONDS / 2.0;
+        let screen = draw(&game);
+        let half = top_px + height_px / 2;
+        assert_eq!(screen.cur[(half - 1) * screen.pw + panel.x0 + 1], UI_PANEL);
+        assert_ne!(screen.cur[half * screen.pw + panel.x0 + 1], UI_PANEL);
+        assert!(screen.tx.contains_key(&(panel.y0, panel.x0 + 1)));
+        assert!(!screen.tx.contains_key(&(last_item.y0, last_item.x0)));
+
+        // When the wipe finishes the whole popup and its last row are drawn.
+        game.t += crate::game::TOWER_MENU_OPEN_SECONDS / 2.0;
+        let screen = draw(&game);
+        assert_eq!(
+            screen.cur[(panel.y1 * 2 - 2) * screen.pw + panel.x0 + 1],
+            UI_PANEL
+        );
+        assert!(screen.tx.contains_key(&(last_item.y0, last_item.x0)));
     }
 
     #[test]
@@ -2625,5 +2783,24 @@ mod tests {
         // The click also reached the battlefield and cleared the inspection.
         assert_eq!(game.observed_tower, None);
         assert!(game.world.towers.contains_key(&tile));
+    }
+
+    #[test]
+    fn clicking_a_hub_sheep_scatters_wool_without_opening_menus() {
+        let mut game = Game::new(180, 60);
+        game.open_kingdom();
+        let (col, row) = {
+            let mut probe = Game::new(180, 60);
+            probe.open_kingdom();
+            (0..60)
+                .flat_map(|r| (0..180).map(move |c| (c, r)))
+                .find(|&(c, r)| probe.click_hub_sheep_at(c, r))
+                .expect("a sheep should be clickable in the hub")
+        };
+
+        assert!(click(&mut game, col, row));
+        assert!(!game.hub_upgrade_menu_open());
+        assert!(!game.war_table_open());
+        assert!(!game.click_hub_sheep_at(0, 0));
     }
 }

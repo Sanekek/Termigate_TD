@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use crate::campaign::{upgrade_tree, CampaignBuilding, UpgradeTreeKind};
 use crate::data::{TILE, UI_BG, UI_CYAN, UI_DIM, UI_FG, UI_GOLD};
+use crate::game::ui::{draw_styled_line, styled_line, HUD_TITLE};
 use crate::game::{CellRect, Game};
 use crate::gfx::*;
 use crate::levels::LEVELS;
@@ -88,95 +89,11 @@ impl Game {
         self.cell_rect_for_world_rect(x, y, w, h)
     }
 
-    /// Draw the hub HUD after the scaled scene has been copied to the output.
-    pub fn draw_kingdom_ui(&self, fb: &mut Screen) {
-        if self.hub_upgrade_menu_open() {
-            self.draw_hub_upgrade_menu(fb);
-            return;
-        }
-
-        fb.text(0, 1, " KINGDOM HUB ", UI_BG, UI_GOLD);
-        let mut purchased = 0;
-        let mut total = 0;
-        for building in CampaignBuilding::ALL {
-            for kind in UpgradeTreeKind::ALL {
-                let (tree_purchased, tree_total) = self.campaign.tree_progress_in(building, kind);
-                purchased += tree_purchased;
-                total += tree_total;
-            }
-        }
-        let stats = format!(
-            "Peasants {}  Upgrades {purchased}/{total}",
-            self.campaign.currency
-        );
-        fb.text(0, 16, &stats, UI_GOLD, UI_BG);
-        let cleared = (0..LEVELS.len())
-            .filter(|&index| self.campaign.level_cleared(index))
-            .count();
-        let progress = format!("Campaign {cleared}/{}", LEVELS.len());
-        let fps = self.fps_label();
-        let fps_col = fb.cols.saturating_sub(fps.len() + 2);
-        let progress_col = fps_col.saturating_sub(progress.len() + 3);
-        if progress_col > 16 + stats.len() {
-            fb.text(0, progress_col, &progress, UI_CYAN, UI_BG);
-        }
-        if fps_col > 16 + stats.len() {
-            fb.text(0, fps_col, &fps, UI_FG, UI_BG);
-        }
-
-        // Row 1 always answers "what do I do next?".
-        let gate_line = if self.campaign.campaign_complete(LEVELS.len()) {
-            "Campaign complete - open the War Map (M) to replay any battlefield".to_string()
-        } else {
-            format!(
-                "Next march - {}  ·  open the War Map (M) or click the gate",
-                self.next_level_title()
-            )
-        };
-        self.hub_text(fb, 1, &gate_line, UI_FG);
-
-        // Row 2: a reward banner or the next useful upgrade.
-        let ready = self.hub_ready_upgrade_total();
-        let banner = if let Some(text) = self.endless_result_text() {
-            text
-        } else if let Some(result) = self.last_result.as_ref() {
-            if result.campaign_complete {
-                format!(
-                    "Victory! Campaign complete  ·  +{} peasants  ·  best {} lives",
-                    result.reward, result.lives
-                )
-            } else {
-                format!(
-                    "Last march: Level {} cleared  ·  +{} peasants  ·  best {} lives{}",
-                    result.level + 1,
-                    result.reward,
-                    result.lives,
-                    if result.unlocked.is_some() {
-                        "  ·  new battlefield unlocked"
-                    } else {
-                        ""
-                    }
-                )
-            }
-        } else if ready > 0 {
-            format!("Affordable upgrades  {ready}")
-        } else {
-            "Clear a new battlefield or play Endless to earn peasants.".to_string()
-        };
-        let banner_color =
-            if self.endless_result.is_some() || self.last_result.is_some() || ready > 0 {
-                UI_GOLD
-            } else {
-                UI_DIM
-            };
-        self.hub_text(fb, 2, &banner, banner_color);
-
-        self.draw_hub_nameplates(fb, None);
-        self.draw_hub_gate_label(fb);
-
-        let detail_row = self.viewport_rows.saturating_sub(2);
+    /// The bottom-left line: the pointed building, else the selected plot,
+    /// else the gate prompt. Used by both the renderer and the wipe.
+    pub(in crate::game) fn hub_detail(&self) -> (String, u32) {
         if let Some(hover) = self.hub_hover_target() {
-            let detail = match hover {
+            let text = match hover {
                 HubTarget::Building(building) => format!(
                     "◇ {} — {} · click opens upgrades",
                     building.name(),
@@ -184,38 +101,123 @@ impl Game {
                 ),
                 HubTarget::Gate => "◇ Gate — open the War Map and choose a battlefield".to_string(),
             };
-            self.hub_text_at(fb, detail_row, 1, &detail, UI_FG);
+            (text, UI_FG)
         } else if let Some(building) = self.campaign.selected {
-            let detail = format!(
-                "◆ {} — {} · Enter opens the upgrade tree",
-                building.name(),
-                building.description()
-            );
-            self.hub_text_at(fb, detail_row, 1, &detail, UI_GOLD);
-        } else {
-            self.hub_text_at(
-                fb,
-                detail_row,
-                1,
-                "◆ WAR MAP — Enter or click the gate to choose a battlefield",
+            (
+                format!(
+                    "◆ {} — {} · Enter opens the upgrade tree",
+                    building.name(),
+                    building.description()
+                ),
                 UI_GOLD,
+            )
+        } else {
+            (
+                "◆ WAR MAP — Enter or click the gate to choose a battlefield".to_string(),
+                UI_GOLD,
+            )
+        }
+    }
+
+    pub(in crate::game) fn draw_kingdom_ui(&self, fb: &mut Screen) {
+        fb.hud_group(Some(HudCorner::TopLeft), |fb| {
+            fb.text_bold(0, 1, HUD_TITLE, UI_BG, UI_GOLD);
+            let mut purchased = 0;
+            let mut total = 0;
+            for building in CampaignBuilding::ALL {
+                for kind in UpgradeTreeKind::ALL {
+                    let (tree_purchased, tree_total) =
+                        self.campaign.tree_progress_in(building, kind);
+                    purchased += tree_purchased;
+                    total += tree_total;
+                }
+            }
+            let stats = format!(
+                "Peasants {}  Upgrades {purchased}/{total}",
+                self.campaign.currency
             );
-        }
+            fb.text(0, 16, &stats, UI_GOLD, UI_BG);
+            let cleared = (0..LEVELS.len())
+                .filter(|&index| self.campaign.level_cleared(index))
+                .count();
+            let progress = format!("Campaign {cleared}/{}", LEVELS.len());
+            let fps = self.fps_label();
+            let fps_col = fb.cols.saturating_sub(fps.len() + 2);
+            let progress_col = fps_col.saturating_sub(progress.len() + 3);
+            fb.hud_group(Some(HudCorner::TopRight), |fb| {
+                if fps_col > 16 + stats.len() {
+                    fb.text(0, fps_col, &fps, UI_FG, UI_BG);
+                }
+                if progress_col > 16 + stats.len() {
+                    fb.text(0, progress_col, &progress, UI_CYAN, UI_BG);
+                }
+            });
+            let ready = self.hub_ready_upgrade_total();
+            let banner = if let Some(text) = self.endless_result_text() {
+                text
+            } else if let Some(result) = self.last_result.as_ref() {
+                if result.campaign_complete {
+                    format!(
+                        "Victory! Campaign complete  ·  +{} peasants  ·  best {} lives",
+                        result.reward, result.lives
+                    )
+                } else {
+                    format!(
+                        "Last battle: Level {} cleared  ·  +{} peasants  ·  best {} lives{}",
+                        result.level + 1,
+                        result.reward,
+                        result.lives,
+                        if result.unlocked.is_some() {
+                            "  ·  new battlefield unlocked"
+                        } else {
+                            ""
+                        }
+                    )
+                }
+            } else if ready > 0 {
+                format!("Available upgrades  {ready}")
+            } else {
+                "Clear a new battlefield or play Endless to earn peasants.".to_string()
+            };
+            let banner_color = if self.endless_result.is_some() || self.last_result.is_some() {
+                UI_GOLD
+            } else if ready > 0 {
+                UI_FG
+            } else {
+                UI_DIM
+            };
+            self.hub_text(fb, 1, &banner, banner_color);
+        });
+        fb.hud_group(Some(HudCorner::BottomLeft), |fb| {
+            let detail_row = self.viewport_rows.saturating_sub(2);
+            let (detail, color) = self.hub_detail();
+            let target = styled_line(&detail, color);
+            let frame = self.hub_detail_wipe.frame();
+            let cells = if self.hub_detail_wipe.target() == target.as_slice() {
+                frame.as_ref()
+            } else {
+                // Drawing before the simulation advances the wipe (tests, or a
+                // resize): show the settled line instead of a stale frame.
+                target.as_slice()
+            };
+            let width = self.viewport_cols.saturating_sub(1);
+            draw_styled_line(fb, detail_row, 1, &cells[..cells.len().min(width)]);
 
-        if self.toast.1 > 0.0 {
-            let toast_row = self.viewport_rows.saturating_sub(3);
-            self.hub_text(fb, toast_row, &self.toast.0, UI_GOLD);
-        }
+            if self.toast.1 > 0.0 {
+                let toast_row = self.viewport_rows.saturating_sub(3);
+                self.hub_text(fb, toast_row, &self.toast.0, UI_GOLD);
+            }
 
-        self.draw_nav_bar_with_shortcuts(
-            fb,
-            &[
-                (" 1–4 ", "Building"),
-                (" M ", "War Map"),
-                (" Enter ", "Open"),
-            ],
-            &[("1–4", "Plot"), ("M", "War Map"), ("Enter", "Open")],
-        );
+            self.draw_nav_bar_with_shortcuts(
+                fb,
+                &[
+                    (" 1–4 ", "Building"),
+                    (" M ", "War Map"),
+                    (" Enter ", "Open"),
+                ],
+                &[("1–4", "Plot"), ("M", "War Map"), ("Enter", "Open")],
+            );
+        });
     }
 
     /// A readable plate under every visible building. The name and purchase
@@ -225,7 +227,6 @@ impl Game {
         fb: &mut Screen,
         only: Option<CampaignBuilding>,
     ) {
-        let max_row = self.viewport_rows.saturating_sub(2);
         for &(building, (tx, ty)) in &self.world.kingdom_buildings {
             if only.is_some_and(|selected| selected != building) {
                 continue;
@@ -236,9 +237,7 @@ impl Game {
                 continue;
             }
             let row = (y + BUILDING_TILES_H * TILE).div_euclid(4);
-            // Rows 0-2 hold the persistent HUD, so a plate must never paint
-            // over the title or the objective lines when the camera shifts.
-            if row < 3 || row as usize >= max_row {
+            if row < 0 || row as usize >= self.viewport_rows {
                 continue;
             }
 
@@ -257,9 +256,7 @@ impl Game {
             let footprint_cells = building_tiles_w(building) * TILE / 2;
             let width = plate.chars().count().min(footprint_cells as usize);
             let left_cell = x.div_euclid(2);
-            let start = (left_cell + (footprint_cells - width as i32) / 2)
-                .clamp(0, self.viewport_cols.saturating_sub(1) as i32)
-                as usize;
+            let start = left_cell + (footprint_cells - width as i32) / 2;
             let (fg, bg) = if selected {
                 (UI_GOLD, NAMEPLATE_SELECTED_BG)
             } else if hovered {
@@ -273,11 +270,7 @@ impl Game {
             } else {
                 (UI_DIM, NAMEPLATE_BG)
             };
-            let available = self.viewport_cols.saturating_sub(start);
-            let clipped: String = plate.chars().take(available).collect();
-            if !clipped.trim().is_empty() {
-                fb.text(row as usize, start, &clipped, fg, bg);
-            }
+            fb.text_clipped(row, start, &plate, fg, bg, self.clip.sampled(2, 4));
         }
     }
 
@@ -288,7 +281,7 @@ impl Game {
             return;
         }
         let row = y.div_euclid(4) - 1;
-        if row < 3 || row as usize >= self.viewport_rows.saturating_sub(2) {
+        if row < 0 || row as usize >= self.viewport_rows {
             return;
         }
         let (label, fg, bg) = if self.hub_gate_focused() {
@@ -298,13 +291,8 @@ impl Game {
         } else {
             ("> WAR MAP <", 0xeed19a, 0x46272b)
         };
-        let col = ((x + w / 2).div_euclid(2) - label.chars().count() as i32 / 2).max(0) as usize;
-        let available = self.viewport_cols.saturating_sub(col);
-        if available == 0 {
-            return;
-        }
-        let text: String = label.chars().take(available).collect();
-        fb.text(row as usize, col, &text, fg, bg);
+        let col = (x + w / 2).div_euclid(2) - label.chars().count() as i32 / 2;
+        fb.text_clipped(row, col, label, fg, bg, self.clip.sampled(2, 4));
     }
 
     fn hub_text(&self, fb: &mut Screen, row: usize, text: &str, color: u32) {

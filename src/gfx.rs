@@ -3,6 +3,63 @@ use std::f32::consts::TAU;
 
 // Screen
 
+/// Ownership of text emitted by a corner HUD panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HudCorner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// A rectangle in terminal-cell coordinates (0-based, exclusive end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellRect {
+    pub x0: usize,
+    pub y0: usize,
+    pub x1: usize,
+    pub y1: usize,
+}
+
+impl CellRect {
+    pub fn contains(self, col: usize, row: usize) -> bool {
+        col >= self.x0 && col < self.x1 && row >= self.y0 && row < self.y1
+    }
+}
+
+/// Visible text spans for the handful of rows occupied by each HUD group.
+#[derive(Default)]
+pub struct HudBounds {
+    rows: [Vec<CellRect>; 4],
+}
+
+impl HudBounds {
+    pub fn clear(&mut self) {
+        for rows in &mut self.rows {
+            rows.clear();
+        }
+    }
+
+    pub fn rows(&self, corner: HudCorner) -> &[CellRect] {
+        &self.rows[corner as usize]
+    }
+
+    pub fn record(&mut self, corner: HudCorner, row: usize, start: usize, end: usize) {
+        let rows = &mut self.rows[corner as usize];
+        if let Some(span) = rows.iter_mut().find(|r| r.y0 == row) {
+            span.x0 = span.x0.min(start);
+            span.x1 = span.x1.max(end);
+        } else {
+            rows.push(CellRect {
+                x0: start,
+                x1: end,
+                y0: row,
+                y1: row + 1,
+            });
+        }
+    }
+}
+
 /// Text-layer cell
 #[derive(Clone, PartialEq, Eq)]
 pub struct TextCell {
@@ -10,6 +67,9 @@ pub struct TextCell {
     pub fg: u32,
     pub bg: u32,
     pub bold: bool,
+    /// Use the framebuffer behind the glyph as its background.
+    pub scene_bg: bool,
+    pub hud_corner: Option<HudCorner>,
 }
 
 /// Half-block truecolor framebuffer.
@@ -29,6 +89,8 @@ pub struct Screen {
     old: Vec<u32>,
     /// text overlay: (row, col) -> TextCell
     pub tx: HashMap<(usize, usize), TextCell>,
+    pub hud_corner: Option<HudCorner>,
+    pub hud_bounds: HudBounds,
     old_tx: HashMap<(usize, usize), TextCell>,
     text_rows: Vec<bool>,
     full_redraw: bool,
@@ -54,6 +116,8 @@ impl Screen {
             cur: vec![0u32; n],
             old: Vec::new(),
             tx: HashMap::new(),
+            hud_corner: None,
+            hud_bounds: HudBounds::default(),
             old_tx: HashMap::new(),
             text_rows: vec![false; rows],
             full_redraw: true,
@@ -71,6 +135,7 @@ impl Screen {
         self.old.clear();
         self.tx.clear();
         self.old_tx.clear();
+        self.hud_bounds.clear();
         self.text_rows = vec![false; rows];
         self.full_redraw = true;
         self.output.clear();
@@ -81,19 +146,59 @@ impl Screen {
         self.styled_text(row, col, s, fg, bg, false);
     }
 
+    /// Draw the portion of a signed text run inside a terminal-cell clip.
+    pub fn text_clipped(&mut self, row: i32, col: i32, text: &str, fg: u32, bg: u32, clip: Clip) {
+        let start = col.max(clip.x0).max(0);
+        let end = clip.x1.min(self.cols as i32);
+        if row < clip.y0 || row >= clip.y1 || start >= end {
+            return;
+        }
+        let mut chars = text.chars();
+        for _ in col..start {
+            if chars.next().is_none() {
+                return;
+            }
+        }
+        let visible = chars.as_str();
+        let bytes = visible
+            .char_indices()
+            .nth((end - start) as usize)
+            .map_or(visible.len(), |(byte, _)| byte);
+        self.text(row as usize, start as usize, &visible[..bytes], fg, bg);
+    }
+
+    /// Attribute only the text written in this scope to a HUD panel.
+    pub fn hud_group(&mut self, corner: Option<HudCorner>, draw: impl FnOnce(&mut Self)) {
+        let previous = std::mem::replace(&mut self.hud_corner, corner);
+        draw(self);
+        self.hud_corner = previous;
+    }
+
     pub fn text_bold(&mut self, row: usize, col: usize, s: &str, fg: u32, bg: u32) {
         self.styled_text(row, col, s, fg, bg, true);
     }
 
     fn styled_text(&mut self, row: usize, col: usize, s: &str, fg: u32, bg: u32, bold: bool) {
-        if row >= self.rows {
+        if row >= self.rows || col >= self.cols {
             return;
         }
-        for (i, ch) in s.chars().enumerate() {
-            let c = col + i;
-            if c < self.cols {
-                self.tx.insert((row, c), TextCell { ch, fg, bg, bold });
-            }
+        let mut end = col;
+        for ch in s.chars().take(self.cols - col) {
+            self.tx.insert(
+                (row, end),
+                TextCell {
+                    ch,
+                    fg,
+                    bg,
+                    bold,
+                    scene_bg: false,
+                    hud_corner: self.hud_corner,
+                },
+            );
+            end += 1;
+        }
+        if let Some(corner) = self.hud_corner.filter(|_| end > col) {
+            self.hud_bounds.record(corner, row, col, end);
         }
     }
 
@@ -148,10 +253,22 @@ impl Screen {
                 let tc = if has_t { self.tx.get(&(r, c)) } else { None };
 
                 let (ch, fg, bg, bold) = if let Some(cell) = tc {
-                    if !self.full_redraw && self.old_tx.get(&(r, c)) == Some(cell) {
+                    // A terminal glyph has one background color for both halves.
+                    let scene_bg = |pixels: &[u32]| {
+                        mix_colors(pixels[top_base + c], pixels[bot_base + c], 0.5)
+                    };
+                    let bg = if cell.scene_bg {
+                        scene_bg(&self.cur)
+                    } else {
+                        cell.bg
+                    };
+                    if !self.full_redraw
+                        && self.old_tx.get(&(r, c)) == Some(cell)
+                        && (!cell.scene_bg || scene_bg(&self.old) == bg)
+                    {
                         continue;
                     }
-                    (cell.ch, cell.fg, cell.bg, cell.bold)
+                    (cell.ch, cell.fg, bg, cell.bold)
                 } else {
                     let f = self.cur[top_base + c];
                     let b = self.cur[bot_base + c];
@@ -290,6 +407,15 @@ pub struct Clip {
 impl Clip {
     pub fn contains(self, x: i32, y: i32) -> bool {
         x >= self.x0 && x < self.x1 && y >= self.y0 && y < self.y1
+    }
+    /// Convert visible screen bounds to the grid that samples their pixels.
+    pub fn sampled(self, dx: i32, dy: i32) -> Self {
+        Self {
+            x0: (self.x0 + dx - 1) / dx,
+            x1: (self.x1 + dx - 1) / dx,
+            y0: (self.y0 + dy - 1) / dy,
+            y1: (self.y1 + dy - 1) / dy,
+        }
     }
     pub fn full(pw: usize, ph: usize) -> Self {
         Self {
@@ -656,6 +782,7 @@ pub fn apply_light_with_opacity(
 #[cfg(test)]
 mod tests {
     use super::{ellipse_blended, ellipse_shade, shade_color, Clip, Screen};
+    use crate::data::GROUND_VERTICAL_RATIO;
 
     #[test]
     fn truecolor_output_encodes_both_colors_exactly() {
@@ -690,6 +817,22 @@ mod tests {
         assert!(std::str::from_utf8(&output)
             .unwrap()
             .ends_with("\x1b[1mB\x1b[22m\x1b[?2026l"));
+    }
+
+    #[test]
+    fn transparent_text_repaints_when_the_scene_behind_it_changes() {
+        let mut screen = Screen::new(1, 1);
+        let mut output = Vec::new();
+        for (top, expected) in [(0x804020, "64;32;16"), (0x402010, "32;16;8")] {
+            screen.cur.copy_from_slice(&[top, 0]);
+            screen.text(0, 0, "A", 0xffcc99, 0);
+            screen.tx.get_mut(&(0, 0)).unwrap().scene_bg = true;
+            screen.present(&mut output).unwrap();
+            assert!(std::str::from_utf8(&output)
+                .unwrap()
+                .contains(&format!("38;2;255;204;153;48;2;{expected}mA")));
+            output.clear();
+        }
     }
 
     #[test]
@@ -750,15 +893,16 @@ mod tests {
     }
 
     #[test]
-    fn tower_range_ellipse_is_three_quarters_as_tall_as_wide() {
+    fn tower_range_ellipse_matches_the_ground_vertical_ratio() {
         let mut screen = Screen::new(40, 30);
         screen.cur.fill(0);
+        let rx = 12.0;
         ellipse_blended(
             &mut screen,
             20,
             15,
-            12.0,
-            9.0,
+            rx,
+            rx * GROUND_VERTICAL_RATIO,
             0xffffff,
             1.0,
             Clip::full(40, 30),
@@ -783,7 +927,7 @@ mod tests {
 
         let width = max_x - min_x;
         let height = max_y - min_y;
-        assert!((width as f32 * 0.75 - height as f32).abs() <= 1.0);
+        assert!((width as f32 * GROUND_VERTICAL_RATIO - height as f32).abs() <= 1.0);
     }
 
     #[test]

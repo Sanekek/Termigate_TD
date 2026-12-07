@@ -3,24 +3,35 @@
 use crate::data::*;
 use crate::gfx::*;
 
-use super::{ui::draw_panel_shortcuts, CellRect, Game, Scene};
+use super::{ui::draw_panel_shortcuts, CellRect, Game, SaveAction, Scene};
 
-pub const MAIN_MENU_ITEMS: [&str; 7] = [
+pub const MAIN_MENU_ITEMS: [&str; 8] = [
     "Continue",
     "Restart",
     "Kingdom Hub",
     "Bestiary",
     "Settings",
     "Tutorial",
+    "Saves",
     "Quit (Q)",
 ];
-pub const HUB_MENU_ITEMS: [&str; 5] = ["War Map", "Bestiary", "Settings", "Tutorial", "Quit (Q)"];
+pub const HUB_MENU_ITEMS: [&str; 6] = [
+    "War Map", "Bestiary", "Settings", "Tutorial", "Saves", "Quit (Q)",
+];
+const MAIN_SAVES: usize = 6;
+const HUB_SAVES: usize = 4;
+const SAVE_ITEMS: [&str; 3] = ["Download save", "Import save", "Back"];
+const IMPORT_ITEMS: [&str; 2] = ["Cancel", "Replace save"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuPage {
     Main,
     Hub,
     Settings,
+    Saves,
+    ConfirmImport,
+    #[cfg(not(target_arch = "wasm32"))]
+    SavePath,
     ConfirmQuit,
 }
 
@@ -28,6 +39,7 @@ pub enum MenuPage {
 pub struct MenuState {
     pub page: MenuPage,
     pub sel: usize,
+    scroll: usize,
     /// Settings only: the reset item asks for a second Enter before wiping a
     /// save, so a stray keypress cannot destroy progress.
     pub confirm_reset: bool,
@@ -38,6 +50,7 @@ impl MenuState {
         Self {
             page: MenuPage::Main,
             sel: 0,
+            scroll: 0,
             confirm_reset: false,
         }
     }
@@ -63,6 +76,7 @@ impl Game {
     pub fn close_menu(&mut self) {
         self.menu = None;
         self.menu_before_quit = None;
+        self.save_menu = Default::default();
     }
 
     pub fn open_quit_confirmation(&mut self) {
@@ -75,11 +89,37 @@ impl Game {
     }
 
     pub fn dismiss_menu(&mut self) {
-        if self.menu_page() == MenuPage::ConfirmQuit {
-            self.menu = self.menu_before_quit.take();
-        } else {
-            self.close_menu();
+        match self.menu_page() {
+            MenuPage::ConfirmQuit => self.menu = self.menu_before_quit.take(),
+            MenuPage::Saves => {
+                self.save_menu = Default::default();
+                if self.scene == Scene::Hub {
+                    self.set_menu_page(MenuPage::Hub, HUB_SAVES);
+                } else {
+                    self.set_menu_page(MenuPage::Main, MAIN_SAVES);
+                }
+            }
+            MenuPage::ConfirmImport => {
+                self.save_menu.candidate = None;
+                self.set_menu_page(MenuPage::Saves, 1);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath => {
+                self.set_menu_page(
+                    MenuPage::Saves,
+                    usize::from(!self.save_menu.path_is_export()),
+                );
+            }
+            _ => self.close_menu(),
         }
+    }
+
+    pub(super) fn set_menu_page(&mut self, page: MenuPage, sel: usize) {
+        self.menu = Some(MenuState {
+            page,
+            sel,
+            ..MenuState::new()
+        });
     }
 
     pub fn menu_page(&self) -> MenuPage {
@@ -102,6 +142,10 @@ impl Game {
                 .map(|label| label.to_string())
                 .collect(),
             MenuPage::ConfirmQuit => vec!["Cancel".to_string(), "Quit game".to_string()],
+            MenuPage::Saves => SAVE_ITEMS.map(str::to_string).to_vec(),
+            MenuPage::ConfirmImport => IMPORT_ITEMS.map(str::to_string).to_vec(),
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath => Vec::new(),
             MenuPage::Settings => vec![
                 format!("Unit HP text: {}", on_off(self.show_enemy_hp)),
                 format!("Day / night: {}", if self.night { "Night" } else { "Day" }),
@@ -138,13 +182,17 @@ impl Game {
             MenuPage::Hub => HUB_MENU_ITEMS.len(),
             MenuPage::Settings => 8,
             MenuPage::ConfirmQuit => 2,
+            MenuPage::Saves => SAVE_ITEMS.len(),
+            MenuPage::ConfirmImport => IMPORT_ITEMS.len(),
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath => 0,
         }
     }
 
     /// Panel geometry in terminal cells.
     pub fn menu_panel_rect(&self, cols: usize, rows: usize) -> CellRect {
         let width = cols.saturating_sub(4).min(46).max(20);
-        let height = (self.menu_item_count() + 6)
+        let height = (self.menu_item_count().max(1) + 6)
             .min(rows.saturating_sub(2))
             .max(3);
         let x0 = cols.saturating_sub(width) / 2;
@@ -159,13 +207,31 @@ impl Game {
 
     pub fn menu_item_rect(&self, index: usize, cols: usize, rows: usize) -> CellRect {
         let panel = self.menu_panel_rect(cols, rows);
-        let y = panel.y0 + 3 + index;
+        let visible = self.menu_visible_items(panel);
+        let first = self.menu_first_item(visible);
+        let y = panel.y0 + 3 + index.saturating_sub(first);
+        let shown = (first..first + visible).contains(&index);
         CellRect {
             x0: panel.x0.saturating_add(2),
             y0: y,
             x1: panel.x1.saturating_sub(2),
-            y1: (y + 1).min(panel.y1),
+            y1: y + usize::from(shown),
         }
+    }
+
+    fn menu_visible_items(&self, panel: CellRect) -> usize {
+        (panel.y1 - panel.y0)
+            .saturating_sub(5)
+            .min(self.menu_item_count())
+    }
+
+    fn menu_first_item(&self, visible: usize) -> usize {
+        self.menu.map_or(0, |menu| {
+            menu.scroll
+                .min(menu.sel)
+                .min(self.menu_item_count().saturating_sub(visible))
+                .max((menu.sel + 1).saturating_sub(visible.max(1)))
+        })
     }
 
     /// Which menu row is under a terminal cell, if any.
@@ -181,12 +247,21 @@ impl Game {
         if count == 0 {
             return;
         }
+        self.menu_select((self.menu_selected() as i32 + delta).rem_euclid(count) as usize);
+    }
+
+    pub(crate) fn menu_select(&mut self, index: usize) {
+        let panel = self.menu_panel_rect(self.viewport_cols, self.viewport_rows);
+        let visible = self.menu_visible_items(panel);
+        let first = self.menu_first_item(visible);
         if let Some(menu) = &mut self.menu {
-            let next = (menu.sel as i32 + delta).rem_euclid(count) as usize;
-            if next != menu.sel {
+            if index != menu.sel {
                 menu.confirm_reset = false;
             }
-            menu.sel = next;
+            menu.sel = index;
+            menu.scroll = first
+                .min(index)
+                .max((index + 1).saturating_sub(visible.max(1)));
         }
     }
 
@@ -213,18 +288,18 @@ impl Game {
                     true
                 }
                 4 => {
-                    if let Some(menu) = &mut self.menu {
-                        menu.page = MenuPage::Settings;
-                        menu.sel = 0;
-                        menu.confirm_reset = false;
-                    }
+                    self.set_menu_page(MenuPage::Settings, 0);
                     true
                 }
                 5 => {
                     self.open_tutorial();
                     true
                 }
-                6 => {
+                MAIN_SAVES => {
+                    self.set_menu_page(MenuPage::Saves, 0);
+                    true
+                }
+                7 => {
                     self.open_quit_confirmation();
                     true
                 }
@@ -241,18 +316,18 @@ impl Game {
                     true
                 }
                 2 => {
-                    if let Some(menu) = &mut self.menu {
-                        menu.page = MenuPage::Settings;
-                        menu.sel = 0;
-                        menu.confirm_reset = false;
-                    }
+                    self.set_menu_page(MenuPage::Settings, 0);
                     true
                 }
                 3 => {
                     self.open_tutorial();
                     true
                 }
-                4 => {
+                HUB_SAVES => {
+                    self.set_menu_page(MenuPage::Saves, 0);
+                    true
+                }
+                5 => {
                     self.open_quit_confirmation();
                     true
                 }
@@ -266,6 +341,20 @@ impl Game {
                 1 => false,
                 _ => true,
             },
+            MenuPage::Saves => {
+                self.activate_save_item(index);
+                true
+            }
+            MenuPage::ConfirmImport => {
+                match index {
+                    0 => self.dismiss_menu(),
+                    1 => self.save_menu.action = Some(SaveAction::CommitImport),
+                    _ => {}
+                }
+                true
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath => true,
             MenuPage::Settings => match index {
                 0 => {
                     self.show_enemy_hp = !self.show_enemy_hp;
@@ -321,11 +410,7 @@ impl Game {
                     } else {
                         MenuPage::Main
                     };
-                    if let Some(menu) = &mut self.menu {
-                        menu.page = page;
-                        menu.sel = if page == MenuPage::Hub { 2 } else { 4 };
-                        menu.confirm_reset = false;
-                    }
+                    self.set_menu_page(page, if page == MenuPage::Hub { 2 } else { 4 });
                     true
                 }
                 _ => true,
@@ -336,11 +421,11 @@ impl Game {
     /// Keyboard handling while the menu is open. Returns false to quit.
     pub fn handle_menu_key(&mut self, key: &str) -> bool {
         match key {
-            "up" | "left" => {
+            "up" | "left" | "shift+up" | "shift+left" => {
                 self.menu_move(-1);
                 true
             }
-            "down" | "right" => {
+            "down" | "right" | "shift+down" | "shift+right" => {
                 self.menu_move(1);
                 true
             }
@@ -406,12 +491,22 @@ impl Game {
             MenuPage::Main => "GAME MENU",
             MenuPage::Hub => "KINGDOM MENU",
             MenuPage::Settings => "SETTINGS",
+            MenuPage::Saves => "SAVES",
+            MenuPage::ConfirmImport => "Import this save?",
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath if self.save_menu.path_is_export() => "DOWNLOAD SAVE",
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath => "IMPORT SAVE",
             MenuPage::ConfirmQuit => "Quit the game?",
         };
         let subtitle = match self.menu_page() {
             MenuPage::Main => "the battle is paused",
             MenuPage::Hub => "the kingdom awaits",
             MenuPage::Settings => "changes apply immediately",
+            MenuPage::Saves => self.save_menu.message,
+            MenuPage::ConfirmImport => "Replaces save and ends active run",
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuPage::SavePath => "Enter a file path",
             MenuPage::ConfirmQuit => "Y quit  •  N cancel",
         };
         let centered = |text: &str| {
@@ -423,7 +518,24 @@ impl Game {
                     / 2
         };
         fb.text(panel.y0 + 1, centered(title), title, UI_GOLD, UI_PANEL);
-        fb.text(panel.y0 + 2, centered(subtitle), subtitle, UI_DIM, UI_PANEL);
+        let subtitle = fit(subtitle, (panel.x1 - panel.x0).saturating_sub(2));
+        fb.text(
+            panel.y0 + 2,
+            centered(&subtitle),
+            &subtitle,
+            UI_DIM,
+            UI_PANEL,
+        );
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.menu_page() == MenuPage::SavePath {
+            let col = panel.x0 + 2;
+            let width = (panel.x1 - panel.x0).saturating_sub(4);
+            let (text, cursor) = self.save_menu.path_display(width);
+            fb.text(panel.y0 + 3, col, &format!("{text:<width$}"), UI_FG, UI_BG);
+            let caret = text.chars().nth(cursor).unwrap_or(' ').to_string();
+            fb.text(panel.y0 + 3, col + cursor, &caret, UI_BG, UI_GOLD);
+        }
 
         let labels = self.menu_item_labels();
         let selected = self.menu_selected();
@@ -449,21 +561,33 @@ impl Game {
         }
 
         let hint_row = panel.y1.saturating_sub(2);
-        if hint_row >= panel.y0 + 3 + self.menu_item_count() {
+        if hint_row >= panel.y0 + 3 + self.menu_visible_items(panel) {
             let (enter_label, esc_label) = match self.menu_page() {
                 MenuPage::Main | MenuPage::Hub => ("select", "close"),
                 MenuPage::Settings => ("change", "close"),
-                MenuPage::ConfirmQuit => ("select", "cancel"),
+                MenuPage::Saves => ("select", "back"),
+                MenuPage::ConfirmQuit | MenuPage::ConfirmImport => ("select", "cancel"),
+                #[cfg(not(target_arch = "wasm32"))]
+                MenuPage::SavePath => ("submit", "cancel"),
             };
+            let shortcuts = [
+                (" ↑/↓ ", "navigate"),
+                (" Enter ", enter_label),
+                (" Esc ", esc_label),
+            ];
+            #[cfg(not(target_arch = "wasm32"))]
+            let shortcuts = if self.menu_page() == MenuPage::SavePath {
+                &shortcuts[1..]
+            } else {
+                &shortcuts[..]
+            };
+            #[cfg(target_arch = "wasm32")]
+            let shortcuts = &shortcuts;
             draw_panel_shortcuts(
                 fb,
                 hint_row,
                 panel.x0 + 1..panel.x1.saturating_sub(1),
-                &[
-                    (" ↑/↓ ", "navigate"),
-                    (" Enter ", enter_label),
-                    (" Esc ", esc_label),
-                ],
+                shortcuts,
                 "  ",
             );
         }

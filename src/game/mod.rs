@@ -14,6 +14,7 @@ mod fx;
 mod hub;
 mod menu;
 mod pond;
+mod save_menu;
 mod sim;
 mod tower_menu;
 mod tutorial;
@@ -43,8 +44,8 @@ pub use entities::{Defender, Enemy, Projectile, Tower};
 use fx::{blood_palette, OrganKind, BLOOD_NECROTIC_COLS};
 use fx::{BloodSplat, FloatLabel, Fx, GlowCache, Light, Organ, Particle};
 pub(crate) use hub::HubTarget;
-#[cfg(test)]
-pub use menu::MenuPage;
+pub(crate) use menu::MenuPage;
+pub(crate) use save_menu::SaveAction;
 #[cfg(test)]
 pub use tower_menu::TowerMenuPage;
 pub use ui::ResultAction;
@@ -63,14 +64,11 @@ pub const BASE_LIVES: i32 = 20;
 /// Peasants paid the first time a level is cleared.
 pub const FIRST_CLEAR_REWARD: i32 = 30;
 
-const UPGRADE_FLASH_DURATION: f32 = 0.2;
+/// How long a denied purchase (upgrade, hub node, or tower placement) flashes.
+const PURCHASE_FLASH_DURATION: f32 = 0.2;
+/// Seconds the tower popup takes to wipe open from its top edge.
+pub(crate) const TOWER_MENU_OPEN_SECONDS: f32 = 0.05;
 
-pub(in crate::game) const TOWER_RANGE_HEIGHT_RATIO: f32 = 0.75;
-/// Enemies advance along vertical path segments at three quarters of their
-/// horizontal speed, so the boulder's splash is squashed by the same ratio.
-/// This keeps the damage area proportional to the ground it can actually
-/// threaten instead of covering extra distance up and down.
-pub(in crate::game) const SPLASH_HEIGHT_RATIO: f32 = 0.75;
 /// A barracks starts with one defender and can be expanded by the Training
 /// Camp's Banner Guard upgrade.
 pub(in crate::game) const BARRACKS_BASE_GARRISON: usize = 1;
@@ -110,13 +108,13 @@ const MAP_WIDTH: i32 = 40;
 const MAP_HEIGHT: i32 = 20;
 
 pub(in crate::game) fn in_tower_range(dx: f32, dy: f32, range: f32) -> bool {
-    dx * dx + (dy / TOWER_RANGE_HEIGHT_RATIO).powi(2) <= range * range
+    dx * dx + (dy / GROUND_VERTICAL_RATIO).powi(2) <= range * range
 }
 
 /// Distance from a splash centre, normalised so the ellipse's rim is exactly
-/// `splash_radius`. The vertical axis is compressed by `SPLASH_HEIGHT_RATIO`.
+/// `splash_radius`. The vertical axis is compressed by `GROUND_VERTICAL_RATIO`.
 pub(in crate::game) fn splash_distance(dx: f32, dy: f32) -> f32 {
-    (dx * dx + (dy / SPLASH_HEIGHT_RATIO).powi(2)).sqrt()
+    (dx * dx + (dy / GROUND_VERTICAL_RATIO).powi(2)).sqrt()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,20 +202,7 @@ pub struct DragState {
     pub panned: bool,
 }
 
-/// A rectangle in terminal-cell coordinates (0-based, exclusive end).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CellRect {
-    pub x0: usize,
-    pub y0: usize,
-    pub x1: usize,
-    pub y1: usize,
-}
-
-impl CellRect {
-    pub fn contains(self, col: usize, row: usize) -> bool {
-        col >= self.x0 && col < self.x1 && row >= self.y0 && row < self.y1
-    }
-}
+pub use crate::gfx::CellRect;
 
 pub struct Game {
     pub t: f32,
@@ -274,6 +259,12 @@ pub struct Game {
     range_tile: (i32, i32),
     range_sel: usize,
     range_hold: f32,
+    /// Time until which an unaffordable placement attempt keeps flashing.
+    placement_flash_until: f32,
+    /// Wipes the bottom-left tower detail line when its contents change.
+    detail_wipe: ui::LineWipe,
+    /// The same wipe for the hub's bottom-left help line.
+    hub_detail_wipe: ui::LineWipe,
     pub auto: bool,
     pub show_enemy_hp: bool,
     /// Invert wheel/touchpad camera panning for users with natural scrolling.
@@ -284,6 +275,7 @@ pub struct Game {
     tutorial_seen: bool,
     pub(crate) menu: Option<menu::MenuState>,
     menu_before_quit: Option<menu::MenuState>,
+    pub(crate) save_menu: save_menu::SaveMenu,
     pub(crate) tower_menu: Option<tower_menu::TowerMenuState>,
     pub(crate) hub_upgrade_menu: Option<hub::HubUpgradeMenuState>,
     pub(crate) endless_map: usize,
@@ -310,6 +302,7 @@ pub struct Game {
     pub floats: Vec<FloatLabel>,
     pub fx: Vec<Fx>,
     villagers: villagers::Villagers,
+    hub_sheep: hub::SheepFlock,
     fireflies: fireflies::Fireflies,
     pub cloud: Vec<(f32, f32, f32)>,
     pub organs: Vec<Organ>,
@@ -318,7 +311,9 @@ pub struct Game {
     // Rendering
     pub ox: i32,
     pub oy: i32,
+    /// Visible world bounds in logical pixels, including terrain behind the HUD.
     pub clip: Clip,
+    hud_panels: Vec<CellRect>,
     background_dirty: bool,
     pub bg_day: Vec<u32>,
     pub bg_night: Vec<u32>,
@@ -350,8 +345,11 @@ impl Game {
         let prep = waves.prep;
         let (width, height) = (world.pw as f32, world.ph as f32);
         let villagers = villagers::Villagers::new(&world, BASE_LIVES, 731);
+        let kingdom_world = World::kingdom();
+        let hub_sheep = hub::SheepFlock::new(&kingdom_world, 0x54ee_9001);
         let mut g = Game {
             villagers,
+            hub_sheep,
             t: 0.0,
             night: false,
             paused: false,
@@ -396,7 +394,10 @@ impl Game {
             range_tile: (0, 0),
             range_sel: 0,
             range_hold: 0.0,
-            auto: true,
+            placement_flash_until: 0.0,
+            detail_wipe: ui::LineWipe::default(),
+            hub_detail_wipe: ui::LineWipe::default(),
+            auto: false,
             show_enemy_hp: true,
             invert_scroll: false,
             fps_limit: DEFAULT_FPS_LIMIT,
@@ -405,6 +406,7 @@ impl Game {
             tutorial_seen: false,
             menu: None,
             menu_before_quit: None,
+            save_menu: Default::default(),
             tower_menu: None,
             hub_upgrade_menu: None,
             endless_map: 0,
@@ -413,7 +415,7 @@ impl Game {
             hub_hover_fade: None,
             hub_hover: None,
             world,
-            kingdom_world: World::kingdom(),
+            kingdom_world,
             hub_world_active: false,
             enemies: Vec::with_capacity(MAX_ENEMIES),
             defenders: Vec::with_capacity(8),
@@ -437,6 +439,7 @@ impl Game {
             blood_splats: Vec::with_capacity(512),
             ox: 0,
             oy: 0,
+            hud_panels: Vec::new(),
             clip: Clip {
                 x0: 0,
                 y0: 0,
@@ -512,15 +515,6 @@ impl Game {
             .get(self.level_index)
             .map_or("Unknown", |def| def.name);
         format!("Level {}: {}", self.level_index + 1, name)
-    }
-
-    /// Human-readable title of the hub gate's next objective.
-    pub fn next_level_title(&self) -> String {
-        let Some(index) = self.next_level_index() else {
-            return "Campaign complete".to_string();
-        };
-        let name = LEVELS.get(index).map_or("Unknown", |def| def.name);
-        format!("Level {}: {}", index + 1, name)
     }
 
     /// The first uncleared level, or `None` once the campaign is complete.
@@ -631,6 +625,7 @@ impl Game {
         self.close_war_table();
         self.campaign.selected = None;
         self.clear_hub_hover();
+        self.hud_panels.clear();
         self.scene = Scene::Battle;
     }
 
@@ -647,6 +642,7 @@ impl Game {
         self.clear_hub_hover();
         self.dev_key_prefix = 0;
         self.asset_preview = None;
+        self.hud_panels.clear();
         self.scene = Scene::Bestiary;
         self.bestiary_scroll = 0;
         self.bestiary_drag_row = None;
@@ -669,6 +665,7 @@ impl Game {
         self.hub_hover = None;
         self.hub_hover_fade = None;
         self.drag = None;
+        self.hud_panels.clear();
         self.scene = Scene::Hub;
     }
 
@@ -709,6 +706,7 @@ impl Game {
         self.close_war_table();
         self.campaign.selected = None;
         self.clear_hub_hover();
+        self.hud_panels.clear();
         self.scene = Scene::Battle;
     }
 
@@ -733,18 +731,23 @@ impl Game {
         self.gold += self.campaign_bonuses.kingdom.starting_gold;
     }
 
-    /// Persist campaign progress and player preferences. Save failures are
-    /// intentionally silent; the game keeps running with in-memory state.
+    /// Persist campaign progress and player preferences. Failures never stop
+    /// the game; the browser build records them so the web frontend can warn
+    /// that progress is only held in memory.
     pub fn save_progress(&self) {
         // Unit tests exercise `save` directly and must never touch the real
         // player save. Set TERMIGATE_TD_SAVE to opt a test into persistence.
-        #[cfg(test)]
+        #[cfg(all(test, not(target_arch = "wasm32")))]
         {
             if std::env::var_os("TERMIGATE_TD_SAVE").is_none() {
                 return;
             }
         }
-        crate::save::save(&crate::save::SavedProgress {
+        crate::save::save(&self.saved_progress());
+    }
+
+    pub(crate) fn saved_progress(&self) -> crate::save::SavedProgress {
+        crate::save::SavedProgress {
             tutorial_seen: self.tutorial_seen,
             discoveries: self.discoveries.clone(),
             campaign: self.campaign.clone(),
@@ -752,7 +755,7 @@ impl Game {
             auto: self.auto,
             invert_scroll: self.invert_scroll,
             fps_limit: self.fps_limit,
-        });
+        }
     }
 
     /// Restore progress saved by an earlier session. Returns true when a save
@@ -761,6 +764,11 @@ impl Game {
         let Some(progress) = crate::save::load() else {
             return false;
         };
+        self.apply_progress(progress);
+        true
+    }
+
+    pub(crate) fn apply_progress(&mut self, progress: crate::save::SavedProgress) {
         self.tutorial_seen = progress.tutorial_seen;
         self.discoveries = progress.discoveries;
         self.campaign = progress.campaign;
@@ -768,7 +776,6 @@ impl Game {
         self.auto = progress.auto;
         self.invert_scroll = progress.invert_scroll;
         self.fps_limit = progress.fps_limit;
-        true
     }
 
     /// Wipe campaign progress and return to a fresh keep. Preferences survive
@@ -889,7 +896,10 @@ impl Game {
     fn layout_camera(&mut self, cols: usize, rows: usize) {
         let previous = (self.ox, self.oy, self.viewport_cols, self.viewport_rows);
         let render_cols = cols.saturating_mul(2) as i32;
-        let avail_h = rows.saturating_mul(4).saturating_sub(12) as i32;
+        let render_height = rows.saturating_mul(4) as i32;
+        if (self.viewport_cols, self.viewport_rows) != (cols, rows) {
+            self.hud_panels.clear();
+        }
         self.viewport_cols = cols;
         self.viewport_rows = rows;
         self.too_small = cols < 40 || rows < 10;
@@ -898,26 +908,30 @@ impl Game {
 
         let w = &self.world;
         let max_camera_x = (w.pw - render_cols).max(0);
-        let max_camera_y = (w.ph - avail_h).max(0);
         // Each output pixel samples a 2×2 world block. Keep its sampled corner
         // fixed even when centering the map or clamping a pan at an edge.
         self.camera.0 = self.camera.0.clamp(0, max_camera_x) & !1;
-        self.camera.1 = self.camera.1.clamp(0, max_camera_y) & !1;
         self.ox = if render_cols >= w.pw {
             ((render_cols - w.pw) / 2) & !1
         } else {
             -self.camera.0
         };
-        self.oy = 4 + if avail_h >= w.ph {
-            ((avail_h - w.ph) / 2) & !1
+        // Camera framing uses a four-unit vertical offset. The visible map
+        // extends to both screen edges regardless of the HUD layout.
+        let top_inset = 4;
+        self.oy = if render_height >= w.ph {
+            self.camera.1 = 0;
+            ((render_height - w.ph) / 2) & !1
         } else {
-            -self.camera.1
+            let max_camera_y = top_inset + w.ph - render_height;
+            self.camera.1 = self.camera.1.clamp(top_inset, max_camera_y) & !1;
+            top_inset - self.camera.1
         };
         self.clip = Clip {
             x0: self.ox.max(0),
-            y0: self.oy.max(4),
+            y0: self.oy.max(0),
             x1: (self.ox + w.pw).min(render_cols),
-            y1: (self.oy + w.ph).min(4 + avail_h),
+            y1: (self.oy + w.ph).min(render_height),
         };
         self.background_dirty |= previous != (self.ox, self.oy, cols, rows);
         self.clamp_cursor_to_viewport();
@@ -1266,6 +1280,12 @@ impl Game {
         } else {
             self.range_hold = (self.range_hold + dt).min(RANGE_FADE_DELAY + RANGE_FADE_DURATION);
         }
+    }
+
+    /// True briefly after an unaffordable build attempt, so the placement
+    /// preview can flash red.
+    pub(in crate::game) fn placement_flash_active(&self) -> bool {
+        self.t < self.placement_flash_until
     }
 
     /// 0 until the cursor rests for `RANGE_FADE_DELAY`, then fades to 1 over

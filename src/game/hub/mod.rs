@@ -10,6 +10,7 @@ mod menu_layout;
 mod menu_state;
 mod scene;
 mod selection;
+mod sheep;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -18,6 +19,7 @@ mod tests;
 pub(crate) use menu_state::HubUpgradeMenuState;
 pub(crate) use selection::HubTarget;
 pub(super) use selection::{MoteLayer, SelectionFade};
+pub(in crate::game) use sheep::SheepFlock;
 
 use crate::campaign::CampaignBuilding;
 

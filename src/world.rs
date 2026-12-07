@@ -1,5 +1,5 @@
 use crate::campaign::CampaignBuilding;
-use crate::data::TILE;
+use crate::data::{GROUND_VERTICAL_RATIO, TILE};
 use crate::game::Tower;
 use std::collections::{HashMap, HashSet};
 
@@ -1673,7 +1673,7 @@ impl World {
         for seg in &route.segs {
             if s <= seg.cum + seg.len || std::ptr::eq(seg, last) {
                 return if (seg.y1 - seg.y0).abs() > (seg.x1 - seg.x0).abs() {
-                    0.75
+                    GROUND_VERTICAL_RATIO
                 } else {
                     1.0
                 };
@@ -1686,6 +1686,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::{distance_sq_to_segment, road_contains, rounded_path, Seg, World};
+    use crate::data::GROUND_VERTICAL_RATIO;
     use std::collections::{HashSet, VecDeque};
 
     #[test]
@@ -2026,7 +2027,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(world.speed_scale_at(horizontal_s), 1.0);
-        assert_eq!(world.speed_scale_at(vertical_s), 0.75);
+        assert_eq!(world.speed_scale_at(vertical_s), GROUND_VERTICAL_RATIO);
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::gfx::*;
 
 use super::entities::TargetMode;
 use super::fx::Fx;
-use super::{CellRect, Game, UPGRADE_FLASH_DURATION};
+use super::{CellRect, Game, PURCHASE_FLASH_DURATION, TOWER_MENU_OPEN_SECONDS};
 
 const UPGRADE_UNAFFORDABLE_BG: u32 = 0x505050;
 const UPGRADE_AFFORDABLE_BG: u32 = 0x243b2b;
@@ -33,15 +33,18 @@ pub struct TowerMenuState {
     pub tile: (i32, i32),
     pub page: TowerMenuPage,
     pub sel: usize,
+    /// Game time when the opening wipe started.
+    opened_at: f32,
     upgrade_flash: Option<(UpgradeFlash, f32)>,
 }
 
 impl TowerMenuState {
-    fn new(tile: (i32, i32)) -> Self {
+    fn new(tile: (i32, i32), opened_at: f32) -> Self {
         Self {
             tile,
             page: TowerMenuPage::Actions,
             sel: 0,
+            opened_at,
             upgrade_flash: None,
         }
     }
@@ -57,7 +60,7 @@ impl Game {
     pub fn open_tower_menu(&mut self, tile: (i32, i32)) {
         if self.world.towers.contains_key(&tile) {
             self.observed_tower = Some(tile);
-            self.tower_menu = Some(TowerMenuState::new(tile));
+            self.tower_menu = Some(TowerMenuState::new(tile, self.t));
         }
     }
 
@@ -189,6 +192,16 @@ impl Game {
             x1: (x0 + width).min(cols),
             y1: (y0 + height).min(rows),
         }
+    }
+
+    /// Physical pixel rows of the popup uncovered by its opening wipe.
+    fn tower_menu_revealed_px(&self, menu: TowerMenuState, panel: CellRect) -> usize {
+        let height_px = (panel.y1 - panel.y0) * 2;
+        if self.t >= menu.opened_at + TOWER_MENU_OPEN_SECONDS {
+            return height_px;
+        }
+        let progress = (self.t - menu.opened_at) / TOWER_MENU_OPEN_SECONDS;
+        ((progress.clamp(0.0, 1.0) * height_px as f32) as usize).min(height_px)
     }
 
     pub fn tower_menu_item_rect(&self, index: usize) -> CellRect {
@@ -368,10 +381,11 @@ impl Game {
             } else {
                 UpgradeFlash::Purchased
             };
-            menu.upgrade_flash = Some((flash, self.t + UPGRADE_FLASH_DURATION));
+            menu.upgrade_flash = Some((flash, self.t + PURCHASE_FLASH_DURATION));
         }
         if unaffordable {
-            self.say(&format!("Need {} gold", cost));
+            let short = cost - self.gold;
+            self.say(&format!("Not enough gold! Need {short} more."));
             return;
         }
         let kind = tower.kind;
@@ -425,6 +439,7 @@ impl Game {
             cy as f32 - 10.0,
             "UPGRADED".into(),
             0xe8bf63,
+            0.5,
         );
         self.say("Tower upgraded");
     }
@@ -454,11 +469,22 @@ impl Game {
             return;
         }
 
-        let clip = Clip::full(fb.pw, fb.ph);
+        let revealed = self.tower_menu_revealed_px(menu, panel);
+        if revealed == 0 {
+            return;
+        }
+        let top_px = (panel.y0 * 2) as i32;
+        let clip = Clip {
+            x0: 0,
+            y0: top_px,
+            x1: fb.pw as i32,
+            y1: top_px + revealed as i32,
+        };
+
         rect_fill(
             fb,
             panel.x0 as i32,
-            (panel.y0 * 2) as i32,
+            top_px,
             panel.x1 as i32,
             (panel.y1 * 2) as i32,
             UI_PANEL,
@@ -467,21 +493,35 @@ impl Game {
         rect_outline(
             fb,
             panel.x0 as i32,
-            (panel.y0 * 2) as i32,
+            top_px,
             panel.x1 as i32,
             (panel.y1 * 2) as i32,
             UI_GOLD,
             clip,
         );
 
-        // Hide HUD text underneath the popup.
-        fb.tx.retain(|&(row, col), _| !panel.contains(col, row));
+        // Hide HUD text underneath the revealed part of the popup, including
+        // its first partly visible row so no glyph pokes past the wipe edge.
+        let covered = CellRect {
+            x0: panel.x0,
+            y0: panel.y0,
+            x1: panel.x1,
+            y1: (panel.y0 + revealed.div_ceil(2)).min(panel.y1),
+        };
+        fb.tx.retain(|&(row, col), _| !covered.contains(col, row));
 
+        // Text only appears on rows the wipe has fully uncovered.
+        let text_rows = panel.y0 + revealed / 2;
+        let mut row_text = |row: usize, col: usize, text: &str, fg: u32, bg: u32| {
+            if row < text_rows {
+                fb.text(row, col, text, fg, bg);
+            }
+        };
         let inner = panel.x1.saturating_sub(panel.x0).saturating_sub(4);
         let back = self.tower_menu_back_rect();
         let confirm = self.tower_menu_confirm_rect();
-        fb.text(panel.y0, back.x0, "[◀]", UI_FG, UI_PANEL);
-        fb.text(panel.y0, confirm.x0, "[▶]", UI_GOLD, UI_PANEL);
+        row_text(panel.y0, back.x0, "[◀]", UI_FG, UI_PANEL);
+        row_text(panel.y0, confirm.x0, "[▶]", UI_GOLD, UI_PANEL);
 
         let title = format!("{}  Lv {}", tower.kind.data().name, tower.level);
         let title_start = back.x1.saturating_add(1);
@@ -489,7 +529,7 @@ impl Game {
         let title_width = title_end.saturating_sub(title_start);
         let title = fit(&title, title_width);
         let title_col = title_start + title_width.saturating_sub(title.chars().count()) / 2;
-        fb.text(panel.y0, title_col, &title, UI_GOLD, UI_PANEL);
+        row_text(panel.y0, title_col, &title, UI_GOLD, UI_PANEL);
 
         let labels = self.tower_menu_labels();
         let selected = menu.sel;
@@ -531,13 +571,13 @@ impl Game {
                 fit(label, width.saturating_sub(2)),
                 width = width.saturating_sub(2)
             );
-            fb.text(rect.y0, rect.x0, &text, fg, bg);
+            row_text(rect.y0, rect.x0, &text, fg, bg);
         }
 
         if menu.page != TowerMenuPage::Target {
             let detail = self.tower_menu_detail(selected);
             let row = panel.y1.saturating_sub(1);
-            fb.text(row, panel.x0 + 2, &fit(&detail, inner), UI_DIM, UI_PANEL);
+            row_text(row, panel.x0 + 2, &fit(&detail, inner), UI_DIM, UI_PANEL);
         }
     }
 
@@ -559,7 +599,8 @@ impl Game {
                     if tower.is_max_level() {
                         "Max level".to_string()
                     } else if self.gold < tower.upgrade_cost() {
-                        format!("Need {} gold", tower.upgrade_cost())
+                        let short = tower.upgrade_cost() - self.gold;
+                        format!("Not enough gold! Need {short} more.")
                     } else {
                         upgrade_summary(tower.kind, tower.level).to_string()
                     }

@@ -42,16 +42,41 @@ jobs:
           name: Termigate-TD-${{ matrix.platform }}
           path: target/dist/*.tar.gz
 
-      - run: cargo test --locked
+      - run: cargo test --all-targets --locked
+
+  web-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: cargo fmt --all -- --check
+      - run: rustup target add wasm32-unknown-unknown
+      - name: Install matching wasm-bindgen CLI
+        run: cargo install wasm-bindgen-cli --locked --version "$(scripts/bindgen-version.sh)"
+      - run: npm ci --prefix web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Build and test the browser archive
+        run: packaging/web-archive.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Termigate-TD-web
+          path: target/dist/Termigate-TD-web.zip
+          if-no-files-found: error
 
   draft-release:
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
-    needs: [linux, macos]
+    needs: [linux, macos, web-build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency: draft-release-${{ github.ref }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: Termigate-TD-*
@@ -63,20 +88,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          assets=(dist/Termigate-TD-linux-x86_64.tar.gz dist/Termigate-TD-linux-arm64.tar.gz dist/Termigate-TD-macOS.zip)
-          for asset in "${assets[@]}"; do
-            [[ -s "$asset" ]] || { echo "Missing or empty asset: $asset" >&2; exit 1; }
-          done
-
-          draft=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' |
-            jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .draft')
-          case "$draft" in
-            "") gh release create "$TAG" --verify-tag --draft --generate-notes "${assets[@]}" ;;
-            true) gh release upload "$TAG" --clobber "${assets[@]}" ;;
-            false) echo "Release $TAG is already published." ;;
-            *) echo "Ambiguous release state for $TAG" >&2; exit 1 ;;
-          esac
+        run: packaging/draft-release.sh
 
   macos:
     runs-on: macos-15
@@ -103,4 +115,4 @@ jobs:
         with:
           name: Termigate-TD-macOS
           path: target/dist/*.zip
-      - run: cargo test --locked
+      - run: cargo test --all-targets --locked

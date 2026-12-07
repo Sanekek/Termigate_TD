@@ -1,12 +1,16 @@
-//! Campaign progress and player preferences on disk.
+//! Campaign progress and player preferences, shared by disk and browser storage.
 //!
 //! The format is deliberately tiny and dependency-free: one `key=value` pair
 //! per line. Ties and upgrades are bitmasks, exactly like `CampaignState`.
-//! Writes are atomic (temporary file + rename) so a crash mid-save cannot
+//! Native writes are atomic (temporary file + rename) so a crash mid-save cannot
 //! destroy a good file.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs;
 use std::io;
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::Write;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 use crate::campaign::CampaignState;
@@ -14,6 +18,7 @@ use crate::data::EnemyKind;
 use crate::levels::LEVELS;
 
 const VERSION: u32 = 2;
+#[cfg(not(target_arch = "wasm32"))]
 const FILE_NAME: &str = "progress.txt";
 
 #[derive(Clone, Debug)]
@@ -34,7 +39,7 @@ impl Default for SavedProgress {
             tutorial_seen: false,
             campaign: CampaignState::default(),
             show_enemy_hp: true,
-            auto: true,
+            auto: false,
             invert_scroll: false,
             fps_limit: crate::game::DEFAULT_FPS_LIMIT,
         }
@@ -42,6 +47,7 @@ impl Default for SavedProgress {
 }
 
 /// Allow tests and portable installs to choose a save file. Otherwise use XDG.
+#[cfg(not(target_arch = "wasm32"))]
 fn save_path() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("TERMIGATE_TD_SAVE") {
         let path = PathBuf::from(path);
@@ -57,6 +63,7 @@ fn save_path() -> Option<PathBuf> {
 }
 
 /// Read progress from the default path, ignoring a missing or unreadable file.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Option<SavedProgress> {
     let path = save_path()?;
     match load_from(&path) {
@@ -73,16 +80,152 @@ pub fn load() -> Option<SavedProgress> {
 
 /// Persist progress at the default path. Failures are non-fatal: a read-only
 /// home directory must never crash the game.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save(progress: &SavedProgress) {
-    if let Some(path) = save_path() {
-        let _ = save_to(&path, progress);
-    }
+    let _ = persist(progress);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn persist(progress: &SavedProgress) -> io::Result<()> {
+    let path = save_path().ok_or_else(|| io::Error::other("save storage is unavailable"))?;
+    save_to(&path, progress)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
         fs::create_dir_all(parent)?;
     }
+    let (tmp, mut file) = loop {
+        let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
+        let tmp = path.with_file_name(format!(".termigate-{}-{id}.tmp", std::process::id()));
+        match create_new(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+    let written = file.write_all(encode(progress).as_bytes());
+    drop(file);
+    let result = written.and_then(|()| fs::rename(&tmp, path));
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn create_new(path: &Path) -> io::Result<fs::File> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn export_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
+    let mut file = create_new(path)?;
+    let result = file.write_all(encode(progress).as_bytes());
+    drop(file);
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    result
+}
+
+#[cfg(target_arch = "wasm32")]
+const STORAGE_KEY: &str = "termigate-td.progress";
+
+#[cfg(target_arch = "wasm32")]
+const STORAGE_PROBE_KEY: &str = "termigate-td.storage-probe";
+
+/// True while the latest browser-storage write (or the startup probe) failed.
+/// `save_failed()` is polled by the web frontend so it can warn a player whose
+/// progress is not being saved, for example in private browsing or when site
+/// data is blocked.
+#[cfg(target_arch = "wasm32")]
+static SAVE_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_arch = "wasm32")]
+fn storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok().flatten()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn load() -> Option<SavedProgress> {
+    let text = storage()?.get_item(STORAGE_KEY).ok()??;
+    parse(&text).ok()
+}
+
+/// Check that browser storage can actually be written before the game starts.
+/// Merely opening `localStorage` is not enough: private modes can expose the
+/// object while rejecting every write. The probe uses its own key so a real
+/// save is never touched.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn check_storage() -> bool {
+    let writable = match storage() {
+        Some(store) => {
+            let wrote = store.set_item(STORAGE_PROBE_KEY, "1").is_ok();
+            if wrote {
+                let _ = store.remove_item(STORAGE_PROBE_KEY);
+            }
+            wrote
+        }
+        None => false,
+    };
+    SAVE_FAILED.store(!writable, std::sync::atomic::Ordering::Relaxed);
+    writable
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn save_failed() -> bool {
+    SAVE_FAILED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn save(progress: &SavedProgress) {
+    // Failures are recorded in `persist` so the web frontend can surface them;
+    // the game itself keeps running with in-memory progress.
+    let _ = persist(progress);
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn persist(progress: &SavedProgress) -> io::Result<()> {
+    let unavailable = || io::Error::other("could not write to browser storage");
+    let result = storage().ok_or_else(unavailable).and_then(|store| {
+        store
+            .set_item(STORAGE_KEY, &encode(progress))
+            .map_err(|_| unavailable())
+    });
+    SAVE_FAILED.store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+    result
+}
+
+pub(crate) fn decode_import(text: &str) -> io::Result<SavedProgress> {
+    let fields = text.lines().filter_map(|line| line.split_once('='));
+    let mut currency = None;
+    let mut cleared = None;
+    for (key, value) in fields {
+        match key.trim() {
+            "currency" => currency = value.trim().parse::<i32>().ok(),
+            "cleared" => cleared = value.trim().parse::<u32>().ok(),
+            _ => {}
+        }
+    }
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid Termigate TD save file");
+    if currency.is_none() || cleared.is_none() {
+        return Err(invalid());
+    }
+    parse(text).map_err(|_| invalid())
+}
+
+pub(crate) fn encode(progress: &SavedProgress) -> String {
     let mut text = String::new();
     text.push_str(&format!("version={VERSION}\n"));
     let discoveries = progress
@@ -151,18 +294,18 @@ pub fn save_to(path: &Path, progress: &SavedProgress) -> io::Result<()> {
 
     text.push_str(&format!("fps_limit={}\n", progress.fps_limit));
 
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
+    text
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_from(path: &Path) -> io::Result<SavedProgress> {
     let text = fs::read_to_string(path)?;
     parse(&text)
 }
 
 fn parse(text: &str) -> io::Result<SavedProgress> {
+    // Saves edited in Windows editors may start with a UTF-8 byte-order mark.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     // Saves predating the tutorial belong to returning players.
     let mut progress = SavedProgress {
         tutorial_seen: true,
@@ -270,7 +413,7 @@ fn parse(text: &str) -> io::Result<SavedProgress> {
     Ok(progress)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::campaign::CampaignBuilding;
@@ -291,6 +434,41 @@ mod tests {
         assert!(parse("version=2").unwrap().tutorial_seen);
         assert!(!parse("version=2\ntutorial_seen=0").unwrap().tutorial_seen);
         assert!(parse("version=2\ntutorial_seen=1").unwrap().tutorial_seen);
+    }
+
+    #[test]
+    fn auto_wave_defaults_off() {
+        assert!(!SavedProgress::default().auto);
+        assert!(!parse("version=2").unwrap().auto);
+        assert!(parse("version=2\nauto=1").unwrap().auto);
+    }
+
+    #[test]
+    fn import_requires_campaign_fields_and_migrates_old_backups() {
+        for bad in [
+            "version=2",
+            "version=2\ncurrency=10",
+            "version=2\ncurrency=no\ncleared=1",
+            "version=3\ncurrency=10\ncleared=1",
+        ] {
+            assert!(decode_import(bad).is_err());
+        }
+
+        let progress = decode_import("version=1\ncurrency=245\ncleared=1\n").unwrap();
+        assert_eq!(progress.campaign.currency, 49);
+        assert_eq!(progress.campaign.next_level, 1);
+        let roundtrip = decode_import(&encode(&progress)).unwrap();
+        assert_eq!(roundtrip.campaign.currency, 49);
+        assert_eq!(roundtrip.campaign.cleared, 1);
+    }
+
+    #[test]
+    fn byte_order_mark_is_ignored() {
+        let text = "\u{feff}version=2\ncurrency=10\ncleared=1\n";
+        let progress = parse(text).unwrap();
+        assert_eq!(progress.campaign.currency, 10);
+        assert_eq!(progress.campaign.cleared, 1);
+        assert!(decode_import(text).is_ok());
     }
 
     #[test]

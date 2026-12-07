@@ -14,7 +14,7 @@ use super::{
     Game, LevelResult, LevelState, Scene, WaveSpawn, BEAR_SLEEP_DURATION, BEAR_SLEEP_INTERVAL,
     COURTYARD_TOWER_LIMIT, DEATH_HORIZONTAL_SPREAD, DEFENDER_DEPLOY_SPEED, DEFENDER_HP,
     FIRST_CLEAR_REWARD, GORE_LIFETIME, HYDRA_REGEN_DELAY, HYDRA_REGEN_RATE, LICH_SUMMON_INTERVAL,
-    MAX_ENEMIES,
+    MAX_ENEMIES, PURCHASE_FLASH_DURATION,
 };
 
 const BEAR_ZZZ_COLOR: u32 = 0xb8e5ee;
@@ -42,6 +42,7 @@ fn sleep_z(x: f32, y: f32, life: f32) -> FloatLabel {
         y,
         text: "z".into(),
         color: BEAR_ZZZ_COLOR,
+        background_opacity: 0.5,
         life,
         maxlife: life,
     }
@@ -327,12 +328,20 @@ impl Game {
         }
     }
 
-    pub(in crate::game) fn floater(&mut self, x: f32, y: f32, text: String, color: u32) {
+    pub(in crate::game) fn floater(
+        &mut self,
+        x: f32,
+        y: f32,
+        text: String,
+        color: u32,
+        background_opacity: f32,
+    ) {
         self.floats.push(FloatLabel {
             x,
             y,
             text,
             color,
+            background_opacity,
             life: 0.9,
             maxlife: 0.9,
         });
@@ -383,7 +392,7 @@ impl Game {
         let mut rng = Rng::new(self.spawn_idx as u64 * 1234567 + self.wave as u64);
         // Rats and kikimoras pour out as a loose pack: they fan out across the road and
         // drift at slightly different speeds so the group breathes instead of
-        // marching in a single-file line.
+        // moving in a single-file line.
         let (path_lateral, speed_scale) = if matches!(kind, EnemyKind::Rat | EnemyKind::Kikimora) {
             (
                 (rng.next_f32() * 2.0 - 1.0) * 6.0,
@@ -920,7 +929,9 @@ impl Game {
             }
         }
         if self.gold < d.cost {
-            self.say("Not enough gold!");
+            self.placement_flash_until = self.t + PURCHASE_FLASH_DURATION;
+            let short = d.cost - self.gold;
+            self.say(&format!("Not enough gold! Need {short} more."));
             return;
         }
         self.gold -= d.cost;
@@ -990,6 +1001,7 @@ impl Game {
                 t.cy as f32 - 8.0,
                 format!("+{}", refund),
                 0xe8bf63,
+                0.5,
             );
         }
     }
@@ -1008,6 +1020,13 @@ impl Game {
     }
 
     pub fn update(&mut self, dt: f32) {
+        self.simulate(dt);
+        // After the simulation, so a toast that appears or expires this step
+        // is already reflected in the wipe target the renderer will use.
+        self.update_detail_wipe(dt);
+    }
+
+    fn simulate(&mut self, dt: f32) {
         if self.tutorial.is_some() || self.too_small {
             return;
         }
@@ -1019,6 +1038,7 @@ impl Game {
         }
         if self.scene == Scene::Hub {
             self.advance_hub_selection_fade(dt);
+            self.hub_sheep.advance(dt);
             self.update_ambient_motion(dt);
             self.t += dt;
             self.toast.1 = (self.toast.1 - dt).max(0.0);
@@ -1241,7 +1261,13 @@ impl Game {
                 gate_damage >= self.lives,
             );
             self.lives -= gate_damage;
-            self.floater(ex - 3.0, ey - 14.0, format!("-{gate_damage}"), 0xf87559);
+            self.floater(
+                ex - 3.0,
+                ey - 14.0,
+                format!("-{gate_damage}"),
+                0xf87559,
+                0.5,
+            );
             if self.lives <= 0 {
                 self.lives = 0;
                 self.level_state = LevelState::Defeat;

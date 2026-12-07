@@ -1,5 +1,6 @@
 //! HUD and navigation.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::data::*;
@@ -8,11 +9,14 @@ use crate::levels::LEVELS;
 
 use super::{CellRect, Game};
 
+pub(super) const HUD_TITLE: &str = " TERMIGATE_TD ";
 const MENU_ICON: &str = "[menu]";
 const MENU_CAP: &str = " Esc ";
 const MENU_LABEL: &str = "Menu";
 const SHORTCUT_BG: u32 = 0x34323a;
 const TOWER_DESCRIPTION_FG: u32 = 0xa59b94;
+/// Seconds for a HUD detail line to replace itself completely.
+pub(super) const LINE_WIPE_SECONDS: f32 = 0.06;
 const VIEW_TABS: [&str; 2] = ["[battle]", "[bestiary]"];
 const HUB_BESTIARY_TABS: [&str; 2] = ["[hub]", "[bestiary]"];
 const HUB_TABS: [&str; 2] = ["[war map]", "[bestiary]"];
@@ -141,11 +145,15 @@ impl Game {
         Self::tab_rects(&HUB_TABS, self.viewport_cols, self.viewport_rows)
     }
 
-    fn tab_rects(labels: &[&str], cols: usize, rows: usize) -> Vec<(usize, CellRect)> {
-        let row = rows.saturating_sub(1);
+    fn tab_start(labels: &[&str], cols: usize) -> usize {
         let total =
             labels.iter().map(|label| label.len()).sum::<usize>() + labels.len().saturating_sub(1);
-        let mut x = cols.saturating_sub(total);
+        cols.saturating_sub(total)
+    }
+
+    fn tab_rects(labels: &[&str], cols: usize, rows: usize) -> Vec<(usize, CellRect)> {
+        let row = rows.saturating_sub(1);
+        let mut x = Self::tab_start(labels, cols);
         let mut rects = Vec::with_capacity(labels.len());
         for (index, label) in labels.iter().enumerate() {
             rects.push((
@@ -304,19 +312,23 @@ impl Game {
         let room = tabs_start.saturating_sub(1).saturating_sub(content_x);
         draw_help(fb, row, content_x, room);
 
-        for (index, rect) in tabs {
-            let active = if hub {
-                index == 0 && self.war_table_open()
-            } else {
-                self.scene.tab_index() == Some(index)
-            };
-            let (fg, bg) = if active {
-                (UI_BG, UI_GOLD)
-            } else {
-                (UI_FG, UI_PANEL)
-            };
-            fb.text(row, rect.x0, labels[index], fg, bg);
-        }
+        fb.hud_group(fb.hud_corner.map(|_| HudCorner::BottomRight), |fb| {
+            for (index, rect) in tabs {
+                let active = if hub {
+                    index == 0 && self.war_table_open()
+                } else {
+                    self.scene.tab_index() == Some(index)
+                };
+                let (fg, bg) = if active {
+                    (UI_BG, UI_GOLD)
+                } else if self.scene == super::Scene::Bestiary || self.too_small {
+                    (UI_FG, UI_PANEL)
+                } else {
+                    (UI_FG, UI_BG)
+                };
+                fb.text(row, rect.x0, labels[index], fg, bg);
+            }
+        });
     }
 
     pub(in crate::game) fn fps_label(&self) -> String {
@@ -325,9 +337,8 @@ impl Game {
 
     fn draw_battle_stats(&self, fb: &mut Screen) {
         let cols = fb.cols;
-        let title = " Termigate TD ";
         let label = format!(" {} ", self.level_title());
-        let label_x = 1 + title.len() + 1;
+        let label_x = 1 + HUD_TITLE.len() + 1;
         let gold = self.gold.to_string();
         let lives = self.lives.to_string();
         let wave = if self.endless.is_some() {
@@ -358,99 +369,238 @@ impl Game {
         if stats_x + stats_width >= rc {
             let summary = format!("Gold {gold}  Lives {lives}  Wave {wave}");
             let mut x = 1;
-            if label.chars().count() + summary.len() + 4 < rc {
+            if label_x + summary.len() < rc {
+                fb.text_bold(0, x, HUD_TITLE, UI_BG, UI_GOLD);
+                x = label_x;
+            }
+            if x + label.chars().count() + summary.len() + 3 < rc {
                 fb.text(0, x, &label, UI_FG, UI_BG);
                 x += label.chars().count() + 1;
             }
             fb.text(0, x, &summary, UI_GOLD, UI_BG);
             if x + summary.len() < rc {
-                fb.text(0, rc, &right, UI_FG, UI_BG);
+                fb.hud_group(Some(HudCorner::TopRight), |fb| {
+                    fb.text(0, rc, &right, UI_FG, UI_BG)
+                });
             } else if self.paused {
-                fb.text(0, cols.saturating_sub(7), "PAUSED", UI_GOLD, UI_BG);
+                let pause_col = cols.saturating_sub(7);
+                fb.hud_group(Some(HudCorner::TopRight), |fb| {
+                    fb.text(0, pause_col, "PAUSED", UI_GOLD, UI_BG)
+                });
             }
             return;
         }
-        fb.text(0, 1, title, UI_BG, UI_GOLD);
+        fb.text_bold(0, 1, HUD_TITLE, UI_BG, UI_GOLD);
         fb.text(0, label_x, &label, UI_DIM, UI_BG);
-        fb.text(0, rc, &right, UI_FG, UI_BG);
         for (text, color) in stats {
             fb.text(0, stats_x, text, color, UI_BG);
             stats_x += text.len();
         }
+        fb.hud_group(Some(HudCorner::TopRight), |fb| {
+            fb.text(0, rc, &right, UI_FG, UI_BG)
+        });
     }
 
-    pub(in crate::game) fn draw_hud(&self, fb: &mut Screen) {
+    pub(super) fn draw_hud(&self, fb: &mut Screen) {
         let r_bot = fb.rows - 2;
-        self.draw_battle_stats(fb);
-        fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
-        if let Some(boss) = self.enemies.iter().find(|e| e.alive && e.kind.is_boss()) {
-            let filled = ((boss.hp.max(0.0) / boss.maxhp.max(1.0)) * 20.0).round() as usize;
-            let bar = format!(
-                "☠ {}  [{}{}]  {}/{}",
-                boss.kind.data().name,
-                "█".repeat(filled.min(20)),
-                "░".repeat(20 - filled.min(20)),
-                boss.hp.max(0.0) as i32,
-                boss.maxhp as i32
-            );
-            fb.text(2, 1, &bar, 0xff9e85, UI_BG);
+        fb.hud_group(Some(HudCorner::TopLeft), |fb| {
+            self.draw_battle_stats(fb);
+            fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
+            let boss = self.enemies.iter().find(|e| e.alive && e.kind.is_boss());
+            if let Some(boss) = boss {
+                let filled = ((boss.hp.max(0.0) / boss.maxhp.max(1.0)) * 20.0).round() as usize;
+                let bar = format!(
+                    "☠ {}  [{}{}]  {}/{}",
+                    boss.kind.data().name,
+                    "█".repeat(filled.min(20)),
+                    "░".repeat(20 - filled.min(20)),
+                    boss.hp.max(0.0) as i32,
+                    boss.maxhp as i32
+                );
+                fb.text(2, 1, &bar, 0xff9e85, UI_BG);
+            }
+        });
+        fb.hud_group(Some(HudCorner::BottomLeft), |fb| {
+            let cards = self.tower_card_rects();
+            for (i, &k) in TORDER.iter().enumerate() {
+                let d = k.data();
+                let label = tower_card_label(i, k);
+                let (fg, bg) = if i == self.sel && !self.observing {
+                    (UI_BG, UI_GOLD)
+                } else {
+                    (if self.gold >= d.cost { UI_FG } else { 0xd09987 }, 0x281e30)
+                };
+                let rect = cards[i];
+                fb.text(rect.y0, rect.x0, &label, fg, bg);
+            }
+            let detail_col = cards.last().map_or(3, |rect| rect.x1 + 3);
+            let detail = self.tower_detail();
+            let (row, col) = if self.toast.1 > 0.0 || detail_col + detail.stats_width <= fb.cols {
+                (r_bot, detail_col)
+            } else {
+                (r_bot.saturating_sub(1), 1)
+            };
+            let frame = self.detail_wipe.frame();
+            let cells = if self.detail_wipe.target() == detail.cells.as_slice() {
+                frame.as_ref()
+            } else {
+                // Nothing advanced the wipe yet (drawing without a frame, as
+                // tests do), so show the settled line rather than a stale one.
+                detail.cells.as_slice()
+            };
+            draw_styled_line(fb, row, col, cells);
+            if self.tower_menu_open() {
+                self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
+            } else {
+                let enter = if self.observing { "Inspect" } else { "Build" };
+                self.draw_nav_bar_with_shortcuts(
+                    fb,
+                    &[
+                        (" Enter ", enter),
+                        (" 1–4 ", "Select tower"),
+                        (" Shift+arrows ", "Pan"),
+                    ],
+                    &[("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
+                );
+            }
+        });
+    }
+
+    /// The bottom-left line about the selected tower, or a toast that replaces
+    /// it. Built once so the wipe target and the renderer always agree.
+    fn tower_detail(&self) -> TowerDetail {
+        let mut cells = Vec::new();
+        if self.toast.1 > 0.0 {
+            if let Some(short) = self
+                .toast
+                .0
+                .strip_prefix("Not enough gold! Need ")
+                .and_then(|text| text.strip_suffix(" more."))
+            {
+                push_styled(&mut cells, "Not enough gold! Need ", UI_RED);
+                push_styled_bold(&mut cells, short, UI_GOLD);
+                push_styled(&mut cells, " more.", UI_RED);
+            } else {
+                push_styled(&mut cells, &self.toast.0, UI_RED);
+            }
+            return TowerDetail {
+                stats_width: 0,
+                cells,
+            };
         }
 
-        let cards = self.tower_card_rects();
-        for (i, &k) in TORDER.iter().enumerate() {
-            let d = k.data();
-            let label = tower_card_label(i, k);
-            let (fg, bg) = if i == self.sel && !self.observing {
-                (UI_BG, UI_GOLD)
-            } else {
-                (if self.gold >= d.cost { UI_FG } else { 0xd09987 }, 0x281e30)
-            };
-            let rect = cards[i];
-            fb.text(rect.y0, rect.x0, &label, fg, bg);
-        }
-        let detail_col = cards.last().map_or(3, |rect| rect.x1 + 3);
-        let (msg, tm) = &self.toast;
-        if *tm > 0.0 {
-            fb.text(r_bot, detail_col, msg, UI_RED, UI_BG);
+        let sel = TORDER[self.sel].data();
+        let cost = format!("{}g", sel.cost);
+        let mut stats_width = 0;
+        if let Some(rate) = sel.fire_rate() {
+            let range = (sel.rng as i32 / TILE).to_string();
+            let damage = sel.dmg.to_string();
+            let rate = format!("{rate:.2}/s");
+            stats_width += push_stat(&mut cells, "cost ", &cost, "", UI_GOLD);
+            stats_width += push_stat(&mut cells, "  range ", &range, "", UI_CYAN);
+            stats_width += push_stat(&mut cells, "  dmg ", &damage, "", UI_RED);
+            stats_width += push_stat(&mut cells, "  rate ", &rate, "", UI_GREEN);
         } else {
-            let sel = TORDER[self.sel].data();
-            let cost = format!("{}g", sel.cost);
-            if let Some(rate) = sel.fire_rate() {
-                let range = (sel.rng as i32 / TILE).to_string();
-                let damage = sel.dmg.to_string();
-                let rate = format!("{rate:.2}/s");
-                let stats = [
-                    ("cost ", cost.as_str(), "", UI_GOLD),
-                    ("  range ", &range, "", UI_CYAN),
-                    ("  dmg ", &damage, "", UI_RED),
-                    ("  rate ", &rate, "", UI_GREEN),
-                ];
-                draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
-            } else {
-                let defenders = super::BARRACKS_BASE_GARRISON.to_string();
-                let respawn = format!("{}s", super::BARRACKS_RECHARGE);
-                let stats = [
-                    ("cost ", cost.as_str(), "", UI_GOLD),
-                    ("  ", &defenders, " defender", UI_CYAN),
-                    ("  respawn ", &respawn, "", UI_GREEN),
-                ];
-                draw_tower_details(fb, r_bot, detail_col, &stats, sel.lore);
+            let defenders = super::BARRACKS_BASE_GARRISON.to_string();
+            let respawn = format!("{}s", super::BARRACKS_RECHARGE);
+            stats_width += push_stat(&mut cells, "cost ", &cost, "", UI_GOLD);
+            stats_width += push_stat(&mut cells, "  defender ", &defenders, "", UI_CYAN);
+            stats_width += push_stat(&mut cells, "  respawn ", &respawn, "", UI_GREEN);
+        }
+        push_styled(&mut cells, "  ", TOWER_DESCRIPTION_FG);
+        push_styled(&mut cells, sel.lore, TOWER_DESCRIPTION_FG);
+        TowerDetail { stats_width, cells }
+    }
+
+    /// Advance the detail-line wipe. Called once per simulation step so drawing
+    /// stays a pure read of the state.
+    pub(super) fn update_detail_wipe(&mut self, dt: f32) {
+        if self.scene == super::Scene::Hub {
+            let (text, color) = self.hub_detail();
+            self.hub_detail_wipe
+                .set_target(styled_line(&text, color), dt);
+        } else {
+            self.detail_wipe.set_target(self.tower_detail().cells, dt);
+        }
+    }
+
+    /// The scratch text layer contains UI emitted this frame. World labels and
+    /// startup noise in the destination cannot contribute to panel geometry.
+    pub(super) fn draw_hud_background(
+        &mut self,
+        fb: &mut Screen,
+        layer: &mut Screen,
+        panels: bool,
+    ) {
+        self.hud_panels.clear();
+        let visible = panels
+            && !self.menu_open()
+            && !self.war_table_open()
+            && !self.hub_upgrade_menu_open()
+            && (self.scene != super::Scene::Battle
+                || self.level_state == super::LevelState::Playing);
+        if !visible {
+            layer.hud_bounds.clear();
+            return;
+        }
+        for (left, right) in [
+            (HudCorner::TopLeft, HudCorner::TopRight),
+            (HudCorner::BottomLeft, HudCorner::BottomRight),
+        ] {
+            let left = layer.hud_bounds.rows(left);
+            let right = layer.hud_bounds.rows(right);
+            let left_width = left
+                .iter()
+                .map(|r| r.x1 + 1)
+                .max()
+                .unwrap_or(0)
+                .min(fb.cols);
+            let right_start = right
+                .iter()
+                .map(|r| r.x0.saturating_sub(1))
+                .min()
+                .unwrap_or(fb.cols);
+            for row in left {
+                let limit = if right.iter().any(|r| r.y0 == row.y0) {
+                    right_start.saturating_sub(1).max(row.x1)
+                } else {
+                    fb.cols
+                };
+                self.hud_panels.push(CellRect {
+                    x0: 0,
+                    x1: left_width.min(limit),
+                    ..*row
+                });
+            }
+            for row in right {
+                let left_end = left.iter().find(|r| r.y0 == row.y0).map_or(0, |r| r.x1);
+                self.hud_panels.push(CellRect {
+                    x0: right_start.max(left_end),
+                    x1: fb.cols,
+                    ..*row
+                });
             }
         }
-        if self.tower_menu_open() {
-            self.draw_nav_bar(fb, Some("Esc back  •  Up/Down select  •  Enter confirm"));
-        } else {
-            let enter = if self.observing { "Inspect" } else { "Build" };
-            self.draw_nav_bar_with_shortcuts(
-                fb,
-                &[
-                    (" Enter ", enter),
-                    (" 1–4 ", "Select tower"),
-                    (" Shift+arrows ", "Pan"),
-                ],
-                &[("Enter", enter), ("1–4", "Tower"), ("Shift+↑↓←→", "Pan")],
-            );
+        layer.hud_bounds.clear();
+        for rect in &self.hud_panels {
+            for y in rect.y0 * 2..rect.y1 * 2 {
+                for pixel in &mut fb.cur[y * fb.pw + rect.x0..y * fb.pw + rect.x1] {
+                    *pixel = shade_color(*pixel, 0.5);
+                }
+            }
         }
+    }
+
+    pub(super) fn overlay_hud_text(&self, fb: &mut Screen, layer: &mut Screen) {
+        let shaded = !self.hud_panels.is_empty();
+        fb.tx.extend(layer.tx.drain().map(|(pos, mut cell)| {
+            cell.scene_bg = cell.hud_corner.take().is_some() && shaded && cell.bg == UI_BG;
+            (pos, cell)
+        }));
+    }
+
+    pub(crate) fn hud_contains(&self, col: usize, row: usize) -> bool {
+        self.hud_panels.iter().any(|r| r.contains(col, row))
     }
 
     // Result panel
@@ -782,32 +932,242 @@ fn tower_card_label(index: usize, kind: TowerKind) -> String {
     format!(" [{}] {} ", index + 1, kind.data().name)
 }
 
-fn draw_tower_details(
-    fb: &mut Screen,
-    card_row: usize,
-    detail_col: usize,
-    stats: &[(&str, &str, &str, u32)],
-    description: &str,
-) {
-    let width: usize = stats
-        .iter()
-        .map(|(label, value, suffix, _)| label.len() + value.len() + suffix.len())
-        .sum();
-    let (row, mut col) = if detail_col + width <= fb.cols {
-        (card_row, detail_col)
-    } else {
-        (card_row.saturating_sub(1), 1)
-    };
-    for &(label, value, suffix, color) in stats {
-        fb.text(row, col, label, UI_DIM, UI_BG);
-        col += label.len();
-        fb.text(row, col, value, color, UI_BG);
-        col += value.len();
-        fb.text(row, col, suffix, UI_DIM, UI_BG);
-        col += suffix.len();
+/// One character of a HUD line and the colour it is drawn in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct StyledChar {
+    ch: char,
+    fg: u32,
+    bold: bool,
+}
+
+/// Build a one-colour HUD line.
+pub(super) fn styled_line(text: &str, fg: u32) -> Vec<StyledChar> {
+    text.chars()
+        .map(|ch| StyledChar {
+            ch,
+            fg,
+            bold: false,
+        })
+        .collect()
+}
+
+fn push_styled(cells: &mut Vec<StyledChar>, text: &str, fg: u32) {
+    cells.extend(text.chars().map(|ch| StyledChar {
+        ch,
+        fg,
+        bold: false,
+    }));
+}
+
+fn push_styled_bold(cells: &mut Vec<StyledChar>, text: &str, fg: u32) {
+    cells.extend(text.chars().map(|ch| StyledChar { ch, fg, bold: true }));
+}
+
+/// Append one stat span and return its width in terminal cells.
+fn push_stat(
+    cells: &mut Vec<StyledChar>,
+    label: &str,
+    value: &str,
+    suffix: &str,
+    color: u32,
+) -> usize {
+    push_styled(cells, label, UI_DIM);
+    push_styled(cells, value, color);
+    push_styled(cells, suffix, UI_DIM);
+    label.len() + value.len() + suffix.len()
+}
+
+/// The bottom-left line about the selected tower.
+struct TowerDetail {
+    /// Width of the stats that precede the description, used to place the line.
+    stats_width: usize,
+    cells: Vec<StyledChar>,
+}
+
+/// Draw a coloured line, grouping equal colours into a few text runs.
+pub(super) fn draw_styled_line(fb: &mut Screen, row: usize, col: usize, cells: &[StyledChar]) {
+    let mut start = 0;
+    while start < cells.len() {
+        let fg = cells[start].fg;
+        let bold = cells[start].bold;
+        let mut end = start + 1;
+        while end < cells.len() && cells[end].fg == fg && cells[end].bold == bold {
+            end += 1;
+        }
+        let run: String = cells[start..end].iter().map(|cell| cell.ch).collect();
+        if bold {
+            fb.text_bold(row, col + start, &run, fg, UI_BG);
+        } else {
+            fb.text(row, col + start, &run, fg, UI_BG);
+        }
+        start = end;
     }
-    if col + 2 < fb.cols {
-        fb.text(row, col, "  ", TOWER_DESCRIPTION_FG, UI_BG);
-        fb.text(row, col + 2, description, TOWER_DESCRIPTION_FG, UI_BG);
+}
+
+/// A HUD line that wipes in when its contents change. New characters replace
+/// the old ones from the left while the width moves toward the new length at a
+/// constant rate, so growth and shrinkage feel equally paced and the
+/// translucent panel behind the line grows or shrinks one character at a time.
+#[derive(Default)]
+pub(super) struct LineWipe {
+    from: Vec<StyledChar>,
+    to: Vec<StyledChar>,
+    elapsed: f32,
+}
+
+impl LineWipe {
+    /// Aim at `line`. A change restarts the wipe from the frame that is on
+    /// screen, so switching again mid-wipe never jumps.
+    pub(super) fn set_target(&mut self, line: Vec<StyledChar>, dt: f32) {
+        if line != self.to {
+            self.from = self.frame().into_owned();
+            self.to = line;
+            self.elapsed = 0.0;
+        }
+        self.elapsed = (self.elapsed + dt).min(LINE_WIPE_SECONDS);
+    }
+
+    pub(super) fn target(&self) -> &[StyledChar] {
+        &self.to
+    }
+
+    /// The line as it should appear this frame. Borrows the target once the
+    /// wipe has settled, so a finished line costs nothing to draw.
+    pub(super) fn frame(&self) -> Cow<'_, [StyledChar]> {
+        let progress = (self.elapsed / LINE_WIPE_SECONDS).clamp(0.0, 1.0);
+        if progress >= 1.0 {
+            return Cow::Borrowed(&self.to);
+        }
+
+        let from_len = self.from.len();
+        let to_len = self.to.len();
+        // Move the width toward the new length at a constant rate in both
+        // directions. Scaling this by the new length instead would keep a
+        // longer line at its old width until the sweep passed the old end,
+        // squeezing all growth into the last fraction of the animation.
+        let width = if to_len >= from_len {
+            from_len + (progress * (to_len - from_len) as f32).ceil() as usize
+        } else {
+            from_len - (progress * (from_len - to_len) as f32).ceil() as usize
+        };
+        // Rewrite the overlapping characters from the left across the wipe.
+        let rewritten = (progress * from_len.min(to_len) as f32).ceil() as usize;
+
+        let mut cells = Vec::with_capacity(width);
+        for index in 0..width {
+            let cell = if index < rewritten {
+                self.to[index]
+            } else if index < from_len {
+                self.from[index]
+            } else {
+                // Growth beyond the old line: the extra characters are new.
+                self.to[index]
+            };
+            cells.push(cell);
+        }
+        Cow::Owned(cells)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn styled(text: &str) -> Vec<StyledChar> {
+        text.chars()
+            .map(|ch| StyledChar {
+                ch,
+                fg: UI_FG,
+                bold: false,
+            })
+            .collect()
+    }
+
+    fn shown(wipe: &LineWipe) -> String {
+        wipe.frame().iter().map(|cell| cell.ch).collect()
+    }
+
+    /// Put `text` on screen and let the wipe settle.
+    fn settle(wipe: &mut LineWipe, text: &str) {
+        wipe.set_target(styled(text), LINE_WIPE_SECONDS);
+    }
+
+    #[test]
+    fn wipe_replaces_characters_from_the_left() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abcdef");
+
+        wipe.set_target(styled("ABCDEF"), 0.0);
+        assert_eq!(shown(&wipe), "abcdef", "the change must not jump");
+
+        wipe.set_target(styled("ABCDEF"), LINE_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "ABCdef");
+
+        wipe.set_target(styled("ABCDEF"), LINE_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "ABCDEF");
+    }
+
+    #[test]
+    fn wipe_extends_past_a_shorter_old_line() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abc");
+
+        wipe.set_target(styled("abcdef"), 0.0);
+        assert_eq!(shown(&wipe), "abc");
+
+        // Growth is spread across the whole wipe: the overlap is rewritten
+        // while the extra characters appear at the end.
+        wipe.set_target(styled("abcdef"), LINE_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "abcde");
+
+        wipe.set_target(styled("abcdef"), LINE_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "abcdef");
+    }
+
+    #[test]
+    fn growing_and_shrinking_move_at_the_same_rate() {
+        let mut grow = LineWipe::default();
+        settle(&mut grow, "abc");
+        let mut shrink = LineWipe::default();
+        settle(&mut shrink, "abcdef");
+
+        let step = LINE_WIPE_SECONDS * 0.5;
+        grow.set_target(styled("abcdef"), step);
+        shrink.set_target(styled("abc"), step);
+
+        let grown = grow.frame().len() - "abc".len();
+        let shrunk = "abcdef".len() - shrink.frame().len();
+        assert_eq!(grown, shrunk);
+        assert_eq!(grown, 2);
+    }
+
+    #[test]
+    fn wipe_retracts_a_shorter_line_from_its_end() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abcdef");
+
+        wipe.set_target(styled("xy"), 0.0);
+        assert_eq!(shown(&wipe), "abcdef");
+
+        wipe.set_target(styled("xy"), LINE_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "xbcd");
+
+        wipe.set_target(styled("xy"), LINE_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "xy");
+    }
+
+    #[test]
+    fn wipe_restarts_from_the_frame_on_screen() {
+        let mut wipe = LineWipe::default();
+        settle(&mut wipe, "abcdef");
+
+        wipe.set_target(styled("ABCDEF"), LINE_WIPE_SECONDS * 0.5);
+        assert_eq!(shown(&wipe), "ABCdef");
+
+        wipe.set_target(styled("123456"), 0.0);
+        assert_eq!(shown(&wipe), "ABCdef", "a second switch keeps the mix");
+
+        wipe.set_target(styled("123456"), LINE_WIPE_SECONDS);
+        assert_eq!(shown(&wipe), "123456");
     }
 }
