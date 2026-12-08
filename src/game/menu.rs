@@ -35,9 +35,9 @@ const DEFAULT_BENCHMARK_PRESET: usize = 1;
 const BENCHMARK_ACTIONS: [&str; 2] = ["Start Benchmark", "Back"];
 const BENCHMARK_BACK: usize = PRESETS.len() + 1;
 const BENCHMARK_DESCRIPTION: [&str; 3] = [
-    "Test your browser or terminal's",
-    "rendering performance under",
-    "different workloads.",
+    "Compare browser rendering:",
+    "a battle load and a full-screen",
+    "rune animation.",
 ];
 const SAVE_ITEMS: [&str; 3] = ["Download save", "Import save", "Back"];
 const IMPORT_ITEMS: [&str; 2] = ["Cancel", "Replace save"];
@@ -642,8 +642,6 @@ impl Game {
                 let fg = match index {
                     0 => UI_GREEN,
                     1 => UI_CYAN,
-                    2 => UI_GOLD,
-                    3 => UI_RED,
                     _ => UI_FG,
                 };
                 (fg, UI_PANEL)

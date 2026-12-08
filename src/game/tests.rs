@@ -1287,8 +1287,8 @@ fn benchmark_preset_names_have_distinct_colors() {
     let mut screen = Screen::new(80, 24);
     game.draw_menu(&mut screen);
 
-    let colors = [UI_GREEN, UI_CYAN, UI_GOLD, UI_RED];
-    let names = ["Light", "Medium", "Heavy", "Extreme"];
+    let colors = [UI_GREEN, UI_CYAN];
+    let names = ["Battle", "Runeweave"];
     for (index, name) in names.iter().enumerate() {
         let rect = game.menu_item_rect(index, 80, 24);
         let name_col = rect.x0 + 4;
