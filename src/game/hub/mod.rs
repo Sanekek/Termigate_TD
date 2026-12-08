@@ -17,14 +17,18 @@ mod sheep;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod villagers;
 mod wild;
 
+pub(super) use fountain::fountain_sort_y;
 pub(in crate::game) use kikimora::KikimoraRoamers;
 pub(crate) use menu_state::HubUpgradeMenuState;
 pub(in crate::game) use roam::Wanderer;
+pub(super) use scene::keep_sort_y;
 pub(crate) use selection::HubTarget;
 pub(super) use selection::{MoteLayer, SelectionFade};
 pub(in crate::game) use sheep::SheepFlock;
+pub(in crate::game) use villagers::HubVillagers;
 pub(in crate::game) use wild::WildRoamers;
 
 use crate::campaign::CampaignBuilding;

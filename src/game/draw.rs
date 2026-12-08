@@ -732,7 +732,8 @@ impl Game {
         // 0=decor 1=tower 2=gate 3=enemy 4=defender 5=organ 6=particle
         // 7=wall 8=hub building 9=particle drawn in front at equal depth
         // 10=villager 11=intruder 12=hub sheep 13=hub wool particle
-        // 14=hub kikimora 15=hub boar/wolf
+        // 14=hub kikimora 15=hub boar/wolf 16=hub villager
+        // 17=hub fountain 18=hub keep
         let mut items = std::mem::take(&mut self.draw_items);
         items.clear();
         let mut n = 0u32;
@@ -776,6 +777,10 @@ impl Game {
                 items.push((ty * TILE + 47, n, 8, index));
                 n += 1;
             }
+            items.push((super::hub::keep_sort_y(), n, 18, 0));
+            n += 1;
+            items.push((super::hub::fountain_sort_y(), n, 17, 0));
+            n += 1;
             for (index, sheep) in self.hub_sheep.sheep.iter().enumerate() {
                 items.push((sheep.feet_y(), n, 12, index));
                 n += 1;
@@ -790,6 +795,10 @@ impl Game {
             }
             for (index, beast) in self.hub_wild.beasts.iter().enumerate() {
                 items.push((beast.feet_y(), n, 15, index));
+                n += 1;
+            }
+            for (index, person) in self.hub_villagers.people.iter().enumerate() {
+                items.push((person.feet_y(), n, 16, index));
                 n += 1;
             }
         }
@@ -1005,6 +1014,15 @@ impl Game {
                 15 => {
                     self.draw_hub_wild_at(fb, sprites, *idx);
                 }
+                16 => {
+                    self.draw_hub_villager_at(fb, sprites, *idx);
+                }
+                17 => {
+                    self.draw_hub_fountain(fb, clip);
+                }
+                18 => {
+                    self.draw_hub_keep(fb, clip);
+                }
                 _ => {}
             }
         }
@@ -1012,7 +1030,6 @@ impl Game {
 
         if self.scene == Scene::Hub {
             self.draw_hub_gatehouse(fb, sprites, clip);
-            self.draw_hub_ambient_details(fb, clip);
         } else if !night {
             self.draw_cloud_shadows(fb, clip);
         }
@@ -1493,6 +1510,17 @@ impl Game {
             kind.sprite_name(),
             beast.frame(kind.frames()),
             beast,
+        );
+    }
+
+    fn draw_hub_villager_at(&self, fb: &mut Screen, sprites: &mut SpriteMap, index: usize) {
+        let person = &self.hub_villagers.people[index];
+        self.draw_hub_wanderer_at(
+            fb,
+            sprites,
+            self.hub_villagers.sprite(index),
+            person.frame(1),
+            person,
         );
     }
 

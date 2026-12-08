@@ -11,6 +11,24 @@ use super::art::{facade_rise, facade_runs, TEX_SCALE};
 
 pub(super) const WORKSHOP_SMOKE_RISE: i32 = 24;
 
+/// The keep facade is y-sorted into the scene, so walkers avoid the two rows
+/// its masonry hides.
+const KEEP_TILE_X: i32 = 29;
+const KEEP_BASE_TILE_Y: i32 = 17;
+const KEEP_WIDTH_TILES: i32 = 7;
+const KEEP_ROWS_INSIDE: i32 = 2;
+
+pub(super) fn keep_covers((tx, ty): (i32, i32)) -> bool {
+    (KEEP_TILE_X..KEEP_TILE_X + KEEP_WIDTH_TILES).contains(&tx)
+        && (KEEP_BASE_TILE_Y - KEEP_ROWS_INSIDE..KEEP_BASE_TILE_Y).contains(&ty)
+}
+
+/// Depth of the keep's front edge in world pixels. It is y-sorted with the
+/// sprites so villagers walking below it draw in front instead of vanishing.
+pub(in crate::game) fn keep_sort_y() -> i32 {
+    KEEP_BASE_TILE_Y * TILE
+}
+
 impl Game {
     pub(in crate::game) fn draw_building_pixels(
         &self,
@@ -167,11 +185,11 @@ impl Game {
         }
     }
 
-    /// Draw the keep and courtyard fountain.
-    pub(in crate::game) fn draw_hub_ambient_details(&self, fb: &mut Screen, clip: Clip) {
+    /// Draw the keep, sorted into the scene at its front edge.
+    pub(in crate::game) fn draw_hub_keep(&self, fb: &mut Screen, clip: Clip) {
         // The keep faces the northern edge of the fountain plaza.
-        let x = self.ox + 29 * TILE;
-        let base = self.oy + 17 * TILE;
+        let x = self.ox + KEEP_TILE_X * TILE;
+        let base = self.oy + KEEP_BASE_TILE_Y * TILE;
         ellipse_shade(fb, x + 56, base - 3, 55, 4, 0.86, clip);
         Self::draw_facade(
             fb,
@@ -181,6 +199,5 @@ impl Game {
             0.0,
             clip,
         );
-        self.draw_hub_fountain(fb, clip);
     }
 }

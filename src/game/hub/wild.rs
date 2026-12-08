@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::world::{Rng, World};
 
-use super::roam::{advance_group, components, Tile, Wanderer};
+use super::roam::{advance_group, components, pick_spawn_tile, Tile, Wanderer};
 
 const WALL_CLEARANCE_TILES: i32 = 8;
 const MIN_COMPONENT_TILES: usize = 20;
@@ -81,8 +81,12 @@ impl WildRoamers {
         let mut kinds = Vec::with_capacity(KINDS.len());
         let mut chosen = Vec::with_capacity(KINDS.len());
         for (index, &kind) in KINDS.iter().enumerate() {
-            let Some(tile) = pick_spawn_tile(&regions[index % regions.len()], &chosen, &mut rng)
-            else {
+            let Some(tile) = pick_spawn_tile(
+                &regions[index % regions.len()],
+                &chosen,
+                SPAWN_SPACING,
+                &mut rng,
+            ) else {
                 continue;
             };
             chosen.push(tile);
@@ -110,21 +114,6 @@ impl WildRoamers {
     pub(in crate::game) fn advance(&mut self, dt: f32) {
         advance_group(&mut self.beasts, &self.region, &mut self.rng, dt);
     }
-}
-
-fn pick_spawn_tile(region: &HashSet<Tile>, chosen: &[Tile], rng: &mut Rng) -> Option<Tile> {
-    let mut tiles: Vec<Tile> = region.iter().copied().collect();
-    tiles.sort_unstable();
-    rng.shuffle(&mut tiles);
-    tiles
-        .iter()
-        .copied()
-        .find(|&tile| {
-            chosen.iter().all(|&other| {
-                (tile.0 - other.0).abs().max((tile.1 - other.1).abs()) >= SPAWN_SPACING
-            })
-        })
-        .or_else(|| tiles.first().copied())
 }
 
 fn deep_wild_components(world: &World, shore: &HashSet<Tile>) -> Vec<HashSet<Tile>> {

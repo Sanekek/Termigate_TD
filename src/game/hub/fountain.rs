@@ -13,6 +13,18 @@ const CENTER: (i32, i32) = (
     (FOUNTAIN_TILE.1 + 1) * TILE,
 );
 
+/// The paved site the fountain itself covers.
+pub(super) fn fountain_covers((tx, ty): (i32, i32)) -> bool {
+    (FOUNTAIN_TILE.0..FOUNTAIN_TILE.0 + 3).contains(&tx)
+        && (FOUNTAIN_TILE.1..FOUNTAIN_TILE.1 + 2).contains(&ty)
+}
+
+/// Depth of the fountain's front coping in world pixels. It is y-sorted with
+/// the sprites so villagers walking below it stay visible.
+pub(in crate::game) fn fountain_sort_y() -> i32 {
+    (FOUNTAIN_TILE.1 + 2) * TILE + 2
+}
+
 impl Game {
     pub fn frame_startup_fountain(&mut self, cols: usize, rows: usize) {
         self.camera = (CENTER.0 - cols as i32, CENTER.1 - (2 * rows as i32 - 6));
@@ -23,7 +35,7 @@ impl Game {
         (self.ox + CENTER.0, self.oy + CENTER.1)
     }
 
-    pub(super) fn draw_hub_fountain(&self, fb: &mut Screen, clip: Clip) {
+    pub(in crate::game) fn draw_hub_fountain(&self, fb: &mut Screen, clip: Clip) {
         let left = self.ox + FOUNTAIN_TILE.0 * TILE - 2;
         let right = left + 3 * TILE + 4;
         let top = self.oy + FOUNTAIN_TILE.1 * TILE - 2;

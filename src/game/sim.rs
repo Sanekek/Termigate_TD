@@ -1041,6 +1041,7 @@ impl Game {
             self.hub_sheep.advance(dt);
             self.hub_kikimora.advance(dt);
             self.hub_wild.advance(dt);
+            self.hub_villagers.advance(dt);
             self.update_ambient_motion(dt);
             self.t += dt;
             self.toast.1 = (self.toast.1 - dt).max(0.0);

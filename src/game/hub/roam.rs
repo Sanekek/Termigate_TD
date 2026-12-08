@@ -213,6 +213,28 @@ pub(in crate::game) fn cardinal_neighbors((tx, ty): Tile) -> [Tile; 4] {
     [(tx - 1, ty), (tx + 1, ty), (tx, ty - 1), (tx, ty + 1)]
 }
 
+/// Pick a random spawn tile at least `spacing` tiles (Chebyshev) from every
+/// tile already taken, falling back to any free tile.
+pub(in crate::game) fn pick_spawn_tile(
+    region: &HashSet<Tile>,
+    chosen: &[Tile],
+    spacing: i32,
+    rng: &mut Rng,
+) -> Option<Tile> {
+    let mut tiles: Vec<Tile> = region.iter().copied().collect();
+    tiles.sort_unstable();
+    rng.shuffle(&mut tiles);
+    tiles
+        .iter()
+        .copied()
+        .find(|&tile| {
+            chosen
+                .iter()
+                .all(|&other| (tile.0 - other.0).abs().max((tile.1 - other.1).abs()) >= spacing)
+        })
+        .or_else(|| tiles.first().copied())
+}
+
 fn tile_center_px((tx, ty): Tile) -> (f32, f32) {
     ((tx * TILE + TILE / 2) as f32, (ty * TILE + TILE / 2) as f32)
 }
