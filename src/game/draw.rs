@@ -413,10 +413,17 @@ impl Game {
     pub fn draw(&mut self, fb: &mut Screen, scene_fb: &mut Screen, sprites: &mut SpriteMap) {
         self.hud_panels.clear();
         if let Some(run) = &mut self.benchmark {
-            if run.draw(fb, scene_fb, sprites, self.fps) {
+            let cap = self.fps_override.unwrap_or(f64::from(self.fps_limit));
+            if run.draw(fb, scene_fb, sprites, self.fps, cap) {
                 return;
             }
+            self.benchmark_report = Some(run.finish());
             self.benchmark = None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(report) = &self.benchmark_report {
+            report.draw(fb);
+            return;
         }
         if matches!(self.menu_page(), super::MenuPage::Benchmark { .. }) {
             self.draw_menu(fb);

@@ -42,6 +42,7 @@ Thumbs.db
 /progress.bad
 /progress.tmp
 /termigate-td-progress.txt
+/termigate-td-benchmark-v*.txt
 *.log
 /core
 /core.[0-9]*

@@ -23,6 +23,37 @@
     <div id="terminal"></div>
     <div id="status" role="status">Loading Termigate TD…</div>
     <input id="save-file" type="file" accept=".txt,text/plain" hidden>
+    <dialog id="benchmark-report" aria-labelledby="benchmark-title">
+      <form method="dialog">
+        <header class="benchmark-header">
+          <p id="benchmark-version"></p>
+          <h1 id="benchmark-title" tabindex="-1">Benchmark results</h1>
+          <p id="benchmark-run"></p>
+        </header>
+        <div class="benchmark-body">
+          <dl class="benchmark-metrics" id="benchmark-metrics"></dl>
+          <ul id="benchmark-warnings" hidden></ul>
+          <section aria-labelledby="benchmark-phases-title">
+            <h2 id="benchmark-phases-title">Workload phases</h2>
+            <div class="benchmark-table">
+              <table aria-labelledby="benchmark-phases-title">
+                <thead><tr><th scope="col">Phase</th><th scope="col">Window</th><th scope="col">Avg FPS</th><th scope="col">Frames</th><th scope="col">P95 (ms)</th></tr></thead>
+                <tbody id="benchmark-phases"></tbody>
+              </table>
+            </div>
+          </section>
+          <section aria-labelledby="benchmark-config-title">
+            <h2 id="benchmark-config-title">Run configuration</h2>
+            <dl id="benchmark-config"></dl>
+          </section>
+          <p class="benchmark-method">FPS counts frame submissions to the browser renderer. 95% of frame intervals are at or below P95, and 99% are at or below P99.</p>
+        </div>
+        <footer class="benchmark-actions">
+          <button type="button" id="benchmark-download" class="benchmark-primary">Download report</button>
+          <button type="submit">Back to benchmarks</button>
+        </footer>
+      </form>
+    </dialog>
     <section id="quit-menu" aria-labelledby="quit-title" hidden>
       <h1 id="quit-title">Termigate TD</h1>
       <div class="quit-actions">

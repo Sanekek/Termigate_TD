@@ -1,0 +1,71 @@
+#benchmark-report {
+  --gold: #efc576;
+  --ink: #f1e5c9;
+  --muted: #bdb2b8;
+  --line: #48394f;
+  width: min(50rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--gold);
+  border-radius: 0.5rem;
+  background: #191321;
+  box-shadow: 0 1rem 4rem #0009;
+  color: var(--ink);
+  font: 0.9375rem/1.5 system-ui, sans-serif;
+}
+
+#benchmark-report::backdrop { background: #100d18e6; }
+#benchmark-report form { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem - 3px); }
+#benchmark-report h1, #benchmark-report h2, #benchmark-report p, #benchmark-report dl { margin: 0; }
+#benchmark-report h1 { font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; }
+#benchmark-report h1:focus { outline: none; }
+#benchmark-report h2 { margin-bottom: 0.5rem; font-size: 1rem; }
+
+.benchmark-header, .benchmark-body, .benchmark-actions {
+  padding: 1.125rem clamp(1rem, 4vw, 1.75rem);
+}
+
+.benchmark-header { flex-shrink: 0; border-bottom: 1px solid var(--line); }
+#benchmark-report #benchmark-version { margin-bottom: 0.35rem; color: var(--gold); font-size: 0.8125rem; }
+#benchmark-report #benchmark-run { margin-top: 0.35rem; color: var(--muted); }
+.benchmark-body { display: grid; gap: 1.125rem; min-height: 0; overflow: auto; }
+.benchmark-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.benchmark-metrics > div { padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 0.25rem; background: #221a2b; }
+.benchmark-metrics dt, #benchmark-config dt, .benchmark-method { color: var(--muted); font-size: 0.8125rem; }
+.benchmark-metrics dd { margin: 0.15rem 0 0; color: var(--gold); font: 700 1.25rem "Termigate Mono", monospace; }
+.benchmark-metrics dd small { color: var(--muted); font-size: 0.75rem; }
+#benchmark-warnings { margin: 0; padding: 0.55rem 0.75rem 0.55rem 1.9rem; border-left: 2px solid var(--gold); background: #392a28; }
+.benchmark-table { overflow-x: auto; }
+.benchmark-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.875rem; white-space: nowrap; }
+.benchmark-table th, .benchmark-table td { padding: 0.4rem 0.65rem; border-bottom: 1px solid var(--line); text-align: right; }
+.benchmark-table thead th { color: var(--muted); background: #221a2b; }
+.benchmark-table th:first-child { text-align: left; }
+#benchmark-config { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem 1rem; }
+#benchmark-config dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.benchmark-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; gap: 0.5rem; border-top: 1px solid var(--line); }
+.benchmark-actions button {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: #221a2b;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.benchmark-actions .benchmark-primary { background: var(--gold); color: #191321; }
+.benchmark-actions button:hover { border-color: var(--gold); }
+.benchmark-actions button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+@media (max-width: 36rem) {
+  .benchmark-metrics, #benchmark-config { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-height: 22rem) {
+  #benchmark-report form { max-height: none; }
+  .benchmark-body { overflow: visible; }
+}

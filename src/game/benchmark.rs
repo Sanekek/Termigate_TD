@@ -1,21 +1,42 @@
 //! Scripted rendering workloads. The player's game stays parked on the selection page.
-use super::{Enemy, Game};
+use super::sim::emit_drake_breath;
+use super::{Enemy, Game, LevelState};
 use crate::data::{EnemyKind, TowerKind, UI_FG, UI_GOLD, UI_PANEL};
 use crate::gfx::{mix_colors, Screen, TextCell};
 use crate::sprites::SpriteMap;
 use crate::world::{h2, smooth_noise, Rng};
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 #[cfg(target_arch = "wasm32")]
-use web_time::Instant;
+use web_time::{Instant, SystemTime};
+
+mod report;
+use report::Recorder;
+pub(crate) use report::Report;
+
+pub(super) const PROJECT_VERSION: &str = env!("CARGO_PKG_VERSION");
+// Bump when a workload or measurement change affects comparisons with older runs.
+pub(super) const BENCHMARK_REVISION: u32 = 2;
 
 const DURATION: Duration = Duration::from_secs(40);
 const SEED: u64 = 0x5444_4245;
 const TICKS_PER_SECOND: u32 = 30;
 const STEP: f32 = 1.0 / TICKS_PER_SECOND as f32;
-const TRAVEL_TICKS: u32 = 8 * TICKS_PER_SECOND;
 const DEPLOY_TICKS: u32 = 2 * TICKS_PER_SECOND;
+/// Critically-damped-ish spring that gives the camera its weight. Enemies can
+/// appear and die suddenly, so following their centre with a plain lerp still
+/// reads as a snap; the spring absorbs those jumps.
+const CAMERA_STIFFNESS: f32 = 4.5;
+const CAMERA_DAMPING: f32 = 4.5;
+/// Long frames must not throw the camera across the map in one step.
+const CAMERA_MAX_STEP: f32 = 0.1;
+/// Handheld drift keeps the camera alive even while the horde is bunched in
+/// one corner. Frequencies differ so the motion never feels like a loop.
+const CAMERA_DRIFT_X: f32 = 8.0;
+const CAMERA_DRIFT_Y: f32 = 5.0;
+const CAMERA_DRIFT_SPEED_X: f32 = 0.70;
+const CAMERA_DRIFT_SPEED_Y: f32 = 0.53;
 const TOWERS: [((i32, i32), TowerKind); 8] = [
     ((6, 3), TowerKind::Archer),
     ((11, 6), TowerKind::Catapult),
@@ -27,6 +48,7 @@ const TOWERS: [((i32, i32), TowerKind); 8] = [
     ((35, 14), TowerKind::Catapult),
 ];
 const PHASES: [&str; 3] = ["Normal", "Heavy", "Peak"];
+const PHASE_STARTS: [u64; 3] = [0, 15, 30];
 const KINDS: [EnemyKind; 5] = [
     EnemyKind::Rat,
     EnemyKind::Wolf,
@@ -90,14 +112,37 @@ fn shimmer(color: u32, bits: u32) -> u32 {
     (color & !(0xff << shift)) | (changed << shift)
 }
 
+/// Add a slow sway to `base` while keeping the result inside `min..=max`.
+/// A camera pinned to an edge sways inward instead of sticking to the border,
+/// so the battlefield never freezes in a corner.
+fn drift_within(base: f32, min: f32, max: f32, phase: f32, amplitude: f32) -> f32 {
+    if max <= min {
+        return min;
+    }
+    let sway = phase.sin() * amplitude;
+    let target = if base <= min + 0.001 {
+        min + sway.abs()
+    } else if base >= max - 0.001 {
+        max - sway.abs()
+    } else {
+        base + sway
+    };
+    target.clamp(min, max)
+}
+
 pub(crate) struct Run {
     battle: Game,
     preset: &'static Preset,
-    started: Instant,
+    measurement: Option<Recorder>,
     rng: Rng,
     next_tick: u32,
-    spawn_ticks: Vec<u32>,
     frame: u32,
+    /// Sub-pixel camera followed by `battle.camera`. Kept fractional so the
+    /// spring eases instead of quantising to the character grid.
+    camera: (f32, f32),
+    camera_velocity: (f32, f32),
+    camera_goal: (f32, f32),
+    last_camera_frame: Option<Duration>,
 }
 
 impl Run {
@@ -111,6 +156,10 @@ impl Run {
                     let tower = battle.new_tower_for_tile(kind, tile);
                     battle.world.towers.insert(tile, tower);
                 }
+                // A benchmark must not change the player's campaign progress.
+                // Victory keeps kills and gore but skips bounty, discoveries
+                // and the save write that a normal battlefield death triggers.
+                battle.level_state = LevelState::Victory;
             }
             Workload::Runeweave => {
                 // The rune bloom plays over the peaceful courtyard, like the intro.
@@ -118,23 +167,25 @@ impl Run {
                 battle.frame_startup_fountain(cols, rows);
             }
         }
+        let camera = (battle.camera.0 as f32, battle.camera.1 as f32);
         Self {
             battle,
             preset,
-            started: Instant::now(),
+            measurement: None,
             rng: Rng::new(SEED),
             next_tick: 0,
-            spawn_ticks: Vec::new(),
             frame: 0,
+            camera,
+            camera_velocity: (0.0, 0.0),
+            camera_goal: camera,
+            last_camera_frame: None,
         }
     }
 
     fn phase_at(tick: u32) -> (usize, u32) {
-        match tick / TICKS_PER_SECOND {
-            0..15 => (0, 0),
-            15..30 => (1, 15 * TICKS_PER_SECOND),
-            _ => (2, 30 * TICKS_PER_SECOND),
-        }
+        let second = u64::from(tick / TICKS_PER_SECOND);
+        let phase = PHASE_STARTS.partition_point(|&start| start <= second) - 1;
+        (phase, PHASE_STARTS[phase] as u32 * TICKS_PER_SECOND)
     }
 
     // Fixed ticks keep volleys and impacts reproducible when presentations are skipped.
@@ -154,59 +205,97 @@ impl Run {
         let battle = &mut self.battle;
         battle.t = tick as f32 * STEP;
         let (phase, phase_start) = Self::phase_at(tick);
-        let existing = if phase == 0 {
-            0
-        } else {
-            self.preset.counts[phase - 1]
-        };
-        let new = self.preset.counts[phase] - existing;
-        let deployed =
-            1 + (new - 1) * (tick - phase_start).min(DEPLOY_TICKS) as usize / DEPLOY_TICKS as usize;
-        while battle.enemies.len() < existing + deployed {
-            let kind = KINDS[self.rng.next_range(0, KINDS.len() as i32) as usize];
-            // Keep the march going under fire. Impacts still use the game's damage effects.
-            let mut enemy = Enemy::with_hp_mul(kind, 1000.0, self.rng.next_u32().into());
-            enemy.path_lateral = self.rng.next_f32() * 14.0 - 7.0;
-            battle.enemies.push(enemy);
-            self.spawn_ticks.push(tick);
-        }
+        // Cloud shadows drift here too; the benchmark used to freeze them.
+        battle.update_ambient_motion(STEP);
+        battle.pending_parts.clear();
+
+        // Enemies march at their authored speed. Fast wolves outpace trolls
+        // instead of every kind completing the road on the same fixed timer.
         let total = battle.world.route_total(0);
-        let speed = total * TICKS_PER_SECOND as f32 / TRAVEL_TICKS as f32;
-        for (index, (enemy, spawn)) in battle.enemies.iter_mut().zip(&self.spawn_ticks).enumerate()
         {
-            let age = tick - spawn;
-            let lap_tick = age % (TRAVEL_TICKS + 1);
-            if lap_tick == 0 {
-                enemy.hp = enemy.maxhp;
-                enemy.flash = 0.0;
-                // Arrows from the previous lap must finish near the gate.
-                let lap = age / (TRAVEL_TICKS + 1);
-                enemy.id = 1 + index as u64 + u64::from(lap) * self.preset.counts[2] as u64;
-            }
-            let data = enemy.kind.data();
-            enemy.s = total * (lap_tick as f32 / TRAVEL_TICKS as f32);
-            let (x, y, direction) =
-                battle
-                    .world
-                    .pos_at_offset_route(0, enemy.s, enemy.path_lateral);
-            enemy.x = x;
-            enemy.y = y;
-            if direction != 0 {
-                enemy.flip = direction < 0;
-            }
-            let animation_rate = if data.step > 0.0 {
-                speed / data.step
-            } else {
-                8.0
-            };
-            enemy.anim = enemy.phase + battle.t * animation_rate;
-            enemy.flash = (enemy.flash - STEP).max(0.0);
-            if data.fly > 0.0 {
-                enemy.lift = data.fly + 1.6 * (battle.t * 4.0 + enemy.phase).sin();
+            let world = &battle.world;
+            let t = battle.t;
+            for enemy in &mut battle.enemies {
+                if !enemy.alive {
+                    continue;
+                }
+                if enemy.slow_timer > 0.0 {
+                    enemy.slow_timer = (enemy.slow_timer - STEP).max(0.0);
+                    if enemy.slow_timer <= 0.0 {
+                        enemy.slow_pct = 0.0;
+                    }
+                }
+                let slow_mult = if enemy.slow_timer > 0.0 {
+                    (1.0 - enemy.slow_pct).clamp(0.1, 1.0)
+                } else {
+                    1.0
+                };
+                let data = enemy.kind.data();
+                let speed = data.spd
+                    * enemy.speed_multiplier()
+                    * enemy.speed_scale
+                    * slow_mult
+                    * world.speed_scale_at_route(enemy.route, enemy.s);
+                enemy.s += speed * STEP;
+                if enemy.s >= total {
+                    // Recycle at the gate like an endless wave. A fresh id
+                    // keeps in-flight arrows from chasing the recycled body.
+                    let kind = enemy.kind;
+                    let wave = enemy.wave;
+                    let lateral = enemy.path_lateral;
+                    let mut fresh = Enemy::with_hp_mul(kind, 1.0, u64::from(self.rng.next_u32()));
+                    fresh.wave = wave;
+                    fresh.path_lateral = lateral;
+                    *enemy = fresh;
+                }
+                let (x, y, direction) =
+                    world.pos_at_offset_route(enemy.route, enemy.s, enemy.path_lateral);
+                enemy.x = x;
+                enemy.y = y;
+                if direction != 0 {
+                    enemy.flip = direction < 0;
+                }
+                if !enemy.sleeping {
+                    if data.step > 0.0 {
+                        enemy.anim += speed * STEP / data.step;
+                    } else {
+                        enemy.anim += STEP
+                            * if enemy.kind == EnemyKind::Drake {
+                                4.5
+                            } else {
+                                8.0
+                            };
+                    }
+                }
+                if data.fly > 0.0 {
+                    let freq = if enemy.kind == EnemyKind::Drake {
+                        2.5
+                    } else {
+                        5.0
+                    };
+                    enemy.lift = data.fly + 1.6 * (t * freq + enemy.phase).sin();
+                }
+                enemy.flash = (enemy.flash - STEP).max(0.0);
+                enemy.since_damage += STEP;
             }
         }
 
-        // Use a fixed tower order even when the world's hash map order changes.
+        // Every dragon breathes fire on its own cadence, just like the real
+        // battlefield. The pending buffer is appended after the particle
+        // update below so these emissions start at the end of the frame.
+        let mut breath_rng = Rng::new(
+            (tick as u64)
+                .wrapping_mul(0x9e37_79b9)
+                .wrapping_add(battle.parts.len() as u64),
+        );
+        for enemy in &mut battle.enemies {
+            if enemy.alive && enemy.kind == EnemyKind::Drake {
+                emit_drake_breath(enemy, STEP, &mut breath_rng, &mut battle.pending_parts);
+            }
+        }
+
+        // Towers deal real damage. Use a fixed tower order even when the
+        // world's hash map order changes.
         for (tile, _) in TOWERS {
             let tower = battle.world.towers.get_mut(&tile).unwrap();
             tower.cd -= STEP;
@@ -221,7 +310,13 @@ impl Run {
             }
         }
         battle.update_projectiles(STEP);
+        battle.update_gore(STEP);
         battle.parts.retain_mut(|particle| particle.advance(STEP));
+        battle.parts.append(&mut battle.pending_parts);
+        if battle.parts.len() > 900 {
+            let drain_to = battle.parts.len() - 900;
+            battle.parts.drain(0..drain_to);
+        }
         battle.floats.retain_mut(|float| {
             float.life -= STEP;
             float.y -= 14.0 * STEP;
@@ -231,6 +326,68 @@ impl Run {
             *effect.age_mut() += STEP;
             *effect.age_mut() < effect.life()
         });
+        battle.enemies.retain(|enemy| enemy.alive);
+
+        Self::maintain_wave(battle, &mut self.rng, self.preset, phase, phase_start, tick);
+    }
+
+    /// Keep the wave at its target population. New arrivals ramp in over a
+    /// couple of seconds; after that, losses to tower fire are replaced so the
+    /// rendering load stays comparable between runs.
+    fn maintain_wave(
+        battle: &mut Game,
+        rng: &mut Rng,
+        preset: &Preset,
+        phase: usize,
+        phase_start: u32,
+        tick: u32,
+    ) {
+        // Exactly one dragon opens each wave.
+        if tick == phase_start {
+            Self::push_enemy(battle, rng, EnemyKind::Drake, 0.0, phase);
+        }
+        let target = preset.counts[phase];
+        let previous = if phase == 0 {
+            0
+        } else {
+            preset.counts[phase - 1]
+        };
+        let new = target.saturating_sub(previous);
+        let ramp = (tick - phase_start).min(DEPLOY_TICKS) as usize;
+        let deployed = if new == 0 {
+            target
+        } else {
+            (previous + 1 + (new - 1) * ramp / DEPLOY_TICKS as usize).min(target)
+        };
+        while battle.enemies.len() < deployed {
+            let kind = Self::random_kind(rng);
+            let lateral = rng.next_f32() * 14.0 - 7.0;
+            Self::push_enemy(battle, rng, kind, lateral, phase);
+        }
+    }
+
+    /// Mixed column for the benchmark. Trolls are durable enough to pile up
+    /// and dominate the road, so two thirds of them arrive as quick
+    /// kikimoras, and half of the harpy flights answer as banshees.
+    fn random_kind(rng: &mut Rng) -> EnemyKind {
+        match KINDS[rng.next_range(0, KINDS.len() as i32) as usize] {
+            EnemyKind::Troll if rng.next_range(0, 3) < 2 => EnemyKind::Kikimora,
+            EnemyKind::Harpy if rng.next_range(0, 2) == 0 => EnemyKind::Banshee,
+            kind => kind,
+        }
+    }
+
+    fn push_enemy(battle: &mut Game, rng: &mut Rng, kind: EnemyKind, lateral: f32, wave: usize) {
+        let mut enemy = Enemy::with_hp_mul(kind, 1.0, u64::from(rng.next_u32()));
+        enemy.wave = wave as i32;
+        enemy.path_lateral = lateral;
+        let (x, y, direction) = battle.world.pos_at_offset_route(0, 0.0, lateral);
+        enemy.x = x;
+        enemy.y = y;
+        if direction != 0 {
+            enemy.flip = direction < 0;
+        }
+        battle.enemies.push(enemy);
     }
 
     pub(super) fn draw(
@@ -239,8 +396,27 @@ impl Run {
         scene: &mut Screen,
         sprites: &mut SpriteMap,
         fps: f32,
+        fps_limit: f64,
     ) -> bool {
-        self.draw_at(self.started.elapsed(), fb, scene, sprites, fps)
+        let grid = (fb.cols, fb.rows);
+        let measurement = self
+            .measurement
+            .get_or_insert_with(|| Recorder::new(grid, fps_limit));
+        let elapsed = measurement.begin_frame(grid);
+        self.draw_at(elapsed, fb, scene, sprites, fps)
+    }
+
+    pub(crate) fn frame_submitted(&mut self) {
+        if let Some(measurement) = &mut self.measurement {
+            measurement.frame_submitted();
+        }
+    }
+
+    pub(super) fn finish(&mut self) -> Report {
+        self.measurement
+            .take()
+            .expect("benchmark measurement began before drawing")
+            .finish(self.preset)
     }
 
     /// Shared by the live loop and tests, which need to step time explicitly.
@@ -267,6 +443,76 @@ impl Run {
         true
     }
 
+    /// Camera position that frames the centre of the living horde, clamped to
+    /// the same bounds the game uses when it lays out the battlefield. A slow
+    /// handheld drift is added inside those bounds so the camera keeps moving
+    /// even while the horde is bunched in one corner.
+    fn camera_target(&self, fb: &Screen, time: f32) -> (f32, f32) {
+        let mut sum = (0.0f32, 0.0f32);
+        let mut count = 0usize;
+        for enemy in &self.battle.enemies {
+            if enemy.alive {
+                sum.0 += enemy.x;
+                sum.1 += enemy.y;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return self.camera_goal;
+        }
+        let (cx, cy) = (sum.0 / count as f32, sum.1 / count as f32);
+        let world = &self.battle.world;
+        let render_w = fb.cols as f32 * 2.0;
+        let render_h = fb.rows as f32 * 4.0;
+        let max_x = (world.pw as f32 - render_w).max(0.0);
+        let (min_y, max_y) = if render_h >= world.ph as f32 {
+            (0.0, 0.0)
+        } else {
+            (4.0, 4.0 + world.ph as f32 - render_h)
+        };
+        let x = (cx - render_w / 2.0).clamp(0.0, max_x);
+        let y = (cy - render_h / 2.0).clamp(min_y, max_y);
+        (
+            drift_within(x, 0.0, max_x, time * CAMERA_DRIFT_SPEED_X, CAMERA_DRIFT_X),
+            drift_within(
+                y,
+                min_y,
+                max_y,
+                time * CAMERA_DRIFT_SPEED_Y + 1.3,
+                CAMERA_DRIFT_Y,
+            ),
+        )
+    }
+
+    /// Spring the camera toward `target`. Semi-implicit Euler with substeps
+    /// keeps it stable on slow frames, and the damping gives it visible weight
+    /// without ever overshooting into a jolt.
+    fn step_camera(&mut self, target: (f32, f32), elapsed: Duration) {
+        self.camera_goal = target;
+        let Some(previous) = self.last_camera_frame.replace(elapsed) else {
+            return;
+        };
+        let dt = elapsed
+            .saturating_sub(previous)
+            .as_secs_f32()
+            .min(CAMERA_MAX_STEP);
+        if dt <= 0.0 {
+            return;
+        }
+        let steps = ((dt * 120.0).ceil() as usize).max(1);
+        let h = dt / steps as f32;
+        for _ in 0..steps {
+            let ax = (target.0 - self.camera.0) * CAMERA_STIFFNESS
+                - self.camera_velocity.0 * CAMERA_DAMPING;
+            let ay = (target.1 - self.camera.1) * CAMERA_STIFFNESS
+                - self.camera_velocity.1 * CAMERA_DAMPING;
+            self.camera_velocity.0 += ax * h;
+            self.camera_velocity.1 += ay * h;
+            self.camera.0 += self.camera_velocity.0 * h;
+            self.camera.1 += self.camera_velocity.1 * h;
+        }
+    }
+
     fn draw_battle_frame(
         &mut self,
         elapsed: Duration,
@@ -277,10 +523,11 @@ impl Run {
         let phase = self
             .sample(elapsed)
             .expect("duration is checked before drawing");
+        let target = self.camera_target(fb, elapsed.as_secs_f32());
+        self.step_camera(target, elapsed);
+        let camera = (self.camera.0.round() as i32, self.camera.1.round() as i32);
         let battle = &mut self.battle;
-        let lead = &battle.enemies[0];
-        let (x, y, _) = battle.world.pos_at_offset_route(0, lead.s, 0.0);
-        battle.camera = (x as i32 - fb.cols as i32, y as i32 - fb.rows as i32 * 2);
+        battle.camera = camera;
         battle.layout_camera(fb.cols, fb.rows);
         battle.draw_battle(scene, sprites);
         std::mem::swap(&mut fb.cur, &mut scene.cur);
@@ -413,6 +660,11 @@ impl Run {
         let fps = format!("{fps:.0} fps");
         let fps_col = fb.cols.saturating_sub(fps.len() + 2);
         fb.text_bold(0, fps_col, &fps, UI_FG, UI_PANEL);
+        let version = concat!("v", env!("CARGO_PKG_VERSION"));
+        let version_col = fb.cols.saturating_sub(version.len() + 2);
+        if version_col >= 32 {
+            fb.text(2, version_col, version, UI_FG, UI_PANEL);
+        }
     }
 }
 
@@ -428,7 +680,7 @@ mod tests {
         let mut scene = Screen::new_scaled(cols, 24, 2);
         let mut sprites = crate::sprites::load_all();
 
-        assert!(run.draw(&mut fb, &mut scene, &mut sprites, 119.6));
+        assert!(run.draw(&mut fb, &mut scene, &mut sprites, 119.6, 120.0));
 
         let fps = "120 fps";
         let col = cols - fps.len() - 2;
@@ -462,16 +714,29 @@ mod tests {
     }
 
     #[test]
-    fn enemies_reach_the_gate_under_tower_fire() {
+    fn each_wave_opens_with_one_dragon() {
+        let mut run = Run::new(&PRESETS[0], 80, 24);
+        for (second, wave) in [(0, 0), (15, 1), (30, 2)] {
+            run.sample(Duration::from_secs(second));
+            let drakes = run
+                .battle
+                .enemies
+                .iter()
+                .filter(|enemy| enemy.kind == EnemyKind::Drake && enemy.wave == wave)
+                .count();
+            assert_eq!(drakes, 1, "wave {wave} must introduce one dragon");
+        }
+    }
+
+    #[test]
+    fn towers_damage_and_kill_enemies_while_the_wave_stays_full() {
         let mut run = Run::new(&PRESETS[0], 80, 24);
         run.sample(Duration::ZERO);
-        let id = run.battle.enemies[0].id;
-        assert_eq!(run.battle.enemies[0].s, 0.0);
+        let mut saw_damage = false;
         let mut saw_arrow = false;
         let mut saw_boulder = false;
         let mut saw_holy_effect = false;
-        let mut saw_hit = false;
-        for tick in 1..=TRAVEL_TICKS {
+        for tick in 1..=TICKS_PER_SECOND * 8 {
             run.advance_tick(tick);
             saw_arrow |= run
                 .battle
@@ -483,21 +748,102 @@ mod tests {
                     matches!(projectile, super::super::Projectile::Boulder { .. })
                 });
             saw_holy_effect |= !run.battle.fx.is_empty();
-            saw_hit |= run
+            saw_damage |= run
                 .battle
                 .enemies
                 .iter()
                 .any(|enemy| enemy.hp < enemy.maxhp);
-            assert!(run.battle.enemies[0].alive);
         }
         assert!(saw_arrow);
         assert!(saw_boulder);
         assert!(saw_holy_effect);
-        assert!(saw_hit);
-        assert_eq!(run.battle.enemies[0].s, run.battle.world.route_total(0));
-        run.advance_tick(TRAVEL_TICKS + 1);
-        assert_eq!(run.battle.enemies[0].s, 0.0);
-        assert_ne!(run.battle.enemies[0].id, id);
+        assert!(saw_damage, "towers must damage enemies");
+        // Gore only appears when an enemy is actually killed, never when one
+        // is recycled at the gate, so this proves tower fire is lethal.
+        assert!(
+            !run.battle.blood_splats.is_empty(),
+            "tower fire must be able to kill enemies"
+        );
+        // Losses are replaced, keeping the phase population stable.
+        assert_eq!(run.battle.enemies.len(), PRESETS[0].counts[0]);
+    }
+
+    #[test]
+    fn most_trolls_and_half_the_harpies_are_swapped() {
+        let mut rng = Rng::new(SEED);
+        let (mut trolls, mut kikimoras, mut harpies, mut banshees) = (0i32, 0i32, 0i32, 0i32);
+        for _ in 0..30_000 {
+            match Run::random_kind(&mut rng) {
+                EnemyKind::Troll => trolls += 1,
+                EnemyKind::Kikimora => kikimoras += 1,
+                EnemyKind::Harpy => harpies += 1,
+                EnemyKind::Banshee => banshees += 1,
+                _ => {}
+            }
+        }
+        // Two thirds of the trolls become kikimoras, so roughly twice as many.
+        assert!(
+            kikimoras >= trolls * 3 / 2 && kikimoras <= trolls * 5 / 2,
+            "trolls {trolls}, kikimoras {kikimoras}"
+        );
+        // Harpies split evenly with banshees.
+        assert!(
+            (harpies - banshees).abs() < 600,
+            "harpies {harpies}, banshees {banshees}"
+        );
+    }
+
+    #[test]
+    fn dragons_breathe_fire_particles() {
+        let mut run = Run::new(&PRESETS[0], 80, 24);
+        run.sample(Duration::ZERO);
+        let mut saw_breath = false;
+        for tick in 1..=TICKS_PER_SECOND * 2 {
+            run.advance_tick(tick);
+            saw_breath |= run
+                .battle
+                .parts
+                .iter()
+                .any(|particle| particle.emis && particle.size == 2);
+        }
+        assert!(saw_breath, "the dragon must breathe fire");
+    }
+
+    #[test]
+    fn camera_target_drifts_even_with_the_horde_in_a_corner() {
+        let mut run = Run::new(&PRESETS[0], 80, 24);
+        run.sample(Duration::ZERO);
+        for enemy in &mut run.battle.enemies {
+            enemy.x = 0.0;
+            enemy.y = 0.0;
+        }
+        let fb = Screen::new(80, 24);
+        let first = run.camera_target(&fb, 0.0);
+        let second = run.camera_target(&fb, 1.7);
+        let third = run.camera_target(&fb, 3.9);
+        assert_ne!(first, second);
+        assert_ne!(second, third);
+        assert!(second.0 > 0.0, "the camera must sway away from the edge");
+    }
+
+    #[test]
+    fn camera_spring_eases_toward_its_target() {
+        let mut run = Run::new(&PRESETS[0], 80, 24);
+        run.camera = (0.0, 0.0);
+        run.camera_velocity = (0.0, 0.0);
+        run.last_camera_frame = Some(Duration::ZERO);
+        let target = (320.0, 160.0);
+
+        run.step_camera(target, Duration::from_millis(16));
+        let first = run.camera;
+        // One frame must not snap the camera to the target.
+        assert!(first.0 > 0.0 && first.0 < target.0 * 0.05, "{first:?}");
+
+        for millis in (32..=8_000).step_by(16) {
+            run.step_camera(target, Duration::from_millis(millis));
+        }
+        assert!((run.camera.0 - target.0).abs() < 1.0, "{:?}", run.camera);
+        assert!((run.camera.1 - target.1).abs() < 1.0, "{:?}", run.camera);
     }
 
     #[test]

@@ -35,9 +35,13 @@ const DEFAULT_BENCHMARK_PRESET: usize = 1;
 const BENCHMARK_ACTIONS: [&str; 2] = ["Start Benchmark", "Back"];
 const BENCHMARK_BACK: usize = PRESETS.len() + 1;
 const BENCHMARK_DESCRIPTION: [&str; 3] = [
-    "Compare browser rendering:",
-    "a battle load and a full-screen",
-    "rune animation.",
+    concat!(
+        "Termigate TD v",
+        env!("CARGO_PKG_VERSION"),
+        " · 40-second test"
+    ),
+    "Battle or full-screen rune animation",
+    "Includes a detailed report file",
 ];
 const SAVE_ITEMS: [&str; 3] = ["Download save", "Import save", "Back"];
 const IMPORT_ITEMS: [&str; 2] = ["Cancel", "Replace save"];
@@ -576,7 +580,7 @@ impl Game {
             MenuPage::Main => "GAME MENU",
             MenuPage::Hub => "KINGDOM MENU",
             MenuPage::Settings => "SETTINGS",
-            MenuPage::Benchmark { .. } => "Browser Benchmark",
+            MenuPage::Benchmark { .. } => "Rendering Benchmark",
             MenuPage::Saves => "SAVES",
             MenuPage::ConfirmImport => "Import this save?",
             #[cfg(not(target_arch = "wasm32"))]

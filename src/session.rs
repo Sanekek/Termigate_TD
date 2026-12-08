@@ -138,6 +138,9 @@ impl Session {
         self.game.update(elapsed.as_secs_f32().min(MAX_STEP_SECS));
         self.draw();
         self.screen.present(out)?;
+        if let Some(run) = &mut self.game.benchmark {
+            run.frame_submitted();
+        }
         self.record_frame(elapsed);
         Ok(())
     }
@@ -278,5 +281,24 @@ impl Session {
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn export_save(&self) -> String {
         crate::save::encode(&self.game.saved_progress())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn benchmark_frame_submitted(&mut self) -> bool {
+        if let Some(run) = &mut self.game.benchmark {
+            run.frame_submitted();
+            return true;
+        }
+        false
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn benchmark_report(&self) -> Option<&crate::game::BenchmarkReport> {
+        self.game.benchmark_report.as_ref()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn dismiss_benchmark_report(&mut self) {
+        self.game.benchmark_report = None;
     }
 }

@@ -38,6 +38,8 @@ use crate::world::{grass_px, h2, path_px, rasterize_roads, Rng, SpawnRemains, Wo
 
 use bonuses::CampaignBonuses;
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) use benchmark::Report as BenchmarkReport;
 #[cfg(test)]
 pub use entities::TargetMode;
 pub use entities::{Defender, Enemy, Projectile, Tower};
@@ -275,6 +277,7 @@ pub struct Game {
     pub(crate) tutorial: Option<tutorial::Tutorial>,
     tutorial_seen: bool,
     pub(crate) benchmark: Option<Box<benchmark::Run>>,
+    pub(crate) benchmark_report: Option<benchmark::Report>,
     pub(crate) menu: Option<menu::MenuState>,
     menu_before_quit: Option<menu::MenuState>,
     pub(crate) save_menu: save_menu::SaveMenu,
@@ -416,6 +419,7 @@ impl Game {
             tutorial: None,
             tutorial_seen: false,
             benchmark: None,
+            benchmark_report: None,
             menu: None,
             menu_before_quit: None,
             save_menu: Default::default(),

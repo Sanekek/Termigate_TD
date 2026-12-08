@@ -48,7 +48,12 @@ fn sleep_z(x: f32, y: f32, life: f32) -> FloatLabel {
     }
 }
 
-fn emit_drake_breath(enemy: &mut Enemy, dt: f32, rng: &mut Rng, particles: &mut Vec<Particle>) {
+pub(in crate::game) fn emit_drake_breath(
+    enemy: &mut Enemy,
+    dt: f32,
+    rng: &mut Rng,
+    particles: &mut Vec<Particle>,
+) {
     let start = enemy.breath_elapsed;
     let end = start + f64::from(dt);
     enemy.breath_elapsed = if end >= DRAKE_BREATH_PERIOD {
@@ -1008,7 +1013,7 @@ impl Game {
 
     // Update
 
-    fn update_ambient_motion(&mut self, dt: f32) {
+    pub(in crate::game) fn update_ambient_motion(&mut self, dt: f32) {
         for c in &mut self.cloud {
             c.0 += 3.5 * dt * c.2;
             if c.0 > self.world.pw as f32 + 40.0 {
@@ -1020,7 +1025,7 @@ impl Game {
     }
 
     pub fn update(&mut self, dt: f32) {
-        if self.benchmark.is_some() {
+        if self.benchmark.is_some() || self.benchmark_report.is_some() {
             return;
         }
         self.simulate(dt);

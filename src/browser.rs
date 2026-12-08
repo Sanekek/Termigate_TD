@@ -10,6 +10,13 @@ pub enum BrowserSaveAction {
 }
 
 #[wasm_bindgen]
+pub enum BrowserBenchmarkState {
+    Idle,
+    Running,
+    Completed,
+}
+
+#[wasm_bindgen]
 pub struct BrowserGame {
     session: Session,
     frame: Vec<u32>,
@@ -79,6 +86,38 @@ impl BrowserGame {
 
     pub fn frame_words(&self) -> usize {
         self.frame.len()
+    }
+
+    pub fn benchmark_frame_submitted(&mut self) -> BrowserBenchmarkState {
+        if self.session.benchmark_frame_submitted() {
+            BrowserBenchmarkState::Running
+        } else if self.session.benchmark_report().is_some() {
+            BrowserBenchmarkState::Completed
+        } else {
+            BrowserBenchmarkState::Idle
+        }
+    }
+
+    pub fn benchmark_summary(&self) -> JsValue {
+        self.session
+            .benchmark_report()
+            .map_or(JsValue::UNDEFINED, |report| report.browser_summary())
+    }
+
+    pub fn benchmark_filename(&self) -> Option<String> {
+        self.session
+            .benchmark_report()
+            .map(|report| report.filename())
+    }
+
+    pub fn benchmark_report(&self, environment: &str, warnings: &str) -> Option<String> {
+        self.session
+            .benchmark_report()
+            .map(|report| report.text(environment, warnings))
+    }
+
+    pub fn dismiss_benchmark_report(&mut self) {
+        self.session.dismiss_benchmark_report();
     }
 
     /// Mirror the rendered frame into terminal text for the browser smoke

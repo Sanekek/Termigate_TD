@@ -6,6 +6,7 @@ import './quit-menu.css';
 import './save-warning.css';
 import init, { BrowserGame, BrowserSaveAction } from '../pkg/termigate_td.js';
 import { installFramebuffer } from './framebuffer.js';
+import { createBenchmarkReport } from './benchmark-report.js';
 
 const host = document.querySelector('#terminal');
 const status = document.querySelector('#status');
@@ -42,11 +43,11 @@ function showQuitMenu() {
   restart.focus();
 }
 
-function downloadSave(text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+function downloadFile(text, filename = 'termigate-td-progress.txt') {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'termigate-td-progress.txt';
+  link.download = filename;
   // Safari can ignore a programmatic click on a detached anchor.
   document.body.append(link);
   link.click();
@@ -100,6 +101,14 @@ async function play() {
   let framePeriod;
   let nextFrame;
   let request;
+  const benchmarkReport = createBenchmarkReport(game, renderer, {
+    signal, textMirror, downloadFile,
+    onClose() {
+      nextFrame = undefined;
+      lastFrame = undefined;
+      term.focus();
+    },
+  });
 
   const requestFit = () => { needsFit = true; };
   // Rust records failed browser-storage writes (private mode, blocked site
@@ -133,6 +142,7 @@ async function play() {
     cancelAnimationFrame(request);
     observer.disconnect();
     listeners.abort();
+    benchmarkReport.dialog.close();
     game.finish();
     // `finish` performs the final save, so check the result before freeing.
     const exitSaveFailed = game.save_failed();
@@ -167,7 +177,7 @@ async function play() {
 
   saveDownload.addEventListener('click', () => {
     if (!running) return;
-    downloadSave(game.export_save());
+    downloadFile(game.export_save());
     term.focus();
   }, { signal });
 
@@ -187,7 +197,7 @@ async function play() {
   }, { signal });
 
   const input = bytes => {
-    if (!running || choosingSave) return;
+    if (!running || choosingSave || benchmarkReport.open) return;
     if (!game.input(bytes)) {
       stop();
       showQuitMenu();
@@ -195,7 +205,7 @@ async function play() {
     }
     switch (game.take_save_action()) {
       case BrowserSaveAction.Download:
-        downloadSave(game.export_save());
+        downloadFile(game.export_save());
         break;
       case BrowserSaveAction.PickFile:
         openFilePicker();
@@ -227,6 +237,7 @@ async function play() {
     const pixels = new Uint8Array(memory.buffer, pointer, pixelBytes);
     const glyphs = new Uint32Array(memory.buffer, pointer + pixelBytes, game.frame_words() - pixelWords);
     renderer.draw(pixels, glyphs);
+    benchmarkReport.update(game.benchmark_frame_submitted());
 
     // Keep the test-only text mirror in order without letting the
     // asynchronous parser hold up a visual frame.
@@ -257,6 +268,7 @@ async function play() {
       renderer.handleDevicePixelRatioChange();
       fit.fit();
       game.resize(term.cols, term.rows);
+      benchmarkReport.trackDisplay();
       needsFit = false;
     }
     const elapsed = lastFrame === undefined ? 0 : now - lastFrame;
@@ -270,7 +282,7 @@ async function play() {
       dpr = window.devicePixelRatio;
       requestFit();
     }
-    if (!document.hidden) advance(now);
+    if (!document.hidden && !benchmarkReport.open) advance(now);
     request = requestAnimationFrame(tick);
   }
 
