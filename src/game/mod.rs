@@ -1,6 +1,7 @@
 //! Termigate TD state and gameplay systems.
 
 mod asset_preview;
+mod benchmark;
 mod bestiary;
 mod bonuses;
 mod combat;
@@ -273,6 +274,7 @@ pub struct Game {
     pub fps_override: Option<f64>,
     pub(crate) tutorial: Option<tutorial::Tutorial>,
     tutorial_seen: bool,
+    pub(crate) benchmark: Option<Box<benchmark::Run>>,
     pub(crate) menu: Option<menu::MenuState>,
     menu_before_quit: Option<menu::MenuState>,
     pub(crate) save_menu: save_menu::SaveMenu,
@@ -413,6 +415,7 @@ impl Game {
             fps_override: None,
             tutorial: None,
             tutorial_seen: false,
+            benchmark: None,
             menu: None,
             menu_before_quit: None,
             save_menu: Default::default(),

@@ -25,6 +25,17 @@ pub struct Session {
 
 impl Session {
     pub fn new(cols: usize, rows: usize, level: Option<usize>, fps_override: Option<f64>) -> Self {
+        Self::new_with_benchmark(cols, rows, level, fps_override, false)
+    }
+
+    pub(crate) fn new_with_benchmark(
+        cols: usize,
+        rows: usize,
+        level: Option<usize>,
+        fps_override: Option<f64>,
+        benchmark: bool,
+    ) -> Self {
+        let play_intro = level.is_none() && !benchmark;
         // Probe browser storage up front: loading and saving share it, and the
         // web frontend warns immediately when writes are rejected.
         #[cfg(target_arch = "wasm32")]
@@ -35,8 +46,13 @@ impl Session {
             Some(index) => game.begin_run(index),
             None => {
                 game.open_kingdom();
-                game.frame_startup_fountain(cols, rows);
+                if play_intro {
+                    game.frame_startup_fountain(cols, rows);
+                }
             }
+        }
+        if benchmark {
+            game.open_benchmark();
         }
         game.fps_override = fps_override;
         Self {
@@ -45,9 +61,9 @@ impl Session {
             scene: Screen::new_scaled(cols, rows, 2),
             sprites: sprites::load_all(),
             input: Vec::new(),
-            intro_elapsed: level.is_none().then_some(Duration::ZERO),
+            intro_elapsed: play_intro.then_some(Duration::ZERO),
             intro_speed: 1.0,
-            reveal_cache: if level.is_none() {
+            reveal_cache: if play_intro {
                 startup::RevealCache::randomized()
             } else {
                 startup::RevealCache::default()

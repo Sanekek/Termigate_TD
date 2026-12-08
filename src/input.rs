@@ -217,6 +217,23 @@ fn try_mouse(buf: &[u8], start: usize) -> MouseParse {
 
 /// Dispatch one event. Returns false to quit.
 pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
+    if game.benchmark.is_some() {
+        match ev {
+            Event::Key(key) if key == "ctrl+c" => return false,
+            Event::Key(key) if key.eq_ignore_ascii_case("q") => {
+                game.benchmark = None;
+                game.open_quit_confirmation();
+            }
+            Event::Key(key) if key == "esc" => game.benchmark = None,
+            Event::Mouse {
+                btn: 2,
+                press: true,
+                ..
+            } => game.benchmark = None,
+            _ => {}
+        }
+        return true;
+    }
     match ev {
         Event::Key(key) => handle_key(game, key),
         Event::Mouse {
@@ -1466,13 +1483,13 @@ mod tests {
         // Quit from the main menu opens the prompt and defaults to Cancel.
         handle_event(&mut game, &Event::Key("esc".into()));
         handle_event(&mut game, &Event::Key("up".into()));
-        assert_eq!(game.menu_selected(), 7);
+        assert_eq!(game.menu_item_labels()[game.menu_selected()], "Quit (Q)");
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         assert_eq!(game.menu_selected(), 0);
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert_eq!(game.menu_page(), MenuPage::Main);
-        assert_eq!(game.menu_selected(), 7);
+        assert_eq!(game.menu_item_labels()[game.menu_selected()], "Quit (Q)");
         assert!(handle_event(&mut game, &Event::Key("enter".into())));
         assert!(handle_event(&mut game, &Event::Key("down".into())));
         assert!(!handle_event(&mut game, &Event::Key("enter".into())));
@@ -1545,7 +1562,12 @@ mod tests {
 
         let icon = game.menu_icon_rect();
         assert!(click_rect(&mut game, icon));
-        let quit = game.menu_item_rect(7, game.viewport_cols, game.viewport_rows);
+        let quit = game
+            .menu_item_labels()
+            .iter()
+            .position(|label| label == "Quit (Q)")
+            .unwrap();
+        let quit = game.menu_item_rect(quit, game.viewport_cols, game.viewport_rows);
         assert!(click_rect(&mut game, quit));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
         let confirm = game.menu_item_rect(1, game.viewport_cols, game.viewport_rows);

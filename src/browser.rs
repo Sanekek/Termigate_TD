@@ -18,9 +18,9 @@ pub struct BrowserGame {
 #[wasm_bindgen]
 impl BrowserGame {
     #[wasm_bindgen(constructor)]
-    pub fn new(cols: usize, rows: usize) -> Self {
+    pub fn new(cols: usize, rows: usize, benchmark: bool) -> Self {
         Self {
-            session: Session::new(cols, rows, None, None),
+            session: Session::new_with_benchmark(cols, rows, None, None, benchmark),
             frame: Vec::new(),
         }
     }

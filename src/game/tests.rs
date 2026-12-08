@@ -1281,6 +1281,30 @@ fn hub_and_battle_hud_titles_are_bold() {
 }
 
 #[test]
+fn benchmark_preset_names_have_distinct_colors() {
+    let mut game = Game::new(80, 24);
+    game.open_benchmark();
+    let mut screen = Screen::new(80, 24);
+    game.draw_menu(&mut screen);
+
+    let colors = [UI_GREEN, UI_CYAN, UI_GOLD, UI_RED];
+    let names = ["Light", "Medium", "Heavy", "Extreme"];
+    for (index, name) in names.iter().enumerate() {
+        let rect = game.menu_item_rect(index, 80, 24);
+        let name_col = rect.x0 + 4;
+        let cell = &screen.tx[&(rect.y0, name_col)];
+        assert_eq!(cell.ch, name.chars().next().unwrap());
+        if index == game.menu_selected() {
+            assert_eq!(cell.fg, UI_BG);
+            assert_eq!(cell.bg, UI_GOLD);
+        } else {
+            assert_eq!(cell.fg, colors[index]);
+            assert_eq!(cell.bg, crate::data::UI_PANEL);
+        }
+    }
+}
+
+#[test]
 fn hub_gate_focus_is_described_in_the_hud() {
     let (cols, rows) = (128, 43);
     let mut game = Game::new(cols, rows);

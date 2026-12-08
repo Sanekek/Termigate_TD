@@ -1020,6 +1020,9 @@ impl Game {
     }
 
     pub fn update(&mut self, dt: f32) {
+        if self.benchmark.is_some() {
+            return;
+        }
         self.simulate(dt);
         // After the simulation, so a toast that appears or expires this step
         // is already reflected in the wipe target the renderer will use.

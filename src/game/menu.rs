@@ -1,25 +1,44 @@
 //! In-game menu, settings overlay, and the mouse/keyboard bindings that drive it.
 
+use super::benchmark::{Run, PRESETS};
 use crate::data::*;
 use crate::gfx::*;
 
 use super::{ui::draw_panel_shortcuts, CellRect, Game, SaveAction, Scene};
 
-pub const MAIN_MENU_ITEMS: [&str; 8] = [
+pub const MAIN_MENU_ITEMS: [&str; 9] = [
     "Continue",
     "Restart",
     "Kingdom Hub",
     "Bestiary",
     "Settings",
     "Tutorial",
+    "Benchmark",
     "Saves",
     "Quit (Q)",
 ];
-pub const HUB_MENU_ITEMS: [&str; 6] = [
-    "War Map", "Bestiary", "Settings", "Tutorial", "Saves", "Quit (Q)",
+pub const HUB_MENU_ITEMS: [&str; 7] = [
+    "War Map",
+    "Bestiary",
+    "Settings",
+    "Tutorial",
+    "Benchmark",
+    "Saves",
+    "Quit (Q)",
 ];
-const MAIN_SAVES: usize = 6;
-const HUB_SAVES: usize = 4;
+const MAIN_BENCHMARK: usize = 6;
+const HUB_BENCHMARK: usize = 4;
+const MAIN_SAVES: usize = 7;
+const HUB_SAVES: usize = 5;
+
+const DEFAULT_BENCHMARK_PRESET: usize = 1;
+const BENCHMARK_ACTIONS: [&str; 2] = ["Start Benchmark", "Back"];
+const BENCHMARK_BACK: usize = PRESETS.len() + 1;
+const BENCHMARK_DESCRIPTION: [&str; 3] = [
+    "Test your browser or terminal's",
+    "rendering performance under",
+    "different workloads.",
+];
 const SAVE_ITEMS: [&str; 3] = ["Download save", "Import save", "Back"];
 const IMPORT_ITEMS: [&str; 2] = ["Cancel", "Replace save"];
 
@@ -28,6 +47,9 @@ pub enum MenuPage {
     Main,
     Hub,
     Settings,
+    Benchmark {
+        preset: usize,
+    },
     Saves,
     ConfirmImport,
     #[cfg(not(target_arch = "wasm32"))]
@@ -73,6 +95,15 @@ impl Game {
         self.menu = Some(menu);
     }
 
+    pub(crate) fn open_benchmark(&mut self) {
+        self.set_menu_page(
+            MenuPage::Benchmark {
+                preset: DEFAULT_BENCHMARK_PRESET,
+            },
+            DEFAULT_BENCHMARK_PRESET,
+        );
+    }
+
     pub fn close_menu(&mut self) {
         self.menu = None;
         self.menu_before_quit = None;
@@ -91,6 +122,13 @@ impl Game {
     pub fn dismiss_menu(&mut self) {
         match self.menu_page() {
             MenuPage::ConfirmQuit => self.menu = self.menu_before_quit.take(),
+            MenuPage::Benchmark { .. } => {
+                if self.scene == Scene::Hub {
+                    self.set_menu_page(MenuPage::Hub, HUB_BENCHMARK);
+                } else {
+                    self.set_menu_page(MenuPage::Main, MAIN_BENCHMARK);
+                }
+            }
             MenuPage::Saves => {
                 self.save_menu = Default::default();
                 if self.scene == Scene::Hub {
@@ -141,6 +179,15 @@ impl Game {
                 .iter()
                 .map(|label| label.to_string())
                 .collect(),
+            MenuPage::Benchmark { preset } => PRESETS
+                .iter()
+                .enumerate()
+                .map(|(index, workload)| {
+                    let marker = if index == preset { '●' } else { '○' };
+                    format!("{marker} {}", workload.name)
+                })
+                .chain(BENCHMARK_ACTIONS.map(str::to_string))
+                .collect(),
             MenuPage::ConfirmQuit => vec!["Cancel".to_string(), "Quit game".to_string()],
             MenuPage::Saves => SAVE_ITEMS.map(str::to_string).to_vec(),
             MenuPage::ConfirmImport => IMPORT_ITEMS.map(str::to_string).to_vec(),
@@ -181,6 +228,7 @@ impl Game {
             MenuPage::Main => MAIN_MENU_ITEMS.len(),
             MenuPage::Hub => HUB_MENU_ITEMS.len(),
             MenuPage::Settings => 8,
+            MenuPage::Benchmark { .. } => PRESETS.len() + BENCHMARK_ACTIONS.len(),
             MenuPage::ConfirmQuit => 2,
             MenuPage::Saves => SAVE_ITEMS.len(),
             MenuPage::ConfirmImport => IMPORT_ITEMS.len(),
@@ -192,7 +240,7 @@ impl Game {
     /// Panel geometry in terminal cells.
     pub fn menu_panel_rect(&self, cols: usize, rows: usize) -> CellRect {
         let width = cols.saturating_sub(4).min(46).max(20);
-        let height = (self.menu_item_count().max(1) + 6)
+        let height = (self.menu_item_count().max(1) + 6 + self.menu_extra_rows(rows))
             .min(rows.saturating_sub(2))
             .max(3);
         let x0 = cols.saturating_sub(width) / 2;
@@ -207,9 +255,9 @@ impl Game {
 
     pub fn menu_item_rect(&self, index: usize, cols: usize, rows: usize) -> CellRect {
         let panel = self.menu_panel_rect(cols, rows);
-        let visible = self.menu_visible_items(panel);
+        let visible = self.menu_visible_items(panel, rows);
         let first = self.menu_first_item(visible);
-        let y = panel.y0 + 3 + index.saturating_sub(first);
+        let y = panel.y0 + 3 + self.menu_extra_rows(rows) + index.saturating_sub(first);
         let shown = (first..first + visible).contains(&index);
         CellRect {
             x0: panel.x0.saturating_add(2),
@@ -219,9 +267,17 @@ impl Game {
         }
     }
 
-    fn menu_visible_items(&self, panel: CellRect) -> usize {
+    fn menu_extra_rows(&self, rows: usize) -> usize {
+        if matches!(self.menu_page(), MenuPage::Benchmark { .. }) {
+            (BENCHMARK_DESCRIPTION.len() - 1).min(rows.saturating_sub(8))
+        } else {
+            0
+        }
+    }
+
+    fn menu_visible_items(&self, panel: CellRect, rows: usize) -> usize {
         (panel.y1 - panel.y0)
-            .saturating_sub(5)
+            .saturating_sub(5 + self.menu_extra_rows(rows))
             .min(self.menu_item_count())
     }
 
@@ -252,7 +308,7 @@ impl Game {
 
     pub(crate) fn menu_select(&mut self, index: usize) {
         let panel = self.menu_panel_rect(self.viewport_cols, self.viewport_rows);
-        let visible = self.menu_visible_items(panel);
+        let visible = self.menu_visible_items(panel, self.viewport_rows);
         let first = self.menu_first_item(visible);
         if let Some(menu) = &mut self.menu {
             if index != menu.sel {
@@ -295,11 +351,15 @@ impl Game {
                     self.open_tutorial();
                     true
                 }
+                MAIN_BENCHMARK => {
+                    self.open_benchmark();
+                    true
+                }
                 MAIN_SAVES => {
                     self.set_menu_page(MenuPage::Saves, 0);
                     true
                 }
-                7 => {
+                8 => {
                     self.open_quit_confirmation();
                     true
                 }
@@ -323,16 +383,37 @@ impl Game {
                     self.open_tutorial();
                     true
                 }
+                HUB_BENCHMARK => {
+                    self.open_benchmark();
+                    true
+                }
                 HUB_SAVES => {
                     self.set_menu_page(MenuPage::Saves, 0);
                     true
                 }
-                5 => {
+                6 => {
                     self.open_quit_confirmation();
                     true
                 }
                 _ => true,
             },
+            MenuPage::Benchmark { preset } => {
+                if index == PRESETS.len() {
+                    self.benchmark = Some(Box::new(Run::new(
+                        &PRESETS[preset],
+                        self.viewport_cols,
+                        self.viewport_rows,
+                    )));
+                } else if index == BENCHMARK_BACK {
+                    self.dismiss_menu();
+                } else if index < PRESETS.len() {
+                    if let Some(menu) = &mut self.menu {
+                        menu.page = MenuPage::Benchmark { preset: index };
+                    }
+                    self.menu_select(index);
+                }
+                true
+            }
             MenuPage::ConfirmQuit => match index {
                 0 => {
                     self.dismiss_menu();
@@ -449,9 +530,13 @@ impl Game {
             return;
         }
 
-        // Dim the world behind the menu.
-        for pixel in &mut fb.cur {
-            *pixel = shade_color(*pixel, 0.35);
+        if matches!(self.menu_page(), MenuPage::Benchmark { .. }) {
+            fb.cur.fill(UI_BG);
+        } else {
+            // Dim the world behind the menu.
+            for pixel in &mut fb.cur {
+                *pixel = shade_color(*pixel, 0.35);
+            }
         }
 
         let panel = self.menu_panel_rect(fb.cols, fb.rows);
@@ -491,6 +576,7 @@ impl Game {
             MenuPage::Main => "GAME MENU",
             MenuPage::Hub => "KINGDOM MENU",
             MenuPage::Settings => "SETTINGS",
+            MenuPage::Benchmark { .. } => "Browser Benchmark",
             MenuPage::Saves => "SAVES",
             MenuPage::ConfirmImport => "Import this save?",
             #[cfg(not(target_arch = "wasm32"))]
@@ -499,15 +585,16 @@ impl Game {
             MenuPage::SavePath => "IMPORT SAVE",
             MenuPage::ConfirmQuit => "Quit the game?",
         };
-        let subtitle = match self.menu_page() {
-            MenuPage::Main => "the battle is paused",
-            MenuPage::Hub => "the kingdom awaits",
-            MenuPage::Settings => "changes apply immediately",
-            MenuPage::Saves => self.save_menu.message,
-            MenuPage::ConfirmImport => "Replaces save and ends active run",
+        let subtitles: &[&str] = match self.menu_page() {
+            MenuPage::Main => &["the battle is paused"],
+            MenuPage::Hub => &["the kingdom awaits"],
+            MenuPage::Benchmark { .. } => &BENCHMARK_DESCRIPTION[..=self.menu_extra_rows(fb.rows)],
+            MenuPage::Settings => &["changes apply immediately"],
+            MenuPage::Saves => &[self.save_menu.message],
+            MenuPage::ConfirmImport => &["Replaces save and ends active run"],
             #[cfg(not(target_arch = "wasm32"))]
-            MenuPage::SavePath => "Enter a file path",
-            MenuPage::ConfirmQuit => "Y quit  •  N cancel",
+            MenuPage::SavePath => &["Enter a file path"],
+            MenuPage::ConfirmQuit => &["Y quit  •  N cancel"],
         };
         let centered = |text: &str| {
             panel.x0
@@ -518,14 +605,16 @@ impl Game {
                     / 2
         };
         fb.text(panel.y0 + 1, centered(title), title, UI_GOLD, UI_PANEL);
-        let subtitle = fit(subtitle, (panel.x1 - panel.x0).saturating_sub(2));
-        fb.text(
-            panel.y0 + 2,
-            centered(&subtitle),
-            &subtitle,
-            UI_DIM,
-            UI_PANEL,
-        );
+        for (index, subtitle) in subtitles.iter().enumerate() {
+            let subtitle = fit(subtitle, (panel.x1 - panel.x0).saturating_sub(2));
+            fb.text(
+                panel.y0 + 2 + index,
+                centered(&subtitle),
+                &subtitle,
+                UI_DIM,
+                UI_PANEL,
+            );
+        }
 
         #[cfg(not(target_arch = "wasm32"))]
         if self.menu_page() == MenuPage::SavePath {
@@ -547,6 +636,17 @@ impl Game {
             let inner = rect.x1 - rect.x0;
             let (fg, bg) = if index == selected {
                 (UI_BG, UI_GOLD)
+            } else if matches!(self.menu_page(), MenuPage::Benchmark { .. })
+                && index < PRESETS.len()
+            {
+                let fg = match index {
+                    0 => UI_GREEN,
+                    1 => UI_CYAN,
+                    2 => UI_GOLD,
+                    3 => UI_RED,
+                    _ => UI_FG,
+                };
+                (fg, UI_PANEL)
             } else {
                 (UI_FG, UI_PANEL)
             };
@@ -561,11 +661,16 @@ impl Game {
         }
 
         let hint_row = panel.y1.saturating_sub(2);
-        if hint_row >= panel.y0 + 3 + self.menu_visible_items(panel) {
+        if hint_row
+            >= panel.y0
+                + 3
+                + self.menu_extra_rows(fb.rows)
+                + self.menu_visible_items(panel, fb.rows)
+        {
             let (enter_label, esc_label) = match self.menu_page() {
                 MenuPage::Main | MenuPage::Hub => ("select", "close"),
                 MenuPage::Settings => ("change", "close"),
-                MenuPage::Saves => ("select", "back"),
+                MenuPage::Saves | MenuPage::Benchmark { .. } => ("select", "back"),
                 MenuPage::ConfirmQuit | MenuPage::ConfirmImport => ("select", "cancel"),
                 #[cfg(not(target_arch = "wasm32"))]
                 MenuPage::SavePath => ("submit", "cancel"),

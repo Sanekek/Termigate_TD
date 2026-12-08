@@ -412,6 +412,16 @@ impl Game {
 
     pub fn draw(&mut self, fb: &mut Screen, scene_fb: &mut Screen, sprites: &mut SpriteMap) {
         self.hud_panels.clear();
+        if let Some(run) = &mut self.benchmark {
+            if run.draw(fb, scene_fb, sprites, self.fps) {
+                return;
+            }
+            self.benchmark = None;
+        }
+        if matches!(self.menu_page(), super::MenuPage::Benchmark { .. }) {
+            self.draw_menu(fb);
+            return;
+        }
         if self.too_small {
             self.draw_too_small(fb);
             if !self.tutorial_active() {

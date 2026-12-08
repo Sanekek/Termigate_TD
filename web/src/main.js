@@ -62,7 +62,8 @@ async function play() {
   ]);
   // xterm's screen-reader buffer is the browser smoke test's text oracle.
   // This is a test-only hook, not a supported accessibility mode.
-  const textMirror = new URLSearchParams(location.search).get('test-text') === '1';
+  const params = new URLSearchParams(location.search);
+  const textMirror = params.get('test-text') === '1';
   const term = new Terminal({
     fontFamily, fontSize, scrollback: 0,
     customGlyphs: true, lineHeight: 1, letterSpacing: 0,
@@ -83,7 +84,7 @@ async function play() {
     return;
   }
   fit.fit();
-  const game = new BrowserGame(term.cols, term.rows);
+  const game = new BrowserGame(term.cols, term.rows, params.get('mode') === 'benchmark');
   const fileInput = document.querySelector('#save-file');
   const encoder = new TextEncoder();
   const listeners = new AbortController();
