@@ -18,7 +18,7 @@ Termigate TD is a Rust 2021 terminal tower defense game for Linux, macOS, and th
 
 ## GitHub Releases
 
-Use `scripts/release.sh v0.4` to bump the version, check, tag, push, and verify a draft with both Linux archives, universal macOS, and the browser zip. Publishing the draft deploys its web asset to GitHub Pages. See [RELEASE.md](RELEASE.md) for setup, local preview, publication, and retries.
+Use `scripts/release.sh v0.5` to bump the version, check, tag, push, and verify a draft with both Linux archives, universal macOS, and the browser zip. Publishing the draft deploys its web asset to GitHub Pages. See [RELEASE.md](RELEASE.md) for setup, local preview, publication, and retries.
 
 ## Coding Style & Naming Conventions
 
