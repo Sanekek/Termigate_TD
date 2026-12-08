@@ -360,6 +360,70 @@ async function checkRendererFailure(url, disabled) {
   }
 }
 
+async function checkBenchmark(url) {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: webglArgs,
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 560 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('requestfailed', req => errors.push(req.url()));
+    await page.goto(url + '?mode=benchmark&test-text=1');
+    const tree = page.locator('.xterm-accessibility-tree');
+    const row = label => tree.locator('> div').filter({ hasText: label }).first();
+    async function waitFor(label, timeout = 30000) {
+      try {
+        await row(label).waitFor({ state: 'attached', timeout });
+      } catch (cause) {
+        throw new Error('Missing ' + label + '\n' +
+          (await tree.locator('> div').allTextContents()).join('\n'), { cause });
+      }
+    }
+    async function clickLabel(label) {
+      await waitFor(label);
+      const point = await row(label).evaluate((el, label) => {
+        const range = document.createRange();
+        const start = el.textContent.indexOf(label);
+        range.setStart(el.firstChild, start);
+        range.setEnd(el.firstChild, start + label.length);
+        const rect = range.getBoundingClientRect();
+        return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+      }, label);
+      await page.mouse.click(...point);
+    }
+    // The benchmark menu opens directly; SymbolWaveBench is the default preset
+    // and 20 seconds is the shortest selectable run.
+    await waitFor('Start Benchmark');
+    assert((await tree.textContent()).includes('20 s'), 'expected the default 20 s duration');
+    await clickLabel('Start Benchmark');
+    // The in-terminal report replaces the old HTML dialog.
+    await waitFor('BENCHMARK RESULTS');
+    const report = await tree.textContent();
+    for (const needle of ['TERMIGATE TD', 'SymbolWaveBench', 'AVG FPS', '[D]', '[Esc]']) {
+      assert(report.includes(needle), 'report is missing ' + needle + '\n' + report);
+    }
+    const pending = page.waitForEvent('download');
+    await page.keyboard.press('d');
+    const file = await pending;
+    assert.match(file.suggestedFilename(),
+      /^termigate-td-benchmark-v.+-symbolwavebench-\d+\.txt$/);
+    const text = await readFile(await file.path(), 'utf8');
+    for (const needle of [
+      'TERMIGATE TD | BENCHMARK REPORT', 'Workload: SymbolWaveBench',
+      'Measurement window: 20 s', 'Platform: browser (WebAssembly)',
+    ]) {
+      assert(text.includes(needle), 'downloaded report is missing ' + needle);
+    }
+    await page.keyboard.press('Escape');
+    await waitFor('Start Benchmark');
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
   const archive = process.argv[2]
     ? resolve(process.argv[2])
@@ -369,9 +433,10 @@ try {
   const url = 'http://127.0.0.1:' + server.address().port + prefix;
   await exercise(url, false);
   await exercise(url, true);
+  await checkBenchmark(url);
   await checkRendererFailure(url, false);
   await checkRendererFailure(url, true);
-  console.log('Browser archive passed campaign, Endless, and WebGL failure smoke tests.');
+  console.log('Browser archive passed campaign, Endless, benchmark, and WebGL failure smoke tests.');
 } finally {
   await new Promise(done => {
     server.close(done);

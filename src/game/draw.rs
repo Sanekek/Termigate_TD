@@ -422,7 +422,6 @@ impl Game {
             self.benchmark_report = Some(run.finish());
             self.benchmark = None;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(report) = &self.benchmark_report {
             report.draw(fb);
             return;

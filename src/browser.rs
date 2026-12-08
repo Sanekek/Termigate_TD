@@ -98,10 +98,8 @@ impl BrowserGame {
         }
     }
 
-    pub fn benchmark_summary(&self) -> JsValue {
-        self.session
-            .benchmark_report()
-            .map_or(JsValue::UNDEFINED, |report| report.browser_summary())
+    pub fn benchmark_started_unix_ms(&self) -> Option<f64> {
+        self.session.benchmark_started_unix_ms()
     }
 
     pub fn benchmark_filename(&self) -> Option<String> {
@@ -116,8 +114,14 @@ impl BrowserGame {
             .map(|report| report.text(environment, warnings))
     }
 
-    pub fn dismiss_benchmark_report(&mut self) {
-        self.session.dismiss_benchmark_report();
+    /// True when the player pressed `D` on the in-terminal report. The frontend
+    /// downloads the report text and calls `mark_benchmark_downloaded`.
+    pub fn take_benchmark_download_request(&mut self) -> bool {
+        self.session.take_benchmark_download_request()
+    }
+
+    pub fn mark_benchmark_downloaded(&mut self) {
+        self.session.mark_benchmark_downloaded();
     }
 
     /// Mirror the rendered frame into terminal text for the browser smoke

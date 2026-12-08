@@ -4,9 +4,8 @@ import '@xterm/xterm/css/xterm.css';
 import './fonts.css';
 import './quit-menu.css';
 import './save-warning.css';
-import init, { BrowserGame, BrowserSaveAction } from '../pkg/termigate_td.js';
+import init, { BrowserGame, BrowserSaveAction, BrowserBenchmarkState } from '../pkg/termigate_td.js';
 import { installFramebuffer } from './framebuffer.js';
-import { createBenchmarkReport } from './benchmark-report.js';
 
 const host = document.querySelector('#terminal');
 const status = document.querySelector('#status');
@@ -101,14 +100,57 @@ async function play() {
   let framePeriod;
   let nextFrame;
   let request;
-  const benchmarkReport = createBenchmarkReport(game, renderer, {
-    signal, textMirror, downloadFile,
-    onClose() {
-      nextFrame = undefined;
-      lastFrame = undefined;
-      term.focus();
-    },
-  });
+  let benchmarkRun;
+  const canvasSize = () => `${renderer.overlay.width} × ${renderer.overlay.height}`;
+  const display = () => `${canvasSize()} at ${renderer.dpr}× DPR`;
+  // The report itself is drawn on the terminal. These details only feed the
+  // environment section of the report file the player can download.
+  function trackBenchmarkDisplay() {
+    if (!benchmarkRun) return;
+    const current = display();
+    if (current !== benchmarkRun.endDisplay) {
+      benchmarkRun.endDisplay = current;
+      benchmarkRun.displayChanges++;
+    }
+  }
+  function updateBenchmark(state) {
+    if (state === BrowserBenchmarkState.Idle) {
+      benchmarkRun = undefined;
+      return;
+    }
+    if (state === BrowserBenchmarkState.Running && !benchmarkRun) {
+      const initial = display();
+      benchmarkRun = {
+        startDisplay: initial, endDisplay: initial, displayChanges: 0, hiddenCount: 0,
+      };
+    }
+  }
+  function downloadBenchmarkReport() {
+    if (!benchmarkRun) return;
+    const gl = renderer.gl;
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const startedMs = game.benchmark_started_unix_ms();
+    const extraWarnings = [];
+    if (benchmarkRun.hiddenCount) extraWarnings.push('The tab was hidden during the run. Browser throttling may affect the result.');
+    if (benchmarkRun.displayChanges) extraWarnings.push('Canvas dimensions or device pixel ratio changed during the run.');
+    if (textMirror) extraWarnings.push('The test text mirror was enabled and may affect frame pacing.');
+    const environment = [
+      'Platform: browser (WebAssembly)',
+      'Renderer: WebGL 2 framebuffer with Canvas 2D glyphs',
+      `Started at (ISO UTC): ${startedMs == null ? 'Unavailable' : new Date(startedMs).toISOString()}`,
+      `Browser user agent: ${navigator.userAgent}`,
+      `Reported logical processors: ${navigator.hardwareConcurrency || 'Unavailable'}`,
+      `Reported device memory (GiB): ${navigator.deviceMemory ?? 'Unavailable'}`,
+      `WebGL renderer: ${gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) ?? 'Unavailable'}`,
+      `Canvas at start (device px): ${benchmarkRun.startDisplay}`,
+      `Canvas at end (device px): ${benchmarkRun.endDisplay}`,
+      `Canvas or pixel ratio changes: ${benchmarkRun.displayChanges}`,
+      `Tab hidden events: ${benchmarkRun.hiddenCount}`,
+      `Test text mirror: ${textMirror ? 'Enabled' : 'Disabled'}`,
+    ].join('\n');
+    downloadFile(game.benchmark_report(environment, extraWarnings.join('\n')), game.benchmark_filename());
+    game.mark_benchmark_downloaded();
+  }
 
   const requestFit = () => { needsFit = true; };
   // Rust records failed browser-storage writes (private mode, blocked site
@@ -127,6 +169,7 @@ async function play() {
   window.visualViewport?.addEventListener('resize', requestFit, { signal });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && choosingSave) closeFilePicker();
+    if (document.hidden && benchmarkRun) benchmarkRun.hiddenCount++;
     nextFrame = undefined;
     lastFrame = undefined;
   }, { signal });
@@ -142,7 +185,6 @@ async function play() {
     cancelAnimationFrame(request);
     observer.disconnect();
     listeners.abort();
-    benchmarkReport.dialog.close();
     game.finish();
     // `finish` performs the final save, so check the result before freeing.
     const exitSaveFailed = game.save_failed();
@@ -197,12 +239,13 @@ async function play() {
   }, { signal });
 
   const input = bytes => {
-    if (!running || choosingSave || benchmarkReport.open) return;
+    if (!running || choosingSave) return;
     if (!game.input(bytes)) {
       stop();
       showQuitMenu();
       return;
     }
+    if (game.take_benchmark_download_request()) downloadBenchmarkReport();
     switch (game.take_save_action()) {
       case BrowserSaveAction.Download:
         downloadFile(game.export_save());
@@ -237,7 +280,7 @@ async function play() {
     const pixels = new Uint8Array(memory.buffer, pointer, pixelBytes);
     const glyphs = new Uint32Array(memory.buffer, pointer + pixelBytes, game.frame_words() - pixelWords);
     renderer.draw(pixels, glyphs);
-    benchmarkReport.update(game.benchmark_frame_submitted());
+    updateBenchmark(game.benchmark_frame_submitted());
 
     // Keep the test-only text mirror in order without letting the
     // asynchronous parser hold up a visual frame.
@@ -268,7 +311,7 @@ async function play() {
       renderer.handleDevicePixelRatioChange();
       fit.fit();
       game.resize(term.cols, term.rows);
-      benchmarkReport.trackDisplay();
+      trackBenchmarkDisplay();
       needsFit = false;
     }
     const elapsed = lastFrame === undefined ? 0 : now - lastFrame;
@@ -282,7 +325,7 @@ async function play() {
       dpr = window.devicePixelRatio;
       requestFit();
     }
-    if (!document.hidden && !benchmarkReport.open) advance(now);
+    if (!document.hidden) advance(now);
     request = requestAnimationFrame(tick);
   }
 

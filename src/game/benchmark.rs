@@ -1,7 +1,7 @@
 //! Scripted rendering workloads. The player's game stays parked on the selection page.
 use super::sim::emit_drake_breath;
 use super::{Enemy, Game, LevelState};
-use crate::data::{EnemyKind, TowerKind, UI_FG, UI_GOLD, UI_PANEL};
+use crate::data::{EnemyKind, TowerKind, UI_FG, UI_GOLD, UI_PANEL, UI_RED};
 use crate::gfx::{mix_colors, Screen, TextCell};
 use crate::sprites::SpriteMap;
 use crate::world::{h2, smooth_noise, Rng};
@@ -74,6 +74,9 @@ const DUSK: u32 = 0x070b16;
 const AURORA: [u32; 5] = [0x2b5876, 0x4e4376, 0x8e44ad, 0xd76aa5, 0xf2c14e];
 /// Rune-field time multiplier. Faster motion makes frame drops obvious.
 const RUNEWEAVE_SPEED: f32 = 1.6;
+/// How long the resize warning stays on the benchmark HUD.
+const RESIZE_NOTICE: Duration = Duration::from_secs(4);
+const RESIZE_NOTICE_TEXT: &str = "Benchmark restarted: window size changed";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Workload {
@@ -92,13 +95,13 @@ pub(super) struct Preset {
 pub(super) const PRESETS: [Preset; 2] = [
     Preset {
         name: "BattleBench",
-        best_for: "Towers, dragons and a packed horde. Best for GPU fill rate and steady FPS under heavy combat.",
+        best_for: "Dragons swarm the towers. Measures GPU fill rate and sustained combat FPS.",
         workload: Workload::Battle,
         counts: [32, 56, 88],
     },
     Preset {
         name: "SymbolWaveBench",
-        best_for: "A moonlit courtyard of animated glyphs and drifting fireflies. Best for terminal and browser text rendering throughput.",
+        best_for: "Glyphs and fireflies light the courtyard. Measures text rendering throughput.",
         workload: Workload::Runeweave,
         counts: [0, 0, 0],
     },
@@ -206,6 +209,8 @@ pub(crate) struct Run {
     camera_goal: (f32, f32),
     last_camera_frame: Option<Duration>,
     last_ambient_frame: Option<Duration>,
+    /// Elapsed time until which the HUD shows the red resize notice.
+    notice_until: Option<Duration>,
 }
 
 impl Run {
@@ -251,6 +256,7 @@ impl Run {
             camera_goal: camera,
             last_camera_frame: None,
             last_ambient_frame: None,
+            notice_until: None,
         }
     }
 
@@ -472,11 +478,26 @@ impl Run {
         fps_limit: f64,
     ) -> bool {
         let grid = (fb.cols, fb.rows);
+        // A terminal resize invalidates the cached battlefield and the timing
+        // of the run. Start a clean benchmark at the new size instead of
+        // comparing frames drawn at two different grids.
+        if (self.battle.viewport_cols, self.battle.viewport_rows) != grid {
+            self.restart(grid.0, grid.1);
+        }
         let measurement = self
             .measurement
             .get_or_insert_with(|| Recorder::new(grid, fps_limit, self.duration));
         let elapsed = measurement.begin_frame(grid);
         self.draw_at(elapsed, fb, scene, sprites, fps)
+    }
+
+    /// Reset the workload and its measurements so a resized window produces a
+    /// fresh, comparable run.
+    fn restart(&mut self, cols: usize, rows: usize) {
+        let preset = self.preset;
+        let duration = self.duration;
+        *self = Run::new(preset, duration, cols, rows);
+        self.notice_until = Some(RESIZE_NOTICE);
     }
 
     pub(crate) fn frame_submitted(&mut self) {
@@ -625,6 +646,13 @@ impl Run {
                 elapsed.saturating_sub(previous).as_secs_f32().min(0.1)
             });
         let battle = &mut self.battle;
+        // A live terminal resize changes the framebuffer dimensions under the
+        // run. Re-frame the courtyard and rebuild its background before the
+        // next draw, otherwise the cached background no longer matches the
+        // scene buffer.
+        if (battle.viewport_cols, battle.viewport_rows) != (fb.cols, fb.rows) {
+            battle.frame_startup_fountain(fb.cols, fb.rows);
+        }
         battle.t = seconds;
         battle.update_ambient_motion(ambient_dt);
         battle.draw_battle(scene, sprites);
@@ -748,7 +776,12 @@ impl Run {
             Some(phase) => format!("Benchmark: {} | Phase: {}", self.preset.name, PHASES[phase]),
             None => format!("Benchmark: {}", self.preset.name),
         };
-        fb.text(0, 0, &title, UI_GOLD, UI_PANEL);
+        if self.notice_until.is_some_and(|until| elapsed < until) {
+            // Top-left warning after an automatic restart on window resize.
+            fb.text_bold(0, 0, RESIZE_NOTICE_TEXT, UI_RED, UI_PANEL);
+        } else {
+            fb.text(0, 0, &title, UI_GOLD, UI_PANEL);
+        }
 
         let secs = elapsed.as_secs();
         let filled = (elapsed.as_millis() * 16 / self.duration.as_millis()) as usize;
@@ -762,6 +795,9 @@ impl Run {
             UI_FG,
             UI_PANEL,
         );
+        let grid = format!("Grid: {}x{}", fb.cols, fb.rows);
+        let grid_col = fb.cols.saturating_sub(grid.len() + 2);
+        fb.text(1, grid_col, &grid, UI_FG, UI_PANEL);
         fb.text(
             2,
             0,
@@ -806,6 +842,144 @@ mod tests {
             let cell = &fb.tx[&(0, col + offset)];
             assert_eq!(cell.ch, ch);
             assert!(cell.bold);
+        }
+    }
+
+    #[test]
+    fn benchmark_grid_size_tracks_screen_resizes() {
+        let cols = 80;
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, cols, 24);
+        let mut fb = Screen::new(cols, 24);
+        let mut scene = Screen::new_scaled(cols, 24, 2);
+        let mut sprites = crate::sprites::load_all();
+
+        assert!(run.draw_at(Duration::ZERO, &mut fb, &mut scene, &mut sprites, 60.0));
+        let grid = "Grid: 80x24";
+        let col = cols - grid.len() - 2;
+        for (offset, ch) in grid.chars().enumerate() {
+            assert_eq!(fb.tx[&(1, col + offset)].ch, ch);
+        }
+
+        fb.resize(100, 30);
+        scene.resize(100, 30);
+        assert!(run.draw_at(
+            Duration::from_secs(1),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0
+        ));
+        let grid = "Grid: 100x30";
+        let col = fb.cols - grid.len() - 2;
+        for (offset, ch) in grid.chars().enumerate() {
+            assert_eq!(fb.tx[&(1, col + offset)].ch, ch);
+        }
+
+        // Shrinking rebuilds the smaller background as well.
+        fb.resize(60, 18);
+        scene.resize(60, 18);
+        assert!(run.draw_at(
+            Duration::from_secs(2),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0
+        ));
+        let grid = "Grid: 60x18";
+        let col = fb.cols - grid.len() - 2;
+        for (offset, ch) in grid.chars().enumerate() {
+            assert_eq!(fb.tx[&(1, col + offset)].ch, ch);
+        }
+    }
+
+    #[test]
+    fn runeweave_benchmark_survives_screen_resizes() {
+        let mut run = Run::new(&PRESETS[1], TEST_DURATION, 80, 24);
+        let mut fb = Screen::new(80, 24);
+        let mut scene = Screen::new_scaled(80, 24, 2);
+        let mut sprites = crate::sprites::load_all();
+
+        assert!(run.draw_at(Duration::ZERO, &mut fb, &mut scene, &mut sprites, 60.0));
+
+        fb.resize(100, 30);
+        scene.resize(100, 30);
+        assert!(run.draw_at(
+            Duration::from_secs(1),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0
+        ));
+        let grid = "Grid: 100x30";
+        let col = fb.cols - grid.len() - 2;
+        for (offset, ch) in grid.chars().enumerate() {
+            assert_eq!(fb.tx[&(1, col + offset)].ch, ch);
+        }
+
+        // Shrinking rebuilds the smaller background as well.
+        fb.resize(60, 18);
+        scene.resize(60, 18);
+        assert!(run.draw_at(
+            Duration::from_secs(2),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0
+        ));
+        let grid = "Grid: 60x18";
+        let col = fb.cols - grid.len() - 2;
+        for (offset, ch) in grid.chars().enumerate() {
+            assert_eq!(fb.tx[&(1, col + offset)].ch, ch);
+        }
+    }
+
+    #[test]
+    fn resizing_the_terminal_restarts_the_benchmark_with_a_notice() {
+        let mut run = Run::new(&PRESETS[1], TEST_DURATION, 80, 24);
+        let mut fb = Screen::new(80, 24);
+        let mut scene = Screen::new_scaled(80, 24, 2);
+        let mut sprites = crate::sprites::load_all();
+
+        assert!(run.draw(&mut fb, &mut scene, &mut sprites, 60.0, 0.0));
+        run.next_tick = 500;
+        run.frame = 42;
+
+        fb.resize(100, 30);
+        scene.resize(100, 30);
+        assert!(run.draw(&mut fb, &mut scene, &mut sprites, 60.0, 0.0));
+
+        // The workload, its clock and its frame counter all start over.
+        assert!(
+            run.next_tick < 5,
+            "expected a fresh tick, got {}",
+            run.next_tick
+        );
+        assert_eq!(run.frame, 1);
+        assert_eq!(run.notice_until, Some(RESIZE_NOTICE));
+        assert_eq!(
+            (run.battle.viewport_cols, run.battle.viewport_rows),
+            (100, 30)
+        );
+
+        // The warning is bold red at the top left.
+        for (col, ch) in RESIZE_NOTICE_TEXT.chars().enumerate() {
+            let cell = &fb.tx[&(0, col)];
+            assert_eq!(cell.ch, ch);
+            assert_eq!(cell.fg, UI_RED);
+            assert!(cell.bold);
+        }
+
+        // It clears after a few seconds and the workload title returns.
+        assert!(run.draw_at(
+            Duration::from_secs(5),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0
+        ));
+        let title = format!("Benchmark: {}", PRESETS[1].name);
+        for (col, ch) in title.chars().enumerate() {
+            assert_eq!(fb.tx[&(0, col)].ch, ch);
         }
     }
 

@@ -364,7 +364,6 @@ impl Report {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 struct ReportLayout {
     row: usize,
     footer: usize,
@@ -375,7 +374,6 @@ struct ReportLayout {
 
 /// Write text clipped to a column budget so report rows never spill outside
 /// the panel on narrow terminals.
-#[cfg(not(target_arch = "wasm32"))]
 fn put(fb: &mut Screen, row: usize, col: usize, limit: usize, text: &str, fg: u32, bg: u32) {
     if limit == 0 {
         return;
@@ -384,7 +382,6 @@ fn put(fb: &mut Screen, row: usize, col: usize, limit: usize, text: &str, fg: u3
     fb.text(row, col, &text, fg, bg);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn put_bold(fb: &mut Screen, row: usize, col: usize, limit: usize, text: &str, fg: u32, bg: u32) {
     if limit == 0 {
         return;
@@ -395,7 +392,6 @@ fn put_bold(fb: &mut Screen, row: usize, col: usize, limit: usize, text: &str, f
 
 /// Right-align `text` between `left` and `right`, dropping it when it cannot
 /// fit rather than overwriting whatever shares the row.
-#[cfg(not(target_arch = "wasm32"))]
 fn put_right(fb: &mut Screen, row: usize, left: usize, right: usize, text: &str, fg: u32, bg: u32) {
     let available = right.saturating_sub(left);
     let len = text.chars().count();
@@ -404,7 +400,6 @@ fn put_right(fb: &mut Screen, row: usize, left: usize, right: usize, text: &str,
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn draw_rule(fb: &mut Screen, row: usize, col: usize, width: usize, color: u32, bg: u32) {
     if width == 0 {
         return;
@@ -414,7 +409,6 @@ fn draw_rule(fb: &mut Screen, row: usize, col: usize, width: usize, color: u32, 
 }
 
 /// Two small columns of label/value text, aligned with the phase table.
-#[cfg(not(target_arch = "wasm32"))]
 fn put_labeled(
     fb: &mut Screen,
     row: usize,
@@ -440,72 +434,33 @@ fn put_labeled(
     }
 }
 
-/// Four metric cards sharing a single box-drawing frame.
-#[cfg(not(target_arch = "wasm32"))]
+/// Give each measurement a separate tile with a one-cell gutter.
 fn draw_metric_cards(
     fb: &mut Screen,
     row: usize,
     col: usize,
     width: usize,
-    metrics: &[(&str, String, u32, bool)],
+    metrics: &[(&str, String, u32)],
 ) {
-    use crate::data::{UI_LOCKED, UI_PANEL};
-    let count = metrics.len();
-    if count == 0 {
-        return;
-    }
-    let inner = width.saturating_sub(count + 1);
-    if inner < count {
-        return;
-    }
-    let base = inner / count;
-    let extra = inner % count;
-    let widths: Vec<usize> = (0..count)
-        .map(|index| base + usize::from(index < extra))
-        .collect();
-
-    let mut top = String::from("┌");
-    let mut bottom = String::from("└");
-    for (index, &card_width) in widths.iter().enumerate() {
-        top.push_str(&"─".repeat(card_width));
-        bottom.push_str(&"─".repeat(card_width));
-        let last = index + 1 == count;
-        top.push(if last { '┐' } else { '┬' });
-        bottom.push(if last { '┘' } else { '┴' });
-    }
-    fb.text(row, col, &top, UI_LOCKED, UI_PANEL);
-    fb.text(row + 3, col, &bottom, UI_LOCKED, UI_PANEL);
-
-    let mut cursor = col;
-    fb.text(row + 1, cursor, "│", UI_LOCKED, UI_PANEL);
-    fb.text(row + 2, cursor, "│", UI_LOCKED, UI_PANEL);
-    for (index, (label, value, fg, bold)) in metrics.iter().enumerate() {
-        let card_width = widths[index];
-        let next_border = cursor + 1 + card_width;
-        let content = cursor + 2;
-        let content_width = card_width.saturating_sub(1);
-        put(
-            fb,
-            row + 1,
-            content,
-            content_width,
-            label,
-            UI_LOCKED,
-            UI_PANEL,
-        );
-        if *bold {
-            put_bold(fb, row + 2, content, content_width, value, *fg, UI_PANEL);
-        } else {
-            put(fb, row + 2, content, content_width, value, *fg, UI_PANEL);
+    use crate::data::{UI_BG, UI_DIM, UI_SELECT};
+    for (index, (label, value, accent)) in metrics.iter().enumerate() {
+        let start = width * index / metrics.len();
+        let end = width * (index + 1) / metrics.len();
+        let tile_w = end - start - usize::from(index + 1 < metrics.len());
+        let bg = if index == 0 { UI_SELECT } else { UI_BG };
+        for y in row..row + 3 {
+            fb.text(y, col + start, &" ".repeat(tile_w), UI_DIM, bg);
+            fb.text(y, col + start, "▏", *accent, bg);
         }
-        cursor = next_border;
-        fb.text(row + 1, cursor, "│", UI_LOCKED, UI_PANEL);
-        fb.text(row + 2, cursor, "│", UI_LOCKED, UI_PANEL);
+        put(fb, row, col + start + 2, tile_w - 2, label, UI_DIM, bg);
+        put_bold(fb, row + 2, col + start + 2, tile_w - 2, value, *accent, bg);
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Report {
+    /// Native report export. The browser uses `request_download` instead and
+    /// hands the same text to a file download.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn save_file(&mut self) {
         use std::io::Write;
 
@@ -546,26 +501,27 @@ impl Report {
     }
 
     pub(in crate::game) fn draw(&self, fb: &mut Screen) {
-        use crate::data::{UI_BG, UI_GOLD, UI_PANEL};
+        use crate::data::{UI_BG, UI_PANEL, UI_SELECT};
         use crate::gfx::{rect_fill, rect_outline, Clip};
 
         fb.cur.fill(UI_BG);
         fb.tx.clear();
-        let width = fb.cols.saturating_sub(4).min(84);
+        let width = fb.cols.saturating_sub(4).min(92);
         let width = if width < 24 { fb.cols } else { width };
-        let height = fb.rows.saturating_sub(3).min(21);
+        let height = fb.rows.saturating_sub(3).min(20 + self.phases.len());
         let height = if height < 7 { fb.rows } else { height };
         if width < 8 || height < 4 {
             return;
         }
         let col = (fb.cols - width) / 2;
         let row = (fb.rows - height) / 2;
+        let padding = if width >= 68 { 4 } else { 2 };
         let layout = ReportLayout {
             row,
             footer: row + height - 2,
-            inner_x: col + 2,
-            inner_w: width.saturating_sub(4),
-            inner_right: col + width - 2,
+            inner_x: col + padding,
+            inner_w: width.saturating_sub(2 * padding),
+            inner_right: col + width - padding,
         };
 
         let clip = Clip::full(fb.pw, fb.ph);
@@ -576,7 +532,7 @@ impl Report {
             ((row + height) * 2) as i32,
         );
         rect_fill(fb, bounds.0, bounds.1, bounds.2, bounds.3, UI_PANEL, clip);
-        rect_outline(fb, bounds.0, bounds.1, bounds.2, bounds.3, UI_GOLD, clip);
+        rect_outline(fb, bounds.0, bounds.1, bounds.2, bounds.3, UI_SELECT, clip);
 
         if height < 20 || layout.inner_w < 60 {
             self.draw_compact(fb, &layout);
@@ -590,11 +546,15 @@ impl Report {
     fn draw_full(&self, fb: &mut Screen, layout: &ReportLayout) {
         use crate::data::{UI_CYAN, UI_DIM, UI_FG, UI_GOLD, UI_GREEN, UI_LOCKED, UI_PANEL};
         let stats = &self.overall;
+        let accent = match self.preset.workload {
+            Workload::Battle => UI_GREEN,
+            Workload::Runeweave => UI_CYAN,
+        };
 
         fb.text_bold(
             layout.row + 1,
             layout.inner_x,
-            "TERMIGATE TD",
+            "BENCHMARK RESULTS",
             UI_GOLD,
             UI_PANEL,
         );
@@ -603,7 +563,7 @@ impl Report {
             layout.row + 1,
             layout.inner_x,
             layout.inner_right,
-            "BENCHMARK RESULTS",
+            "TERMIGATE TD",
             UI_DIM,
             UI_PANEL,
         );
@@ -647,7 +607,7 @@ impl Report {
             layout.inner_x,
             layout.inner_w,
             self.preset.name,
-            UI_GOLD,
+            accent,
             UI_PANEL,
         );
         put_right(
@@ -661,22 +621,20 @@ impl Report {
         );
 
         let metrics = [
-            ("AVG FPS", format!("{:.1}", stats.fps), UI_GOLD, true),
-            ("FRAMES", stats.frames.to_string(), UI_CYAN, false),
+            ("AVG FPS", format!("{:.1}", stats.fps), accent),
+            ("FRAMES", stats.frames.to_string(), UI_FG),
             (
                 "MEDIAN",
                 format!("{} ms", stats.gaps.format(stats.gaps.p50)),
                 UI_FG,
-                false,
             ),
             (
                 "P99",
                 format!("{} ms", stats.gaps.format(stats.gaps.p99)),
                 UI_FG,
-                false,
             ),
         ];
-        draw_metric_cards(fb, layout.row + 6, layout.inner_x, layout.inner_w, &metrics);
+        draw_metric_cards(fb, layout.row + 7, layout.inner_x, layout.inner_w, &metrics);
 
         let intervals = if layout.inner_w >= 68 {
             format!(
@@ -764,22 +722,14 @@ impl Report {
                 0
             }
             .min(bar_w);
-            put(
-                fb,
-                row,
-                bar_x,
-                bar_w,
-                &"█".repeat(filled),
-                UI_CYAN,
-                UI_PANEL,
-            );
+            put(fb, row, bar_x, bar_w, &"━".repeat(filled), accent, UI_PANEL);
             if filled < bar_w {
                 put(
                     fb,
                     row,
                     bar_x + filled,
                     bar_w - filled,
-                    &"░".repeat(bar_w - filled),
+                    &"─".repeat(bar_w - filled),
                     UI_LOCKED,
                     UI_PANEL,
                 );
@@ -826,7 +776,9 @@ impl Report {
     fn report_note(&self) -> Option<(String, u32)> {
         use crate::data::{UI_GOLD, UI_GREEN, UI_RED};
         if !self.export_status.is_empty() {
-            let color = if self.export_status.starts_with("Saved") {
+            let color = if self.export_status.starts_with("Saved")
+                || self.export_status.starts_with("Download")
+            {
                 UI_GREEN
             } else {
                 UI_RED
@@ -975,11 +927,15 @@ impl Report {
     fn draw_footer(&self, fb: &mut Screen, layout: &ReportLayout) {
         use crate::game::ui::draw_panel_shortcuts;
 
+        #[cfg(target_arch = "wasm32")]
+        const SAVE: &str = "Download report";
+        #[cfg(not(target_arch = "wasm32"))]
+        const SAVE: &str = "Save report here";
         draw_panel_shortcuts(
             fb,
             layout.footer,
             layout.inner_x..layout.inner_right,
-            &[("[D]", "Save report here"), ("[Esc]", "Back")],
+            &[("[D]", SAVE), ("[Esc]", "Back")],
             if layout.inner_w < 50 { "  " } else { "   " },
         );
     }
@@ -1077,14 +1033,18 @@ mod tests {
         ] {
             assert!(text.contains(needle), "missing {needle:?}\n{text}");
         }
-        assert!(text.contains('█') && text.contains('░'), "{text}");
+        assert!(
+            page.iter()
+                .any(|line| line.contains('━') && line.contains('─')),
+            "{text}"
+        );
         // The panel is 76 columns wide at column 2 and 21 rows tall at row 1;
         // every glyph must stay in the padded inner area.
         let mut screen = Screen::new(80, 24);
         report.draw(&mut screen);
         for &(row, col) in screen.tx.keys() {
             assert!(
-                (2..=20).contains(&row) && (4..76).contains(&col),
+                (2..=20).contains(&row) && (6..74).contains(&col),
                 "{row},{col}"
             );
         }
@@ -1153,57 +1113,26 @@ mod tests {
 
 #[cfg(target_arch = "wasm32")]
 impl Report {
-    pub(crate) fn browser_summary(&self) -> wasm_bindgen::JsValue {
-        use js_sys::{Array, Object, Reflect};
-        use wasm_bindgen::JsValue;
+    /// Wall-clock start of the run, used by the web frontend when it builds the
+    /// environment section of the downloaded report.
+    pub(crate) fn started_unix_ms(&self) -> f64 {
+        self.started_unix.as_millis() as f64
+    }
 
-        fn object(fields: &[(&str, JsValue)]) -> Object {
-            let obj = Object::new();
-            for (key, value) in fields {
-                Reflect::set(&obj, &(*key).into(), value).expect("setting plain object property");
-            }
-            obj
+    /// The browser has no filesystem, so `D` asks the frontend to download the
+    /// same report text the native build writes to disk.
+    pub(crate) fn request_download(&mut self) {
+        if self.export_status.starts_with("Download") {
+            return;
         }
+        self.download_requested = true;
+    }
 
-        let phases: Array = self
-            .phases
-            .iter()
-            .map(|phase| {
-                object(&[
-                    ("name", phase.name.into()),
-                    ("start", (phase.start as f64).into()),
-                    ("end", (phase.end as f64).into()),
-                    ("fps", phase.stats.fps.into()),
-                    ("frames", (phase.stats.frames as f64).into()),
-                    ("p95", phase.stats.gaps.format(phase.stats.gaps.p95).into()),
-                ])
-            })
-            .collect();
-        let stats = &self.overall;
-        object(&[
-            ("version", PROJECT_VERSION.into()),
-            ("revision", BENCHMARK_REVISION.into()),
-            ("workload", self.preset.name.into()),
-            ("startedMs", (self.started_unix.as_millis() as f64).into()),
-            ("seconds", (self.duration.as_secs() as f64).into()),
-            ("grid", self.grid().into()),
-            ("frameLimit", self.frame_limit().into()),
-            ("fps", stats.fps.into()),
-            ("frames", (stats.frames as f64).into()),
-            ("median", stats.gaps.format(stats.gaps.p50).into()),
-            ("p95", stats.gaps.format(stats.gaps.p95).into()),
-            ("p99", stats.gaps.format(stats.gaps.p99).into()),
-            ("slowGaps", (stats.slow_gaps as f64).into()),
-            (
-                "warnings",
-                self.warnings()
-                    .into_iter()
-                    .map(JsValue::from)
-                    .collect::<Array>()
-                    .into(),
-            ),
-            ("phases", phases.into()),
-        ])
-        .into()
+    pub(crate) fn take_download_request(&mut self) -> bool {
+        std::mem::take(&mut self.download_requested)
+    }
+
+    pub(crate) fn mark_downloaded(&mut self) {
+        self.export_status = "Download started".to_string();
     }
 }

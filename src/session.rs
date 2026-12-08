@@ -295,8 +295,28 @@ impl Session {
         self.game.benchmark_report.as_ref()
     }
 
+    /// The browser report is drawn on the terminal, so the frontend only needs
+    /// the run start time for the environment section of a download.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn dismiss_benchmark_report(&mut self) {
-        self.game.benchmark_report = None;
+    pub(crate) fn benchmark_started_unix_ms(&self) -> Option<f64> {
+        self.game
+            .benchmark_report
+            .as_ref()
+            .map(|report| report.started_unix_ms())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn take_benchmark_download_request(&mut self) -> bool {
+        self.game
+            .benchmark_report
+            .as_mut()
+            .is_some_and(|report| report.take_download_request())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn mark_benchmark_downloaded(&mut self) {
+        if let Some(report) = &mut self.game.benchmark_report {
+            report.mark_downloaded();
+        }
     }
 }

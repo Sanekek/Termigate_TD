@@ -1311,7 +1311,7 @@ fn benchmark_preset_names_have_distinct_colors() {
         } else {
             assert_eq!(cell.fg, colors[index]);
             assert_eq!(cell.bg, crate::data::UI_PANEL);
-            assert!(!cell.bold);
+            assert!(cell.bold);
         }
     }
 
@@ -1336,7 +1336,7 @@ fn keyboard_focused_benchmark_highlights_its_full_description() {
         for col in rect.x0..rect.x1 {
             assert_eq!(
                 screen.tx[&(row, col)].bg,
-                UI_GOLD,
+                crate::data::UI_BG,
                 "focused workload background missing at {row},{col}"
             );
         }
@@ -1361,6 +1361,7 @@ fn benchmark_menu_explains_each_workload_and_stays_inside_the_panel() {
     }
     for needle in [
         "RENDERING BENCHMARK",
+        "Compare rendering performance across systems",
         "BattleBench",
         "GPU fill rate",
         "SymbolWaveBench",

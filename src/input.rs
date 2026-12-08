@@ -217,11 +217,13 @@ fn try_mouse(buf: &[u8], start: usize) -> MouseParse {
 
 /// Dispatch one event. Returns false to quit.
 pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
     if let Some(report) = &mut game.benchmark_report {
         match ev {
             Event::Key(key) if key == "ctrl+c" => return false,
+            #[cfg(not(target_arch = "wasm32"))]
             Event::Key(key) if key.eq_ignore_ascii_case("d") => report.save_file(),
+            #[cfg(target_arch = "wasm32")]
+            Event::Key(key) if key.eq_ignore_ascii_case("d") => report.request_download(),
             Event::Key(key) if key.eq_ignore_ascii_case("q") => {
                 game.benchmark_report = None;
                 game.open_quit_confirmation();
@@ -1269,7 +1271,7 @@ mod tests {
             for col in rect.x0..rect.x1 {
                 assert_eq!(
                     screen.tx[&(row, col)].bg,
-                    crate::data::UI_GOLD,
+                    crate::data::UI_BG,
                     "hovered workload background missing at {row},{col}"
                 );
             }

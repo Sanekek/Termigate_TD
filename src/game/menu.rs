@@ -37,7 +37,7 @@ const BENCHMARK_START: usize = PRESETS.len() + 1;
 const BENCHMARK_BACK: usize = PRESETS.len() + 2;
 const BENCHMARK_ITEM_COUNT: usize = PRESETS.len() + 3;
 const BENCHMARK_PANEL_WIDTH: usize = 78;
-const BENCHMARK_PANEL_HEIGHT: usize = 18;
+const BENCHMARK_PANEL_HEIGHT: usize = 22;
 const BENCHMARK_MIN_COLS: usize = 64;
 const BENCHMARK_MIN_ROWS: usize = 20;
 const SAVE_ITEMS: [&str; 3] = ["Download save", "Import save", "Back"];
@@ -646,7 +646,11 @@ impl Game {
             (panel.y0 * 2) as i32,
             panel.x1 as i32,
             (panel.y1 * 2) as i32,
-            UI_GOLD,
+            if matches!(self.menu_page(), MenuPage::Benchmark { .. }) {
+                UI_SELECT
+            } else {
+                UI_GOLD
+            },
             clip,
         );
 
@@ -801,7 +805,7 @@ impl Game {
             UI_GOLD,
             UI_PANEL,
         );
-        let subtitle = "compare machines on identical workloads";
+        let subtitle = "Compare rendering performance across systems";
         fb.text(
             layout.subtitle_row,
             center_in(subtitle, layout.inner_x, layout.inner_right),
@@ -822,54 +826,43 @@ impl Game {
             let focused = selected == index;
             let preset_selected = preset == index;
             let color = preset_color(index);
-            let (fg, bg) = if preset_selected {
-                (color, UI_SELECT)
+            let bg = if preset_selected {
+                UI_SELECT
             } else if focused {
-                (UI_BG, UI_GOLD)
-            } else {
-                (color, UI_PANEL)
-            };
-            let marker = if focused { '▶' } else { ' ' };
-            let label = format!(
-                "{} {:<width$}",
-                marker,
-                workload.name,
-                width = layout.inner_w.saturating_sub(2)
-            );
-            fb.text(row, layout.inner_x, &label, fg, bg);
-            if preset_selected {
-                fb.text_bold(row, layout.inner_x + 2, workload.name, fg, bg);
-            }
-
-            let description = if focused && !preset_selected {
                 UI_BG
-            } else if focused {
-                UI_FG
             } else {
-                UI_DIM
+                UI_PANEL
             };
-            let description_bg = bg;
+            for line in row..row + 3 {
+                fb.text(line, layout.inner_x, &" ".repeat(layout.inner_w), UI_FG, bg);
+                fb.text(
+                    line,
+                    layout.inner_x,
+                    "▏",
+                    if focused { UI_GOLD } else { color },
+                    bg,
+                );
+            }
+            if focused {
+                fb.text(row, layout.inner_x, "▶", UI_GOLD, bg);
+            }
+            fb.text_bold(row, layout.inner_x + 2, workload.name, color, bg);
+            if preset_selected {
+                let status = "Selected";
+                fb.text(
+                    row,
+                    layout.inner_right - status.len() - 2,
+                    status,
+                    color,
+                    bg,
+                );
+            }
             for (line, text) in wrap_lines(workload.best_for, layout.inner_w.saturating_sub(4))
                 .into_iter()
                 .take(2)
                 .enumerate()
             {
-                if description_bg != UI_PANEL {
-                    fb.text(
-                        row + 1 + line,
-                        layout.inner_x,
-                        &" ".repeat(layout.inner_w),
-                        description,
-                        description_bg,
-                    );
-                }
-                fb.text(
-                    row + 1 + line,
-                    layout.inner_x + 2,
-                    &text,
-                    description,
-                    description_bg,
-                );
+                fb.text(row + 1 + line, layout.inner_x + 2, &text, UI_FG, bg);
             }
         }
 
@@ -913,14 +906,11 @@ impl Game {
         ] {
             let focused = selected == index;
             let marker = if focused { '▶' } else { ' ' };
-            let label = format!(
-                "{} {:<width$}",
-                marker,
-                action,
-                width = layout.inner_w.saturating_sub(2)
-            );
+            let label = format!("{marker} {action}  ");
             let (fg, bg) = if focused {
                 (UI_BG, UI_GOLD)
+            } else if index == BENCHMARK_START {
+                (color, UI_SELECT)
             } else {
                 (color, UI_PANEL)
             };
@@ -1002,7 +992,8 @@ fn benchmark_layout(page: MenuPage, cols: usize, rows: usize) -> Option<Benchmar
         return None;
     }
     let width = cols.saturating_sub(4).min(BENCHMARK_PANEL_WIDTH);
-    let height = BENCHMARK_PANEL_HEIGHT;
+    let height = BENCHMARK_PANEL_HEIGHT.min(rows - 2);
+    let extra = height - 18;
     let x0 = (cols - width) / 2;
     let y0 = (rows - height) / 2;
     let panel = CellRect {
@@ -1011,10 +1002,16 @@ fn benchmark_layout(page: MenuPage, cols: usize, rows: usize) -> Option<Benchmar
         x1: x0 + width,
         y1: y0 + height,
     };
-    let inner_x = x0 + 2;
-    let inner_w = width.saturating_sub(4);
-    let inner_right = panel.x1.saturating_sub(2);
-    let item_rows = [y0 + 4, y0 + 7, y0 + 11, y0 + 13, y0 + 14];
+    let inner_x = x0 + 4;
+    let inner_right = panel.x1 - 4;
+    let inner_w = inner_right - inner_x;
+    let item_rows = [
+        y0 + 4 + extra.min(1),
+        y0 + 7 + extra.min(2),
+        y0 + 11 + extra.min(2),
+        y0 + 13 + extra.min(3),
+        y0 + 14 + extra,
+    ];
     Some(BenchmarkLayout {
         panel,
         inner_x,
@@ -1024,7 +1021,7 @@ fn benchmark_layout(page: MenuPage, cols: usize, rows: usize) -> Option<Benchmar
         subtitle_row: y0 + 2,
         rule_row: y0 + 3,
         item_rows,
-        hint_row: y0 + 16,
+        hint_row: panel.y1 - 2,
     })
 }
 
