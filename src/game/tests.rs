@@ -1284,24 +1284,178 @@ fn hub_and_battle_hud_titles_are_bold() {
 fn benchmark_preset_names_have_distinct_colors() {
     let mut game = Game::new(80, 24);
     game.open_benchmark();
+    game.menu_select(2);
     let mut screen = Screen::new(80, 24);
     game.draw_menu(&mut screen);
 
     let colors = [UI_GREEN, UI_CYAN];
-    let names = ["Battle", "Runeweave"];
+    let names = ["BattleBench", "SymbolWaveBench"];
     for (index, name) in names.iter().enumerate() {
         let rect = game.menu_item_rect(index, 80, 24);
-        let name_col = rect.x0 + 4;
+        let name_col = rect.x0 + 2;
         let cell = &screen.tx[&(rect.y0, name_col)];
         assert_eq!(cell.ch, name.chars().next().unwrap());
-        if index == game.menu_selected() {
-            assert_eq!(cell.fg, UI_BG);
-            assert_eq!(cell.bg, UI_GOLD);
+        if index == 1 {
+            assert_eq!(cell.fg, colors[index]);
+            assert_eq!(cell.bg, crate::data::UI_SELECT);
+            assert!(cell.bold);
+            for row in rect.y0..=rect.y0 + 2 {
+                for col in rect.x0..rect.x1 {
+                    assert_eq!(
+                        screen.tx[&(row, col)].bg,
+                        crate::data::UI_SELECT,
+                        "selected workload background missing at {row},{col}"
+                    );
+                }
+            }
         } else {
             assert_eq!(cell.fg, colors[index]);
             assert_eq!(cell.bg, crate::data::UI_PANEL);
+            assert!(!cell.bold);
         }
     }
+
+    let start = game.menu_item_rect(3, 80, 24);
+    assert_eq!(
+        screen.tx[&(start.y0, start.x0 + 2)].fg,
+        colors[1],
+        "Start Benchmark should use the selected workload's accent color"
+    );
+}
+
+#[test]
+fn keyboard_focused_benchmark_highlights_its_full_description() {
+    let mut game = Game::new(80, 24);
+    game.open_benchmark();
+    game.menu_select(0);
+    let rect = game.menu_item_rect(0, 80, 24);
+    let mut screen = Screen::new(80, 24);
+    game.draw_menu(&mut screen);
+
+    for row in rect.y0..rect.y1 {
+        for col in rect.x0..rect.x1 {
+            assert_eq!(
+                screen.tx[&(row, col)].bg,
+                UI_GOLD,
+                "focused workload background missing at {row},{col}"
+            );
+        }
+    }
+}
+
+#[test]
+fn benchmark_menu_explains_each_workload_and_stays_inside_the_panel() {
+    let mut game = Game::new(80, 24);
+    game.open_benchmark();
+    let mut screen = Screen::new(80, 24);
+    game.draw_menu(&mut screen);
+
+    let mut text = String::new();
+    let mut page = vec![vec![' '; 80]; 24];
+    for (&(row, col), cell) in &screen.tx {
+        page[row][col] = cell.ch;
+    }
+    for row in page {
+        text.push_str(&row.into_iter().collect::<String>());
+        text.push('\n');
+    }
+    for needle in [
+        "RENDERING BENCHMARK",
+        "BattleBench",
+        "GPU fill rate",
+        "SymbolWaveBench",
+        "rendering throughput",
+        "Duration",
+        "20 s",
+        "40 s",
+        "60 s",
+        "Start Benchmark",
+        "Back",
+        "navigate",
+        "select",
+        "close",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?}\n{text}");
+    }
+
+    let panel = game.menu_panel_rect(80, 24);
+    for &(row, col) in screen.tx.keys() {
+        if !(panel.y0..panel.y1).contains(&row) {
+            // The bottom-left Esc button lives outside the dialog.
+            continue;
+        }
+        assert!(
+            (panel.x0 + 1..panel.x1 - 1).contains(&col),
+            "{row},{col} outside {panel:?}"
+        );
+    }
+}
+
+#[test]
+fn compact_benchmark_menu_stays_inside_its_panel() {
+    let mut game = Game::new(40, 10);
+    game.open_benchmark();
+    let mut screen = Screen::new(40, 10);
+    game.draw_menu(&mut screen);
+    let panel = game.menu_panel_rect(40, 10);
+    for &(row, col) in screen.tx.keys() {
+        if !(panel.y0..panel.y1).contains(&row) {
+            // The bottom-left Esc button lives outside the dialog.
+            continue;
+        }
+        assert!(
+            (panel.x0 + 1..panel.x1 - 1).contains(&col),
+            "{row},{col} outside {panel:?}"
+        );
+    }
+}
+
+#[test]
+fn benchmark_menu_defaults_to_twenty_seconds_and_cycles_durations() {
+    let mut game = Game::new(80, 24);
+    game.open_benchmark();
+    let labels = game.menu_item_labels();
+    let duration = labels
+        .iter()
+        .position(|label| label.starts_with("Duration:"))
+        .expect("the benchmark menu exposes a duration choice");
+    assert_eq!(labels[duration], "Duration: 20 s");
+
+    game.menu_select(duration);
+    game.activate_menu_item(duration);
+    assert_eq!(game.menu_item_labels()[duration], "Duration: 40 s");
+    game.activate_menu_item(duration);
+    assert_eq!(game.menu_item_labels()[duration], "Duration: 60 s");
+    game.activate_menu_item(duration);
+    assert_eq!(game.menu_item_labels()[duration], "Duration: 20 s");
+
+    game.handle_menu_key("right");
+    assert_eq!(game.menu_item_labels()[duration], "Duration: 40 s");
+    game.handle_menu_key("left");
+    assert_eq!(game.menu_item_labels()[duration], "Duration: 20 s");
+    game.handle_menu_key("left");
+    assert_eq!(game.menu_item_labels()[duration], "Duration: 60 s");
+}
+
+#[test]
+fn unselected_benchmark_durations_have_a_dark_background() {
+    let mut game = Game::new(80, 24);
+    game.open_benchmark();
+    let duration = game
+        .menu_item_labels()
+        .iter()
+        .position(|label| label.starts_with("Duration:"))
+        .unwrap();
+    let mut screen = Screen::new(80, 24);
+    game.draw_menu(&mut screen);
+
+    let rect = game.menu_item_rect(duration, 80, 24);
+    let twenty_col = rect.x0 + 14;
+    let forty_col = twenty_col + 6 + 2;
+    let sixty_col = forty_col + 6 + 2;
+    assert_eq!(screen.tx[&(rect.y0, twenty_col)].bg, UI_GOLD);
+    assert_eq!(screen.tx[&(rect.y0, forty_col)].bg, UI_BG);
+    assert_eq!(screen.tx[&(rect.y0, sixty_col)].bg, UI_BG);
 }
 
 #[test]

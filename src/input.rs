@@ -493,6 +493,10 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
                 game.dismiss_menu();
                 return true;
             }
+            if let Some(duration) = game.benchmark_duration_at(cell_col, cell_row) {
+                game.select_benchmark_duration(duration);
+                return true;
+            }
             if let Some(index) = game.menu_item_at(cell_col, cell_row) {
                 return game.activate_menu_item(index);
             }
@@ -1235,6 +1239,81 @@ mod tests {
             assert_eq!(game.scene, Scene::Battle);
             assert_eq!(game.lives, 7);
         }
+    }
+
+    #[test]
+    fn benchmark_description_area_is_clickable_to_select_workload() {
+        let mut game = Game::new(80, 24);
+        game.open_benchmark();
+
+        let rect = game.menu_item_rect(0, game.viewport_cols, game.viewport_rows);
+        assert_eq!(rect.y1, rect.y0 + 3);
+        assert!(click(&mut game, rect.x1 - 1, rect.y0 + 2));
+        assert!(matches!(
+            game.menu_page(),
+            MenuPage::Benchmark { preset: 0, .. }
+        ));
+    }
+
+    #[test]
+    fn benchmark_mouse_hover_highlights_the_full_description() {
+        let mut game = Game::new(80, 24);
+        game.open_benchmark();
+        let rect = game.menu_item_rect(0, game.viewport_cols, game.viewport_rows);
+
+        assert!(hover(&mut game, rect.x1 - 1, rect.y0 + 2));
+
+        let mut screen = crate::gfx::Screen::new(80, 24);
+        game.draw_menu(&mut screen);
+        for row in rect.y0..rect.y1 {
+            for col in rect.x0..rect.x1 {
+                assert_eq!(
+                    screen.tx[&(row, col)].bg,
+                    crate::data::UI_GOLD,
+                    "hovered workload background missing at {row},{col}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn benchmark_duration_mouse_click_selects_the_clicked_value() {
+        let mut game = Game::new(80, 24);
+        game.open_benchmark();
+        let duration = game
+            .menu_item_labels()
+            .iter()
+            .position(|label| label.starts_with("Duration:"))
+            .unwrap();
+        let rect = game.menu_item_rect(duration, game.viewport_cols, game.viewport_rows);
+        let forty_seconds_col = rect.x0 + 14 + 6 + 2 + 2;
+
+        assert!(click(&mut game, forty_seconds_col, rect.y0));
+        assert_eq!(game.menu_item_labels()[duration], "Duration: 40 s");
+        assert_eq!(game.menu_selected(), duration);
+    }
+
+    #[test]
+    fn benchmark_duration_mouse_hover_highlights_that_value() {
+        let mut game = Game::new(80, 24);
+        game.open_benchmark();
+        let duration = game
+            .menu_item_labels()
+            .iter()
+            .position(|label| label.starts_with("Duration:"))
+            .unwrap();
+        let rect = game.menu_item_rect(duration, game.viewport_cols, game.viewport_rows);
+        let forty_seconds_col = rect.x0 + 14 + 6 + 2 + 2;
+
+        assert!(hover(&mut game, forty_seconds_col, rect.y0));
+
+        let mut screen = crate::gfx::Screen::new(80, 24);
+        game.draw_menu(&mut screen);
+        assert_eq!(
+            screen.tx[&(rect.y0, forty_seconds_col)].bg,
+            crate::data::UI_SELECT
+        );
+        assert_eq!(game.menu_item_labels()[duration], "Duration: 20 s");
     }
 
     #[test]

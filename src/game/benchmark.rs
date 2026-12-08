@@ -19,7 +19,9 @@ pub(super) const PROJECT_VERSION: &str = env!("CARGO_PKG_VERSION");
 // Bump when a workload or measurement change affects comparisons with older runs.
 pub(super) const BENCHMARK_REVISION: u32 = 3;
 
-const DURATION: Duration = Duration::from_secs(40);
+/// Lengths a player can pick for a benchmark. The first entry is the default.
+pub(super) const BENCHMARK_DURATIONS: [u64; 3] = [20, 40, 60];
+pub(super) const DEFAULT_BENCHMARK_DURATION: usize = 0;
 const SEED: u64 = 0x5444_4245;
 const TICKS_PER_SECOND: u32 = 30;
 const STEP: f32 = 1.0 / TICKS_PER_SECOND as f32;
@@ -48,7 +50,6 @@ const TOWERS: [((i32, i32), TowerKind); 8] = [
     ((35, 14), TowerKind::Catapult),
 ];
 const PHASES: [&str; 3] = ["Normal", "Heavy", "Peak"];
-const PHASE_STARTS: [u64; 3] = [0, 15, 30];
 const KINDS: [EnemyKind; 5] = [
     EnemyKind::Rat,
     EnemyKind::Wolf,
@@ -62,6 +63,13 @@ const KINDS: [EnemyKind; 5] = [
 const RUNE_SHADES: [char; 6] = ['·', ':', '░', '▒', '▓', '█'];
 const RUNE_SPARK: char = '◆';
 const RUNE_SPARK_COLOR: u32 = 0xffe6a3;
+/// Fireflies get their own glyphs so they read as warm moving lights instead
+/// of another rune shade.
+const FIREFLY_BRIGHT: char = '✦';
+const FIREFLY_DIM: char = '•';
+const FIREFLY_WARM: u32 = 0xffd98a;
+const FIREFLY_COOL: u32 = 0xddef9b;
+const FIREFLY_COUNT: usize = 24;
 const DUSK: u32 = 0x070b16;
 const AURORA: [u32; 5] = [0x2b5876, 0x4e4376, 0x8e44ad, 0xd76aa5, 0xf2c14e];
 /// Rune-field time multiplier. Faster motion makes frame drops obvious.
@@ -75,27 +83,80 @@ enum Workload {
 
 pub(super) struct Preset {
     pub(super) name: &'static str,
+    /// One-line explanation of what this workload is the right tool for.
+    pub(super) best_for: &'static str,
     workload: Workload,
     counts: [usize; 3],
 }
 
 pub(super) const PRESETS: [Preset; 2] = [
     Preset {
-        name: "Battle",
+        name: "BattleBench",
+        best_for: "Towers, dragons and a packed horde. Best for GPU fill rate and steady FPS under heavy combat.",
         workload: Workload::Battle,
         counts: [32, 56, 88],
     },
     Preset {
-        name: "Runeweave",
+        name: "SymbolWaveBench",
+        best_for: "A moonlit courtyard of animated glyphs and drifting fireflies. Best for terminal and browser text rendering throughput.",
         workload: Workload::Runeweave,
         counts: [0, 0, 0],
     },
 ];
 
+/// Battle phases keep their authored 15 s and 30 s boundaries at the classic
+/// 40-second length and scale with the selected duration otherwise.
+fn battle_phase_starts(duration: Duration) -> [u64; PHASES.len()] {
+    let seconds = duration.as_secs();
+    [0, seconds * 15 / 40, seconds * 30 / 40]
+}
+
 fn aurora_color(t: f32) -> u32 {
     let t = t.rem_euclid(1.0) * (AURORA.len() - 1) as f32;
     let index = t as usize;
     mix_colors(AURORA[index], AURORA[index + 1], t - index as f32)
+}
+
+#[derive(Clone, Copy)]
+struct Firefly {
+    x: f32,
+    y: f32,
+    opacity: f32,
+    color: u32,
+}
+
+/// A loose swarm spread across the rune field. Positions and pulses are pure
+/// functions of time, so skipped frames land on the same night sky.
+fn firefly_swarm(time: f32, cols: usize, rows: usize) -> [Firefly; FIREFLY_COUNT] {
+    const COLUMNS: usize = 6;
+    const GRID_ROWS: usize = FIREFLY_COUNT.div_ceil(COLUMNS);
+    let width = cols.max(1) as f32;
+    let top = 3.0;
+    let bottom = (rows.saturating_sub(1)) as f32;
+    let height = (bottom - top).max(1.0);
+    std::array::from_fn(|index| {
+        let seed_a = h2(index as i32 * 3 + 1, 0x51f1) as f32 / 65535.0;
+        let seed_b = h2(index as i32 * 5 + 7, 0x9e37) as f32 / 65535.0;
+        let seed_c = h2(index as i32 * 7 + 11, 0x7f4a) as f32 / 65535.0;
+        let column = index % COLUMNS;
+        let grid_row = index / COLUMNS % GRID_ROWS;
+        let anchor_x = (column as f32 + 0.25 + 0.5 * seed_a) / COLUMNS as f32 * width;
+        let anchor_y = top + (grid_row as f32 + 0.25 + 0.5 * seed_b) / GRID_ROWS as f32 * height;
+        let phase = seed_a * std::f32::consts::TAU;
+        let drift = time * (0.35 + 0.25 * seed_c);
+        let pulse = 0.5 + 0.5 * (time * (0.9 + 0.7 * seed_b) + phase * 2.0).sin();
+        Firefly {
+            x: (anchor_x + (drift + phase).sin() * (1.2 + 1.6 * seed_b)).clamp(0.0, width - 1.0),
+            y: (anchor_y + (drift * 1.23 + phase * 1.7).cos() * (0.8 + 1.0 * seed_c))
+                .clamp(top, bottom),
+            opacity: 0.35 + 0.65 * pulse,
+            color: if seed_c > 0.45 {
+                FIREFLY_WARM
+            } else {
+                FIREFLY_COOL
+            },
+        }
+    })
 }
 
 /// Shift one channel away from its current value so the glyph colour always
@@ -133,6 +194,7 @@ fn drift_within(base: f32, min: f32, max: f32, phase: f32, amplitude: f32) -> f3
 pub(crate) struct Run {
     battle: Game,
     preset: &'static Preset,
+    duration: Duration,
     measurement: Option<Recorder>,
     rng: Rng,
     next_tick: u32,
@@ -143,10 +205,16 @@ pub(crate) struct Run {
     camera_velocity: (f32, f32),
     camera_goal: (f32, f32),
     last_camera_frame: Option<Duration>,
+    last_ambient_frame: Option<Duration>,
 }
 
 impl Run {
-    pub(super) fn new(preset: &'static Preset, cols: usize, rows: usize) -> Self {
+    pub(super) fn new(
+        preset: &'static Preset,
+        duration: Duration,
+        cols: usize,
+        rows: usize,
+    ) -> Self {
         // Game::new preloads the first campaign battlefield without touching storage.
         let mut battle = Game::new(cols, rows);
         match preset.workload {
@@ -162,8 +230,10 @@ impl Run {
                 battle.level_state = LevelState::Victory;
             }
             Workload::Runeweave => {
-                // The rune bloom plays over the peaceful courtyard, like the intro.
+                // The rune bloom plays over the peaceful courtyard at night,
+                // when the fountain light and fireflies carry the scene.
                 battle.open_kingdom();
+                battle.night = true;
                 battle.frame_startup_fountain(cols, rows);
             }
         }
@@ -171,6 +241,7 @@ impl Run {
         Self {
             battle,
             preset,
+            duration,
             measurement: None,
             rng: Rng::new(SEED),
             next_tick: 0,
@@ -179,18 +250,20 @@ impl Run {
             camera_velocity: (0.0, 0.0),
             camera_goal: camera,
             last_camera_frame: None,
+            last_ambient_frame: None,
         }
     }
 
-    fn phase_at(tick: u32) -> (usize, u32) {
+    fn phase_at(tick: u32, duration: Duration) -> (usize, u32) {
         let second = u64::from(tick / TICKS_PER_SECOND);
-        let phase = PHASE_STARTS.partition_point(|&start| start <= second) - 1;
-        (phase, PHASE_STARTS[phase] as u32 * TICKS_PER_SECOND)
+        let starts = battle_phase_starts(duration);
+        let phase = starts.partition_point(|&start| start <= second) - 1;
+        (phase, starts[phase] as u32 * TICKS_PER_SECOND)
     }
 
     // Fixed ticks keep volleys and impacts reproducible when presentations are skipped.
     fn sample(&mut self, elapsed: Duration) -> Option<usize> {
-        if elapsed >= DURATION {
+        if elapsed >= self.duration {
             return None;
         }
         let tick = (elapsed.as_nanos() * u128::from(TICKS_PER_SECOND) / 1_000_000_000) as u32;
@@ -198,13 +271,13 @@ impl Run {
             self.advance_tick(self.next_tick);
             self.next_tick += 1;
         }
-        Some(Self::phase_at(tick).0)
+        Some(Self::phase_at(tick, self.duration).0)
     }
 
     fn advance_tick(&mut self, tick: u32) {
         let battle = &mut self.battle;
         battle.t = tick as f32 * STEP;
-        let (phase, phase_start) = Self::phase_at(tick);
+        let (phase, phase_start) = Self::phase_at(tick, self.duration);
         // Cloud shadows drift here too; the benchmark used to freeze them.
         battle.update_ambient_motion(STEP);
         battle.pending_parts.clear();
@@ -401,7 +474,7 @@ impl Run {
         let grid = (fb.cols, fb.rows);
         let measurement = self
             .measurement
-            .get_or_insert_with(|| Recorder::new(grid, fps_limit));
+            .get_or_insert_with(|| Recorder::new(grid, fps_limit, self.duration));
         let elapsed = measurement.begin_frame(grid);
         self.draw_at(elapsed, fb, scene, sprites, fps)
     }
@@ -428,7 +501,7 @@ impl Run {
         sprites: &mut SpriteMap,
         fps: f32,
     ) -> bool {
-        if elapsed >= DURATION {
+        if elapsed >= self.duration {
             return false;
         }
         self.frame = self.frame.wrapping_add(1);
@@ -545,15 +618,23 @@ impl Run {
         // Run the rune fields faster than real time so dropped frames read as
         // a visible stutter rather than blending into the motion.
         let time = seconds * RUNEWEAVE_SPEED;
+        let ambient_dt = self
+            .last_ambient_frame
+            .replace(elapsed)
+            .map_or(0.0, |previous| {
+                elapsed.saturating_sub(previous).as_secs_f32().min(0.1)
+            });
         let battle = &mut self.battle;
         battle.t = seconds;
+        battle.update_ambient_motion(ambient_dt);
         battle.draw_battle(scene, sprites);
         std::mem::swap(&mut fb.cur, &mut scene.cur);
-        // Dusk-blue the courtyard so the rune light reads clearly over it.
+        // Deepen the night courtyard so the rune light and fireflies carry it.
         for pixel in &mut fb.cur {
-            *pixel = mix_colors(*pixel, DUSK, 0.55);
+            *pixel = mix_colors(*pixel, DUSK, 0.45);
         }
 
+        let fireflies = firefly_swarm(time, fb.cols, fb.rows);
         let (fx, fy) = battle.fountain_position();
         let (cx, cy) = (fx as f32 / 2.0, fy as f32 / 4.0);
         let cols = fb.cols;
@@ -600,9 +681,44 @@ impl Run {
                 // The fountain itself burns gold through the weave.
                 let core = (-distance * 0.14).exp() * (0.55 + 0.45 * ring);
                 fg = mix_colors(fg, AURORA[4], (core * 0.65).clamp(0.0, 1.0));
+
+                // Fireflies sit in front of the weave. Their warm halos tint
+                // nearby runes, and the nearest fly gets a bright core glyph.
+                let mut glow = 0.0;
+                let mut nearest = f32::MAX;
+                let mut nearest_opacity = 0.0;
+                let mut nearest_color = FIREFLY_WARM;
+                for fly in &fireflies {
+                    let dx = col as f32 - fly.x;
+                    let dy = (row as f32 - fly.y) * 2.0;
+                    let distance = (dx * dx + dy * dy).sqrt();
+                    if distance < nearest {
+                        nearest = distance;
+                        nearest_opacity = fly.opacity;
+                        nearest_color = fly.color;
+                    }
+                    let reach = 3.4;
+                    if distance < reach {
+                        let falloff = 1.0 - distance / reach;
+                        glow += falloff * falloff * fly.opacity;
+                    }
+                }
+                if glow > 0.0 {
+                    fg = mix_colors(fg, nearest_color, (glow * 0.95).clamp(0.0, 0.85));
+                }
+
                 let sparkle = h2(col as i32, row as i32 * 71 + (self.frame / 2) as i32) % 173 == 0
                     && energy > 0.42;
-                let (ch, bold) = if sparkle {
+                let firefly = nearest < 0.9 && nearest_opacity > 0.30;
+                let (ch, bold) = if firefly {
+                    fg = mix_colors(nearest_color, 0xffffff, 0.45);
+                    let glyph = if nearest_opacity > 0.72 {
+                        FIREFLY_BRIGHT
+                    } else {
+                        FIREFLY_DIM
+                    };
+                    (glyph, true)
+                } else if sparkle {
                     fg = RUNE_SPARK_COLOR;
                     (RUNE_SPARK, true)
                 } else {
@@ -635,13 +751,13 @@ impl Run {
         fb.text(0, 0, &title, UI_GOLD, UI_PANEL);
 
         let secs = elapsed.as_secs();
-        let filled = (elapsed.as_millis() * 16 / DURATION.as_millis()) as usize;
+        let filled = (elapsed.as_millis() * 16 / self.duration.as_millis()) as usize;
         fb.text(
             1,
             0,
             &format!(
                 "Elapsed {secs:02}s | Remaining {:02}s",
-                DURATION.as_secs() - secs
+                self.duration.as_secs() - secs
             ),
             UI_FG,
             UI_PANEL,
@@ -672,10 +788,12 @@ impl Run {
 mod tests {
     use super::*;
 
+    const TEST_DURATION: Duration = Duration::from_secs(40);
+
     #[test]
     fn benchmark_fps_is_bold_in_the_top_right_corner() {
         let cols = 80;
-        let mut run = Run::new(&PRESETS[0], cols, 24);
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, cols, 24);
         let mut fb = Screen::new(cols, 24);
         let mut scene = Screen::new_scaled(cols, 24, 2);
         let mut sprites = crate::sprites::load_all();
@@ -694,7 +812,7 @@ mod tests {
     #[test]
     fn phase_counts_and_deadline_follow_elapsed_time() {
         let preset = &PRESETS[0];
-        let mut run = Run::new(preset, 80, 24);
+        let mut run = Run::new(preset, TEST_DURATION, 80, 24);
         for (millis, phase) in [
             (0, 0),
             (14_999, 0),
@@ -709,8 +827,30 @@ mod tests {
                 assert_eq!(run.battle.enemies.len(), preset.counts[phase]);
             }
         }
-        assert_eq!(run.sample(DURATION), None);
+        assert_eq!(run.sample(TEST_DURATION), None);
         assert_eq!(run.sample(Duration::from_secs(90)), None);
+    }
+
+    #[test]
+    fn duration_choices_scale_the_battle_phases() {
+        for seconds in BENCHMARK_DURATIONS {
+            let duration = Duration::from_secs(seconds);
+            let starts = battle_phase_starts(duration);
+            assert_eq!(starts[0], 0);
+            assert!(starts[0] < starts[1] && starts[1] < starts[2]);
+            assert!(starts[2] < seconds);
+
+            let mut run = Run::new(&PRESETS[0], duration, 80, 24);
+            for (phase, until) in starts.iter().enumerate() {
+                let at = Duration::from_secs(*until);
+                assert_eq!(run.sample(at), Some(phase));
+            }
+            assert_eq!(
+                run.sample(duration - Duration::from_millis(1)),
+                Some(PHASES.len() - 1)
+            );
+            assert_eq!(run.sample(duration), None);
+        }
     }
 
     #[test]
@@ -721,7 +861,7 @@ mod tests {
         game.fps_override = Some(30.0);
         assert_eq!(game.effective_fps_limit(), 30.0);
 
-        game.benchmark = Some(Box::new(Run::new(&PRESETS[0], 80, 24)));
+        game.benchmark = Some(Box::new(Run::new(&PRESETS[0], TEST_DURATION, 80, 24)));
         assert_eq!(
             game.effective_fps_limit(),
             0.0,
@@ -731,7 +871,7 @@ mod tests {
 
     #[test]
     fn each_wave_opens_with_one_dragon() {
-        let mut run = Run::new(&PRESETS[0], 80, 24);
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, 80, 24);
         for (second, wave) in [(0, 0), (15, 1), (30, 2)] {
             run.sample(Duration::from_secs(second));
             let drakes = run
@@ -746,7 +886,7 @@ mod tests {
 
     #[test]
     fn towers_damage_and_kill_enemies_while_the_wave_stays_full() {
-        let mut run = Run::new(&PRESETS[0], 80, 24);
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, 80, 24);
         run.sample(Duration::ZERO);
         let mut saw_damage = false;
         let mut saw_arrow = false;
@@ -811,7 +951,7 @@ mod tests {
 
     #[test]
     fn dragons_breathe_fire_particles() {
-        let mut run = Run::new(&PRESETS[0], 80, 24);
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, 80, 24);
         run.sample(Duration::ZERO);
         let mut saw_breath = false;
         for tick in 1..=TICKS_PER_SECOND * 2 {
@@ -827,7 +967,7 @@ mod tests {
 
     #[test]
     fn camera_target_drifts_even_with_the_horde_in_a_corner() {
-        let mut run = Run::new(&PRESETS[0], 80, 24);
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, 80, 24);
         run.sample(Duration::ZERO);
         for enemy in &mut run.battle.enemies {
             enemy.x = 0.0;
@@ -844,7 +984,7 @@ mod tests {
 
     #[test]
     fn camera_spring_eases_toward_its_target() {
-        let mut run = Run::new(&PRESETS[0], 80, 24);
+        let mut run = Run::new(&PRESETS[0], TEST_DURATION, 80, 24);
         run.camera = (0.0, 0.0);
         run.camera_velocity = (0.0, 0.0);
         run.last_camera_frame = Some(Duration::ZERO);
@@ -865,8 +1005,8 @@ mod tests {
     #[test]
     fn skipping_frames_reproduces_the_same_peak_battlefield() {
         let preset = &PRESETS[0];
-        let mut continuous = Run::new(preset, 80, 24);
-        let mut skipped = Run::new(preset, 80, 24);
+        let mut continuous = Run::new(preset, TEST_DURATION, 80, 24);
+        let mut skipped = Run::new(preset, TEST_DURATION, 80, 24);
         for second in 0..32 {
             continuous.sample(Duration::from_secs(second));
         }
@@ -885,7 +1025,7 @@ mod tests {
     fn runeweave_covers_every_cell_and_repaints_each_frame() {
         let cols = 80;
         let rows = 24;
-        let mut run = Run::new(&PRESETS[1], cols, rows);
+        let mut run = Run::new(&PRESETS[1], TEST_DURATION, cols, rows);
         let mut fb = Screen::new(cols, rows);
         let mut scene = Screen::new_scaled(cols, rows, 2);
         let mut sprites = crate::sprites::load_all();
@@ -933,10 +1073,59 @@ mod tests {
     }
 
     #[test]
+    fn symbol_wave_runs_at_night_with_fireflies() {
+        let (cols, rows) = (80, 24);
+        let mut run = Run::new(&PRESETS[1], TEST_DURATION, cols, rows);
+        assert!(run.battle.night, "SymbolWaveBench should render at night");
+
+        let mut fb = Screen::new(cols, rows);
+        let mut scene = Screen::new_scaled(cols, rows, 2);
+        let mut sprites = crate::sprites::load_all();
+        assert!(run.draw_at(
+            Duration::from_millis(1_200),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0,
+        ));
+
+        let is_firefly =
+            |cell: &&crate::gfx::TextCell| cell.ch == FIREFLY_BRIGHT || cell.ch == FIREFLY_DIM;
+        let visible = fb.tx.values().filter(is_firefly).count();
+        assert!(
+            visible >= FIREFLY_COUNT / 2,
+            "only {visible} fireflies were visible"
+        );
+        // The HUD strip stays free of firefly glyphs so its text remains clear.
+        assert!(
+            fb.tx
+                .iter()
+                .filter(|((row, _), cell)| *row < 3
+                    && (cell.ch == FIREFLY_BRIGHT || cell.ch == FIREFLY_DIM))
+                .count()
+                == 0
+        );
+    }
+
+    #[test]
+    fn fireflies_drift_and_pulse_over_time() {
+        let first = firefly_swarm(1.0, 80, 24);
+        let second = firefly_swarm(3.0, 80, 24);
+        assert!(first
+            .iter()
+            .zip(second.iter())
+            .any(|(a, b)| (a.x - b.x).abs() > 0.2 || (a.y - b.y).abs() > 0.2));
+        assert!(first
+            .iter()
+            .zip(second.iter())
+            .any(|(a, b)| (a.opacity - b.opacity).abs() > 0.05));
+    }
+
+    #[test]
     fn runeweave_draws_far_more_glyphs_than_the_battle_workload() {
         fn glyphs(preset: &'static Preset) -> usize {
             let (cols, rows) = (100, 30);
-            let mut run = Run::new(preset, cols, rows);
+            let mut run = Run::new(preset, TEST_DURATION, cols, rows);
             let mut fb = Screen::new(cols, rows);
             let mut scene = Screen::new_scaled(cols, rows, 2);
             let mut sprites = crate::sprites::load_all();
@@ -964,7 +1153,7 @@ mod tests {
 
     #[test]
     fn runeweave_finishes_at_the_shared_deadline() {
-        let mut run = Run::new(&PRESETS[1], 80, 24);
+        let mut run = Run::new(&PRESETS[1], TEST_DURATION, 80, 24);
         let mut fb = Screen::new(80, 24);
         let mut scene = Screen::new_scaled(80, 24, 2);
         let mut sprites = crate::sprites::load_all();
@@ -976,6 +1165,6 @@ mod tests {
             &mut sprites,
             60.0,
         ));
-        assert!(!run.draw_at(DURATION, &mut fb, &mut scene, &mut sprites, 60.0));
+        assert!(!run.draw_at(TEST_DURATION, &mut fb, &mut scene, &mut sprites, 60.0));
     }
 }
