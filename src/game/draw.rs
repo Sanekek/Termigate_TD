@@ -412,8 +412,10 @@ impl Game {
 
     pub fn draw(&mut self, fb: &mut Screen, scene_fb: &mut Screen, sprites: &mut SpriteMap) {
         self.hud_panels.clear();
+        // Benchmarks are uncapped by definition; the helper keeps the report
+        // and both frame loops on the same rule.
+        let cap = self.effective_fps_limit();
         if let Some(run) = &mut self.benchmark {
-            let cap = self.fps_override.unwrap_or(f64::from(self.fps_limit));
             if run.draw(fb, scene_fb, sprites, self.fps, cap) {
                 return;
             }

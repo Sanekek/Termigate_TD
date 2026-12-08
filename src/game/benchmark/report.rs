@@ -320,8 +320,8 @@ impl Report {
             "Intervals use submission timestamps. Percentiles use nearest rank. Larger intervals indicate longer waits between frames.\n",
             "Frame build and submission covers scene generation and submitting output to the renderer.\n",
             "Display scanout, compositor latency, and GPU completion are outside the measurement.\n",
-            "The frame limit and browser display scheduling can cap the measured FPS.\n",
-            "Compare runs with the same revision, workload, renderer, grid, and frame limit.\n",
+            "Display scheduling and terminal throughput can cap the measured FPS.\n",
+            "Compare runs with the same revision, workload, renderer, and grid.\n",
             "\nFRAME SAMPLES (CSV)\n",
             "frame,phase,started_ms,submitted_ms,interval_ms,build_and_submit_ms,columns,rows,in_window\n"
         ));

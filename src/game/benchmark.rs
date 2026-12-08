@@ -17,7 +17,7 @@ pub(crate) use report::Report;
 
 pub(super) const PROJECT_VERSION: &str = env!("CARGO_PKG_VERSION");
 // Bump when a workload or measurement change affects comparisons with older runs.
-pub(super) const BENCHMARK_REVISION: u32 = 2;
+pub(super) const BENCHMARK_REVISION: u32 = 3;
 
 const DURATION: Duration = Duration::from_secs(40);
 const SEED: u64 = 0x5444_4245;
@@ -711,6 +711,22 @@ mod tests {
         }
         assert_eq!(run.sample(DURATION), None);
         assert_eq!(run.sample(Duration::from_secs(90)), None);
+    }
+
+    #[test]
+    fn benchmarks_ignore_the_configured_frame_limit() {
+        let mut game = Game::new(80, 24);
+        game.fps_limit = 60;
+        assert_eq!(game.effective_fps_limit(), 60.0);
+        game.fps_override = Some(30.0);
+        assert_eq!(game.effective_fps_limit(), 30.0);
+
+        game.benchmark = Some(Box::new(Run::new(&PRESETS[0], 80, 24)));
+        assert_eq!(
+            game.effective_fps_limit(),
+            0.0,
+            "a benchmark must always run uncapped"
+        );
     }
 
     #[test]

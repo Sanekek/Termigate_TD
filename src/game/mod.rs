@@ -490,6 +490,16 @@ impl Game {
         g
     }
 
+    /// Frame cap in effect right now. Benchmarks always run uncapped so their
+    /// report measures rendering cost instead of the player's setting.
+    pub(crate) fn effective_fps_limit(&self) -> f64 {
+        if self.benchmark.is_some() {
+            0.0
+        } else {
+            self.fps_override.unwrap_or(f64::from(self.fps_limit))
+        }
+    }
+
     pub fn restart_level(&mut self) {
         if self.endless.is_some() {
             self.begin_endless();

@@ -88,9 +88,7 @@ impl Session {
     }
 
     pub fn fps_limit(&self) -> f64 {
-        self.game
-            .fps_override
-            .unwrap_or(f64::from(self.game.fps_limit))
+        self.game.effective_fps_limit()
     }
 
     pub fn push_input(&mut self, bytes: &[u8]) {
