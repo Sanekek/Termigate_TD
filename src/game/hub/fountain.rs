@@ -35,11 +35,38 @@ impl Game {
         (self.ox + CENTER.0, self.oy + CENTER.1)
     }
 
+    fn fountain_bounds(&self) -> Clip {
+        let x0 = self.ox + FOUNTAIN_TILE.0 * TILE - 2;
+        let y0 = self.oy + FOUNTAIN_TILE.1 * TILE - 2;
+        Clip {
+            x0,
+            y0,
+            x1: x0 + 3 * TILE + 4,
+            y1: y0 + 2 * TILE + 4,
+        }
+    }
+
+    pub(in crate::game) fn fountain_overlaps_cell(&self, x: i32, y: i32) -> bool {
+        let bounds = self.fountain_bounds();
+        let (cx, cy) = self.fountain_position();
+        let (rx, ry, bevel) = fountain_basin(bounds);
+        // The coping starts one pixel above the basin centerline and
+        // the front masonry extends five pixels below it.
+        let dy = (y - cy - 5).max(cy - 1 - (y + 3));
+        if dy > ry {
+            return false;
+        }
+        let half = octagon_half_width(rx, ry, bevel, dy.max(0));
+        x <= cx + half && x + 1 >= cx - half
+    }
+
     pub(in crate::game) fn draw_hub_fountain(&self, fb: &mut Screen, clip: Clip) {
-        let left = self.ox + FOUNTAIN_TILE.0 * TILE - 2;
-        let right = left + 3 * TILE + 4;
-        let top = self.oy + FOUNTAIN_TILE.1 * TILE - 2;
-        let bottom = top + 2 * TILE + 4;
+        let Clip {
+            x0: left,
+            y0: top,
+            x1: right,
+            y1: bottom,
+        } = self.fountain_bounds();
         let clip = Clip {
             x0: clip.x0.max(left),
             x1: clip.x1.min(right),
@@ -51,15 +78,30 @@ impl Game {
         }
 
         let stone = |color| if self.night { night_tint(color) } else { color };
-        let water = |day, night| if self.night { night } else { day };
+        let glow = self.night && self.benchmark_fountain_glow;
+        let water = |day, night, moonlit| {
+            if glow {
+                moonlit
+            } else if self.night {
+                night
+            } else {
+                day
+            }
+        };
         let (cx, cy) = self.fountain_position();
-        let rx = (right - left) / 2 - 2;
-        let ry = (bottom - top) / 2 - 5;
-        let bevel = (ry / 2).clamp(2, 7);
-        let edge = stone(0x786652);
-        let face = stone(0xa38a6e);
-        let cap = stone(0xd5c1a0);
-        let light = stone(0xeddaba);
+        let (rx, ry, bevel) = fountain_basin(self.fountain_bounds());
+        // The benchmark lights the fountain with cold moonlight: deep blue
+        // shadows and bright cyan top faces instead of the muted night stone.
+        let (edge, face, cap, light) = if glow {
+            (0x25374d, 0x657b92, 0xc4d6dc, 0xfff5db)
+        } else {
+            (
+                stone(0x786652),
+                stone(0xa38a6e),
+                stone(0xd5c1a0),
+                stone(0xeddaba),
+            )
+        };
 
         // Offset the front masonry below the coping to show the basin's height.
         for (offset, color) in [(5, edge), (4, face), (1, edge), (-1, cap)] {
@@ -80,8 +122,8 @@ impl Game {
         let pool_rx = rx - 3;
         let pool_ry = ry - 2;
         let pool_bevel = (bevel - 1).max(1);
-        let lip = water(0x286573, 0x243e52);
-        let deep = water(0x317d89, 0x255368);
+        let lip = water(0x286573, 0x243e52, 0x163357);
+        let deep = water(0x317d89, 0x255368, 0x245c81);
         for dy in -ry..=0 {
             let half = octagon_half_width(rx, ry, bevel, dy);
             let width = if dy == -ry { half } else { 1 };
@@ -105,7 +147,7 @@ impl Game {
             rect_fill(fb, cx - half, y, cx + half + 1, y + 1, lip, clip);
             if dy.abs() < pool_ry {
                 let color = if dy <= -pool_ry + 2 {
-                    water(0x296676, 0x25485e)
+                    water(0x296676, 0x25485e, 0x1c466c)
                 } else {
                     deep
                 };
@@ -113,7 +155,7 @@ impl Game {
             }
         }
 
-        let crest = water(0x75c3bb, 0x538e9e);
+        let crest = water(0x75c3bb, 0x538e9e, 0x87d9ec);
         for (dx, dy, rate, phase_offset) in [
             (-17, -6, 1.15, 0.6),
             (-18, 0, 1.40, 2.2),
@@ -123,10 +165,10 @@ impl Game {
             let phase = self.t * rate + phase_offset;
             let drift = (phase.cos() * 1.5).round() as i32;
             let pulse = (phase.sin() + 1.0) * 0.5;
-            let opacity = if self.night {
-                0.09 + 0.17 * pulse
-            } else {
-                0.12 + 0.20 * pulse
+            let opacity = match (self.night, glow) {
+                (true, true) => 0.18 + 0.42 * pulse,
+                (true, false) => 0.09 + 0.17 * pulse,
+                (false, _) => 0.12 + 0.20 * pulse,
             };
             let y = cy + dy;
             let half = octagon_half_width(pool_rx, pool_ry, pool_bevel, dy);
@@ -137,6 +179,9 @@ impl Game {
                     if !self.night && dx < 0 && offset == 1 && pulse > 0.85 {
                         let gleam = (pulse - 0.85) * 1.6;
                         put_blended(fb, cx + x, y, 0xe1e6b8, gleam, clip);
+                    } else if glow && dx < 0 && offset == 1 && pulse > 0.85 {
+                        let gleam = (pulse - 0.85) * 1.6;
+                        put_blended(fb, cx + x, y, 0xd6f6ff, gleam, clip);
                     }
                 }
             }
@@ -144,10 +189,10 @@ impl Game {
 
         let cascade_y = cy - 2;
         let bowl_y = cascade_y - 5;
-        let surface = water(0x4c9e9a, 0x386e83);
-        let flow = water(0x82d0c4, 0x6ab5c5);
-        let foam = water(0xd8f1db, 0xb6e0e5);
-        let ripple_color = water(0x48908f, 0x356981);
+        let surface = water(0x4c9e9a, 0x386e83, 0x459ebd);
+        let flow = water(0x82d0c4, 0x6ab5c5, 0x8eeaff);
+        let foam = water(0xd8f1db, 0xb6e0e5, 0xecffff);
+        let ripple_color = water(0x48908f, 0x356981, 0x529dbb);
 
         // Offset the submerged shadow toward the shaded side of the pedestal.
         ellipse_fill(fb, cx + 2, cascade_y + 6, 8, 2, lip, clip);
@@ -197,6 +242,12 @@ impl Game {
             put(fb, landing_x + side, landing_y, flow, clip);
         }
     }
+}
+
+fn fountain_basin(bounds: Clip) -> (i32, i32, i32) {
+    let rx = (bounds.x1 - bounds.x0) / 2 - 2;
+    let ry = (bounds.y1 - bounds.y0) / 2 - 5;
+    (rx, ry, (ry / 2).clamp(2, 7))
 }
 
 fn octagon_half_width(rx: i32, ry: i32, bevel: i32, dy: i32) -> i32 {
@@ -256,5 +307,56 @@ mod tests {
                 assert_eq!(screen.cur[pixel(x, y)], expected, "at ({x}, {y})");
             }
         }
+    }
+
+    #[test]
+    fn benchmark_glow_lifts_the_night_pool_toward_blue() {
+        let mut game = Game::new(180, 60);
+        game.open_kingdom();
+        game.night = true;
+        game.t = 0.0;
+        game.ox = 8 - FOUNTAIN_TILE.0 * TILE;
+        game.oy = 8 - FOUNTAIN_TILE.1 * TILE;
+        let mut screen = Screen::new(80, 30);
+        let full = Clip::full(screen.pw, screen.ph);
+
+        // A point in the open pool, clear of the pedestal and cascade.
+        let sample = 24 * screen.pw + 18;
+        screen.cur.fill(0);
+        game.draw_hub_fountain(&mut screen, full);
+        let plain = screen.cur[sample];
+
+        screen.cur.fill(0);
+        game.benchmark_fountain_glow = true;
+        game.draw_hub_fountain(&mut screen, full);
+        let lit = screen.cur[sample];
+
+        let channels = |c: u32| ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+        let (pr, pg, pb) = channels(plain);
+        let (lr, lg, lb) = channels(lit);
+        assert!(
+            lr + lg + lb > pr + pg + pb,
+            "the pool should brighten: {plain:#08x} -> {lit:#08x}"
+        );
+        assert!(
+            lb > pb,
+            "the pool should turn bluer: {plain:#08x} -> {lit:#08x}"
+        );
+
+        // The pedestal must catch the same light instead of staying a dark
+        // night silhouette in the middle of a bright pool.
+        let (fx, fy) = game.fountain_position();
+        let (px, py) = (fx / screen.coord_scale, fy / screen.coord_scale);
+        let pillar = (py - 2) as usize * screen.pw + px as usize;
+        let pillar_lit = screen.cur[pillar];
+        screen.cur.fill(0);
+        game.benchmark_fountain_glow = false;
+        game.draw_hub_fountain(&mut screen, full);
+        let pillar_night = screen.cur[pillar];
+        let sum = |c: u32| ((c >> 16) & 0xff) + ((c >> 8) & 0xff) + (c & 0xff);
+        assert!(
+            sum(pillar_lit) > sum(pillar_night),
+            "the benchmark pedestal should be brighter: {pillar_night:#08x} -> {pillar_lit:#08x}"
+        );
     }
 }

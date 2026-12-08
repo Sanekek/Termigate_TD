@@ -315,6 +315,10 @@ pub fn main() {
                 println!("and R replays the level.");
                 println!("Q opens the quit confirmation. Ctrl+C exits immediately.");
                 println!(
+                    "Benchmark (battle or courtyard menu) measures rendering with BattleBench or"
+                );
+                println!("SymbolWaveBench. On its report, R repeats the run and D saves it.");
+                println!(
                     "Start with 200 gold, defend the gate, and clear the level's waves to win."
                 );
                 println!("Levels, maps, and waves are hand-editable text files under levels/.");

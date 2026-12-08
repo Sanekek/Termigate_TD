@@ -67,6 +67,12 @@ Open **Saves** from the game menu in the Kingdom Hub or in battle. **Download sa
 
 Choose **Import save** and enter the file path in the terminal or select the file in the browser. Confirm **Replace save** to apply it immediately and return to the Kingdom Hub. Importing replaces your current progress and settings and ends any active run.
 
+## Rendering benchmark
+
+Choose **Benchmark** from the battle or courtyard menu to measure how fast the game renders. **BattleBench** fills a battlefield with combat, while **SymbolWaveBench** covers the courtyard in animated glyphs and fireflies. Pick a workload, choose 20, 40, or 60 seconds, and select **Start Benchmark**.
+
+The run ignores the normal frame-rate limit and then shows a report with average FPS, frame intervals, and per-phase results. Press **R** to repeat the same run, **D** to save the report (a `termigate-td-benchmark-…txt` file in the working directory, or a download in the browser), and **Esc** to return. Resizing the terminal restarts the run at the new size so all frames are measured at one grid. Browser runs are capped by the display refresh rate and terminal runs by the terminal's output speed, so compare reports made on the same platform with the same workload and grid.
+
 ## Build from source
 
 With Rust and Cargo installed, run this from the repository root in a terminal.

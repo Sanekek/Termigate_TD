@@ -103,10 +103,19 @@ async function play() {
   let benchmarkRun;
   const canvasSize = () => `${renderer.overlay.width} × ${renderer.overlay.height}`;
   const display = () => `${canvasSize()} at ${renderer.dpr}× DPR`;
-  // The report itself is drawn on the terminal. These details only feed the
-  // environment section of the report file the player can download.
+  // Conditions the browser observes but Rust cannot. They feed both the
+  // in-terminal report and the downloaded file.
+  function benchmarkWarnings() {
+    const warnings = [];
+    if (benchmarkRun.hiddenCount) warnings.push('The tab was hidden during the run. Browser throttling may affect the result.');
+    if (benchmarkRun.displayChanges) warnings.push('Canvas dimensions or device pixel ratio changed during the run.');
+    if (textMirror) warnings.push('The test text mirror was enabled and may affect frame pacing.');
+    return warnings;
+  }
+  // The report itself is drawn on the terminal. The display details below only
+  // describe the run while it is active; a finished run keeps its numbers.
   function trackBenchmarkDisplay() {
-    if (!benchmarkRun) return;
+    if (!benchmarkRun || benchmarkRun.finished) return;
     const current = display();
     if (current !== benchmarkRun.endDisplay) {
       benchmarkRun.endDisplay = current;
@@ -118,11 +127,21 @@ async function play() {
       benchmarkRun = undefined;
       return;
     }
-    if (state === BrowserBenchmarkState.Running && !benchmarkRun) {
-      const initial = display();
-      benchmarkRun = {
-        startDisplay: initial, endDisplay: initial, displayChanges: 0, hiddenCount: 0,
-      };
+    if (state === BrowserBenchmarkState.Running) {
+      // `R` restarts from Completed without passing through Idle.
+      if (!benchmarkRun || benchmarkRun.finished) {
+        const initial = display();
+        benchmarkRun = {
+          startDisplay: initial, endDisplay: initial, displayChanges: 0,
+          hiddenCount: 0, finished: false,
+        };
+      }
+      return;
+    }
+    // Completed: freeze the run and hand its browser warnings to the report.
+    if (benchmarkRun && !benchmarkRun.finished) {
+      benchmarkRun.finished = true;
+      game.set_benchmark_warnings(benchmarkWarnings().join('\n'));
     }
   }
   function downloadBenchmarkReport() {
@@ -130,10 +149,6 @@ async function play() {
     const gl = renderer.gl;
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
     const startedMs = game.benchmark_started_unix_ms();
-    const extraWarnings = [];
-    if (benchmarkRun.hiddenCount) extraWarnings.push('The tab was hidden during the run. Browser throttling may affect the result.');
-    if (benchmarkRun.displayChanges) extraWarnings.push('Canvas dimensions or device pixel ratio changed during the run.');
-    if (textMirror) extraWarnings.push('The test text mirror was enabled and may affect frame pacing.');
     const environment = [
       'Platform: browser (WebAssembly)',
       'Renderer: WebGL 2 framebuffer with Canvas 2D glyphs',
@@ -148,7 +163,7 @@ async function play() {
       `Tab hidden events: ${benchmarkRun.hiddenCount}`,
       `Test text mirror: ${textMirror ? 'Enabled' : 'Disabled'}`,
     ].join('\n');
-    downloadFile(game.benchmark_report(environment, extraWarnings.join('\n')), game.benchmark_filename());
+    downloadFile(game.benchmark_report(environment, ''), game.benchmark_filename());
     game.mark_benchmark_downloaded();
   }
 
@@ -169,7 +184,7 @@ async function play() {
   window.visualViewport?.addEventListener('resize', requestFit, { signal });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && choosingSave) closeFilePicker();
-    if (document.hidden && benchmarkRun) benchmarkRun.hiddenCount++;
+    if (document.hidden && benchmarkRun && !benchmarkRun.finished) benchmarkRun.hiddenCount++;
     nextFrame = undefined;
     lastFrame = undefined;
   }, { signal });

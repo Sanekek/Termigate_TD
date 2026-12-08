@@ -210,6 +210,8 @@ pub use crate::gfx::CellRect;
 pub struct Game {
     pub t: f32,
     pub night: bool,
+    /// Benchmark-only fountain treatment: luminous blue night water.
+    pub(crate) benchmark_fountain_glow: bool,
     pub paused: bool,
     pub scene: Scene,
     pub campaign: CampaignState,
@@ -366,6 +368,7 @@ impl Game {
             hub_villagers,
             t: 0.0,
             night: false,
+            benchmark_fountain_glow: false,
             paused: false,
             scene: Scene::Battle,
             campaign: CampaignState::default(),

@@ -297,6 +297,15 @@ impl Session {
 
     /// The browser report is drawn on the terminal, so the frontend only needs
     /// the run start time for the environment section of a download.
+    /// Store conditions the browser detected so the in-terminal report shows
+    /// the same warnings as the downloaded file.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn set_benchmark_warnings(&mut self, warnings: &str) {
+        if let Some(report) = &mut self.game.benchmark_report {
+            report.set_browser_warnings(warnings);
+        }
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn benchmark_started_unix_ms(&self) -> Option<f64> {
         self.game

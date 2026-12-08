@@ -14,9 +14,8 @@ pub(super) struct Recorder {
     started: Instant,
     started_unix: Duration,
     duration: Duration,
-    start_grid: Grid,
-    end_grid: Grid,
-    resizes: usize,
+    grid: Grid,
+    restarts: usize,
     fps_limit: f64,
     pending: Option<Duration>,
     frames: Vec<Frame>,
@@ -25,33 +24,27 @@ pub(super) struct Recorder {
 struct Frame {
     started_at: Duration,
     submitted_at: Duration,
-    grid: Grid,
 }
 
 impl Recorder {
-    pub(super) fn new(grid: Grid, fps_limit: f64, duration: Duration) -> Self {
+    pub(super) fn new(grid: Grid, fps_limit: f64, duration: Duration, restarts: usize) -> Self {
         Self {
             started: Instant::now(),
             started_unix: SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
                 .unwrap_or_default(),
             duration,
-            start_grid: grid,
-            end_grid: grid,
-            resizes: 0,
+            grid,
+            restarts,
             fps_limit,
             pending: None,
             frames: Vec::with_capacity(duration.as_secs() as usize * 240),
         }
     }
 
-    pub(super) fn begin_frame(&mut self, grid: Grid) -> Duration {
+    pub(super) fn begin_frame(&mut self) -> Duration {
         let elapsed = self.started.elapsed();
         self.pending = (elapsed < self.duration).then_some(elapsed);
-        if self.pending.is_some() && grid != self.end_grid {
-            self.end_grid = grid;
-            self.resizes += 1;
-        }
         elapsed
     }
 
@@ -60,7 +53,6 @@ impl Recorder {
             self.frames.push(Frame {
                 started_at,
                 submitted_at: self.started.elapsed(),
-                grid: self.end_grid,
             });
         }
     }
@@ -93,15 +85,16 @@ impl Recorder {
             preset,
             started_unix: self.started_unix,
             duration: self.duration,
-            start_grid: self.start_grid,
-            end_grid: self.end_grid,
-            resizes: self.resizes,
+            grid: self.grid,
+            restarts: self.restarts,
             fps_limit: self.fps_limit,
             finished_after,
             overall,
             phases,
             frames: self.frames,
             export_status: String::new(),
+            #[cfg(target_arch = "wasm32")]
+            browser_warnings: Vec::new(),
             #[cfg(target_arch = "wasm32")]
             download_requested: false,
         }
@@ -229,15 +222,18 @@ pub(crate) struct Report {
     preset: &'static Preset,
     started_unix: Duration,
     duration: Duration,
-    start_grid: Grid,
-    end_grid: Grid,
-    resizes: usize,
+    grid: Grid,
+    restarts: usize,
     fps_limit: f64,
     finished_after: Duration,
     overall: Statistics,
     phases: Vec<PhaseResult>,
     frames: Vec<Frame>,
     export_status: String,
+    /// Browser-only conditions (hidden tab, canvas changes) discovered by the
+    /// frontend. They join the report's own warnings.
+    #[cfg(target_arch = "wasm32")]
+    browser_warnings: Vec<String>,
     /// Set when the player presses `D` in the browser. The web frontend picks
     /// it up and downloads the same text the native build writes to disk.
     #[cfg(target_arch = "wasm32")]
@@ -254,12 +250,7 @@ impl Report {
     }
 
     fn grid(&self) -> String {
-        let start = grid_label(self.start_grid);
-        if self.resizes == 0 {
-            start
-        } else {
-            format!("{start} -> {}", grid_label(self.end_grid))
-        }
+        grid_label(self.grid)
     }
 
     fn frame_limit(&self) -> String {
@@ -270,14 +261,16 @@ impl Report {
         }
     }
 
-    fn warnings(&self) -> Vec<&'static str> {
+    fn warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
-        if self.resizes > 0 {
-            warnings.push("The terminal grid changed during the run.");
+        if self.restarts > 0 {
+            warnings.push("The benchmark restarted because the terminal grid changed.".to_string());
         }
         if self.overall.gaps.samples == 0 {
-            warnings.push("Too few frames were submitted to measure frame pacing.");
+            warnings.push("Too few frames were submitted to measure frame pacing.".to_string());
         }
+        #[cfg(target_arch = "wasm32")]
+        warnings.extend(self.browser_warnings.iter().cloned());
         warnings
     }
 
@@ -291,9 +284,9 @@ impl Report {
 
     pub(crate) fn text(&self, environment: &str, extra_warnings: &str) -> String {
         let mut out = format!(
-            "TERMIGATE TD | BENCHMARK REPORT\n\nProject version: {PROJECT_VERSION}\nBenchmark revision: {BENCHMARK_REVISION}\nReport format: 1\nWorkload: {}\nStatus: Completed\nStarted at (Unix UTC seconds): {:.3}\nMeasurement window: {} s\nDeadline checked at: {:.3} s\n\nRUN CONFIGURATION\nTerminal grid (columns x rows): {}\nGrid changes: {}\nFrame limit: {}\n{}\n",
+            "TERMIGATE TD | BENCHMARK REPORT\n\nProject version: {PROJECT_VERSION}\nBenchmark revision: {BENCHMARK_REVISION}\nReport format: 2\nWorkload: {}\nStatus: Completed\nStarted at (Unix UTC seconds): {:.3}\nMeasurement window: {} s\nDeadline checked at: {:.3} s\n\nRUN CONFIGURATION\nTerminal grid (columns x rows): {}\nRestarts after grid changes: {}\nFrame limit: {}\n{}\n",
             self.preset.name, self.started_unix.as_secs_f64(), self.duration.as_secs(),
-            self.finished_after.as_secs_f64(), self.grid(), self.resizes, self.frame_limit(), environment
+            self.finished_after.as_secs_f64(), self.grid(), self.restarts, self.frame_limit(), environment
         );
         match self.preset.workload {
             Workload::Battle => {
@@ -306,7 +299,10 @@ impl Report {
         let warnings = self.warnings();
         if !warnings.is_empty() || !extra_warnings.is_empty() {
             out.push_str("\nRUN CONDITIONS\n");
-            for warning in warnings.into_iter().chain(extra_warnings.lines()) {
+            for warning in &warnings {
+                let _ = writeln!(out, "- {warning}");
+            }
+            for warning in extra_warnings.lines() {
                 let _ = writeln!(out, "- {warning}");
             }
         }
@@ -358,8 +354,8 @@ impl Report {
                 milliseconds(frame.submitted_at),
                 interval,
                 milliseconds(frame.submitted_at - frame.started_at),
-                frame.grid.0,
-                frame.grid.1,
+                self.grid.0,
+                self.grid.1,
                 frame.submitted_at < self.duration
             );
             previous = Some(frame.submitted_at);
@@ -538,7 +534,10 @@ impl Report {
         rect_fill(fb, bounds.0, bounds.1, bounds.2, bounds.3, UI_PANEL, clip);
         rect_outline(fb, bounds.0, bounds.1, bounds.2, bounds.3, UI_SELECT, clip);
 
-        if height < 20 || layout.inner_w < 60 {
+        // The full layout puts the export/warning note below the phase table,
+        // so it needs one row above that table and two above the footer.
+        let full_needs = 18 + self.phases.len();
+        if height < full_needs || layout.inner_w < 60 {
             self.draw_compact(fb, &layout);
         } else {
             self.draw_full(fb, &layout);
@@ -666,6 +665,10 @@ impl Report {
             &intervals,
             UI_FG,
         );
+        let restarts = match self.restarts {
+            1 => "1 restart".to_string(),
+            count => format!("{count} restarts"),
+        };
         put_labeled(
             fb,
             layout.row + 12,
@@ -673,10 +676,10 @@ impl Report {
             layout.inner_w,
             "SETUP",
             &format!(
-                "Grid {}  ·  Cap {}  ·  {} grid changes",
+                "Grid {}  ·  Cap {}  ·  {}",
                 self.grid(),
                 self.frame_limit(),
-                self.resizes
+                restarts
             ),
             UI_FG,
         );
@@ -790,7 +793,7 @@ impl Report {
             return Some((self.export_status.clone(), color));
         }
         let warnings = self.warnings();
-        let first = *warnings.first()?;
+        let first = warnings.first()?;
         let mut text = format!("! {first}");
         if warnings.len() > 1 {
             text.push_str(&format!("  (+{} more)", warnings.len() - 1));
@@ -952,8 +955,7 @@ mod tests {
 
     #[test]
     fn report_counts_submissions_inside_the_deadline_and_attributes_phase_by_workload() {
-        let grid = (80, 24);
-        let mut recorder = Recorder::new(grid, 60.0, Duration::from_secs(40));
+        let mut recorder = Recorder::new((80, 24), 60.0, Duration::from_secs(40), 1);
         recorder.frames = [
             (0, 10),
             (10, 30),
@@ -965,7 +967,6 @@ mod tests {
         .map(|(start, end)| Frame {
             started_at: Duration::from_millis(start),
             submitted_at: Duration::from_millis(end),
-            grid,
         })
         .collect();
         let report = recorder.finish(&PRESETS[0]);
@@ -980,19 +981,20 @@ mod tests {
         assert_eq!(report.phases[2].stats.frames, 0);
         let text = report.text("Platform: test", "");
         assert!(text.contains(&format!("Project version: {PROJECT_VERSION}")));
+        assert!(text.contains("Restarts after grid changes: 1"));
+        assert!(text.contains("The benchmark restarted because the terminal grid changed."));
         assert!(text.contains("Submissions outside the measurement window: 1"));
         assert!(text.contains("5,Peak,39990.000,40010.000,24960.000,20.000,80,24,false"));
     }
 
     fn sample_report(preset: &'static Preset, grid: (usize, usize)) -> Report {
-        let mut recorder = Recorder::new(grid, 0.0, Duration::from_secs(40));
+        let mut recorder = Recorder::new(grid, 0.0, Duration::from_secs(40), 0);
         recorder.frames = (0..4800)
             .map(|index| {
                 let start = index * 8;
                 Frame {
                     started_at: Duration::from_millis(start),
                     submitted_at: Duration::from_millis(start + 7),
-                    grid,
                 }
             })
             .collect();
@@ -1071,15 +1073,13 @@ mod tests {
 
     #[test]
     fn report_records_the_selected_duration() {
-        let grid = (80, 24);
-        let mut recorder = Recorder::new(grid, 0.0, Duration::from_secs(20));
+        let mut recorder = Recorder::new((80, 24), 0.0, Duration::from_secs(20), 0);
         recorder.frames = (0..2400)
             .map(|index| {
                 let start = index * 8;
                 Frame {
                     started_at: Duration::from_millis(start),
                     submitted_at: Duration::from_millis(start + 7),
-                    grid,
                 }
             })
             .collect();
@@ -1124,6 +1124,18 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn report_note_survives_the_shortest_full_width_terminal() {
+        // 23 rows was tall enough for the full layout but too short for the
+        // note row, silently dropping export and warning feedback.
+        for rows in [23, 24] {
+            let mut report = sample_report(&PRESETS[0], (80, rows));
+            report.export_status = "Saved report file".to_string();
+            let text = rendered(&report, 80, rows).join("\n");
+            assert!(text.contains("Saved report file"), "rows={rows}\n{text}");
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1132,6 +1144,16 @@ impl Report {
     /// environment section of the downloaded report.
     pub(crate) fn started_unix_ms(&self) -> f64 {
         self.started_unix.as_millis() as f64
+    }
+
+    /// The frontend reports conditions Rust cannot observe so they appear on
+    /// the in-terminal report as well as in the downloaded file.
+    pub(crate) fn set_browser_warnings(&mut self, warnings: &str) {
+        self.browser_warnings = warnings
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect();
     }
 
     /// The browser has no filesystem, so `D` asks the frontend to download the

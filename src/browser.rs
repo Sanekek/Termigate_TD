@@ -98,6 +98,10 @@ impl BrowserGame {
         }
     }
 
+    pub fn set_benchmark_warnings(&mut self, warnings: &str) {
+        self.session.set_benchmark_warnings(warnings);
+    }
+
     pub fn benchmark_started_unix_ms(&self) -> Option<f64> {
         self.session.benchmark_started_unix_ms()
     }

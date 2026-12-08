@@ -221,13 +221,15 @@ fn firefly_swarm(time: f32, cols: usize, rows: usize) -> [Firefly; FIREFLY_COUNT
         let anchor_x = (column as f32 + 0.25 + 0.5 * seed_a) / COLUMNS as f32 * width;
         let anchor_y = top + (grid_row as f32 + 0.25 + 0.5 * seed_b) / GRID_ROWS as f32 * height;
         let phase = seed_a * std::f32::consts::TAU;
-        let drift = time * (0.35 + 0.25 * seed_c);
-        let pulse = 0.5 + 0.5 * (time * (0.9 + 0.7 * seed_b) + phase * 2.0).sin();
+        // Fast enough to read as restless insects even on a slow terminal.
+        let drift = time * (1.3 + 0.8 * seed_c);
+        let pulse = (0.5 + 0.5 * (time * (2.0 + 1.6 * seed_b) + phase * 2.0).sin()).powi(2);
         Firefly {
-            x: (anchor_x + (drift + phase).sin() * (1.2 + 1.6 * seed_b)).clamp(0.0, width - 1.0),
-            y: (anchor_y + (drift * 1.23 + phase * 1.7).cos() * (0.8 + 1.0 * seed_c))
+            x: (anchor_x + (drift + phase).sin() * (1.6 + 2.0 * seed_b)).clamp(0.0, width - 1.0),
+            y: (anchor_y + (drift * 1.23 + phase * 1.7).cos() * (1.2 + 1.4 * seed_c))
                 .clamp(top, bottom),
-            opacity: 0.35 + 0.65 * pulse,
+            // The squared pulse leaves a long, deep trough between flashes.
+            opacity: 0.08 + 0.92 * pulse,
             color: if seed_c > 0.45 {
                 FIREFLY_WARM
             } else {
@@ -235,6 +237,41 @@ fn firefly_swarm(time: f32, cols: usize, rows: usize) -> [Firefly; FIREFLY_COUNT
             },
         }
     })
+}
+
+/// Light the pixel scene under each firefly so the swarm reads as bright
+/// moving lamps instead of isolated glyphs. Benchmark-only: the hub keeps its
+/// subtler fireflies.
+fn paint_firefly_glow(fb: &mut Screen, fireflies: &[Firefly]) {
+    if fb.cols == 0 || fb.ph == 0 {
+        return;
+    }
+    let width = fb.cols as f32;
+    let height = fb.ph as f32;
+    for fly in fireflies {
+        let reach = 3.6;
+        let color = mix_colors(fly.color, 0xffffff, 0.35);
+        let center_y = fly.y * 2.0;
+        let x0 = (fly.x - reach).floor().max(0.0) as usize;
+        let x1 = (fly.x + reach).ceil().min(width - 1.0) as usize;
+        let y0 = (center_y - reach * 2.0).floor().max(0.0) as usize;
+        let y1 = (center_y + reach * 2.0).ceil().min(height - 1.0) as usize;
+        for py in y0..=y1 {
+            for px in x0..=x1 {
+                let dx = px as f32 - fly.x;
+                let dy = (py as f32 - center_y) * 0.5;
+                let distance = (dx * dx + dy * dy).sqrt();
+                if distance >= reach {
+                    continue;
+                }
+                // Squared falloff keeps the core concentrated and the rim soft.
+                let falloff = 1.0 - distance / reach;
+                let amount = (falloff * falloff * fly.opacity * 0.8).clamp(0.0, 0.92);
+                let pixel = &mut fb.cur[py * fb.pw + px];
+                *pixel = mix_colors(*pixel, color, amount);
+            }
+        }
+    }
 }
 
 /// Shift one channel away from its current value so the glyph colour always
@@ -284,6 +321,8 @@ pub(crate) struct Run {
     camera_goal: (f32, f32),
     last_camera_frame: Option<Duration>,
     last_ambient_frame: Option<Duration>,
+    /// How many times a live resize restarted the run before this measurement.
+    restarts: usize,
     /// Elapsed time until which the HUD shows the red resize notice.
     notice_until: Option<Duration>,
 }
@@ -314,6 +353,7 @@ impl Run {
                 // when the fountain light and fireflies carry the scene.
                 battle.open_kingdom();
                 battle.night = true;
+                battle.benchmark_fountain_glow = true;
                 battle.frame_startup_fountain(cols, rows);
             }
         }
@@ -331,6 +371,7 @@ impl Run {
             camera_goal: camera,
             last_camera_frame: None,
             last_ambient_frame: None,
+            restarts: 0,
             notice_until: None,
         }
     }
@@ -559,10 +600,11 @@ impl Run {
         if (self.battle.viewport_cols, self.battle.viewport_rows) != grid {
             self.restart(grid.0, grid.1);
         }
+        let restarts = self.restarts;
         let measurement = self
             .measurement
-            .get_or_insert_with(|| Recorder::new(grid, fps_limit, self.duration));
-        let elapsed = measurement.begin_frame(grid);
+            .get_or_insert_with(|| Recorder::new(grid, fps_limit, self.duration, restarts));
+        let elapsed = measurement.begin_frame();
         self.draw_at(elapsed, fb, scene, sprites, fps)
     }
 
@@ -571,7 +613,9 @@ impl Run {
     fn restart(&mut self, cols: usize, rows: usize) {
         let preset = self.preset;
         let duration = self.duration;
+        let restarts = self.restarts + 1;
         *self = Run::new(preset, duration, cols, rows);
+        self.restarts = restarts;
         self.notice_until = Some(RESIZE_NOTICE);
     }
 
@@ -729,36 +773,37 @@ impl Run {
             battle.frame_startup_fountain(fb.cols, fb.rows);
         }
         battle.t = seconds;
+        // Keep the courtyard alive exactly as the hub does while the benchmark
+        // draws it, so villagers and the other roamers keep walking.
+        battle.hub_sheep.advance(ambient_dt);
+        battle.hub_kikimora.advance(ambient_dt);
+        battle.hub_wild.advance(ambient_dt);
+        battle.hub_villagers.advance(ambient_dt);
         battle.update_ambient_motion(ambient_dt);
         battle.draw_battle(scene, sprites);
         std::mem::swap(&mut fb.cur, &mut scene.cur);
-        // Deepen the night courtyard so the rune light and fireflies carry it.
-        for pixel in &mut fb.cur {
-            *pixel = mix_colors(*pixel, DUSK, 0.28);
+        let (fx, fy) = battle.fountain_position();
+        let (cx, cy) = (fx as f32 / 2.0, fy as f32 / 4.0);
+        // Pulse the fountain's light and its spill across the paving together.
+        let glow_strength = 0.27 + 0.06 * (seconds * 1.8).sin();
+        for (row, pixels) in fb.cur.chunks_mut(fb.pw).enumerate() {
+            let dy = row as f32 - cy * 2.0;
+            for (col, pixel) in pixels.iter_mut().enumerate() {
+                let dx = col as f32 - cx;
+                let distance = (dx / 24.0).powi(2) + (dy / 17.0).powi(2);
+                let spill = (1.0 - distance * 0.52).max(0.0);
+                *pixel = mix_colors(*pixel, DUSK, 0.28);
+                if spill > 0.0 {
+                    *pixel = mix_colors(*pixel, 0x91b8d1, glow_strength * spill * spill);
+                }
+            }
         }
 
         let fireflies = firefly_swarm(time, fb.cols, fb.rows);
-        let (fx, fy) = battle.fountain_position();
-        let (cx, cy) = (fx as f32 / 2.0, fy as f32 / 4.0);
+        paint_firefly_glow(fb, &fireflies);
         let cols = fb.cols;
         let rows = fb.rows;
         fb.tx.clear();
-        // Keep the HUD strip legible over the runes.
-        for row in 0..3.min(rows) {
-            for col in 0..cols {
-                fb.tx.insert(
-                    (row, col),
-                    TextCell {
-                        ch: ' ',
-                        fg: UI_FG,
-                        bg: UI_PANEL,
-                        bold: false,
-                        scene_bg: false,
-                        hud_corner: None,
-                    },
-                );
-            }
-        }
         for row in 0..rows {
             for col in 0..cols {
                 let dx = col as f32 - cx;
@@ -803,27 +848,39 @@ impl Run {
                         nearest_opacity = fly.opacity;
                         nearest_color = fly.color;
                     }
-                    let reach = 3.4;
+                    let reach = 4.0;
                     if distance < reach {
                         let falloff = 1.0 - distance / reach;
                         glow += falloff * falloff * fly.opacity;
                     }
                 }
                 if glow > 0.0 {
-                    fg = mix_colors(fg, nearest_color, (glow * 0.95).clamp(0.0, 0.85));
+                    let halo = mix_colors(nearest_color, 0xffffff, 0.25);
+                    fg = mix_colors(fg, halo, (glow * 1.15).clamp(0.0, 0.95));
                 }
 
+                // Use both scene samples over the fountain so the rim and
+                // falling water keep the same detail as the courtyard view.
+                let x = col as i32 * 2;
+                let y = row as i32 * 4;
+                let show_fountain = battle.fountain_overlaps_cell(x, y);
+                let upper = (row * 2) * fb.pw + col;
+                let mut bg = DUSK;
                 let sparkle = h2(col as i32, row as i32 * 71 + (self.frame / 2) as i32) % 173 == 0
                     && energy > 0.42;
-                let firefly = nearest < 0.9 && nearest_opacity > 0.30;
+                let firefly = nearest < 1.1;
                 let (ch, bold) = if firefly {
-                    fg = mix_colors(nearest_color, 0xffffff, 0.45);
-                    let glyph = if nearest_opacity > 0.72 {
-                        FIREFLY_BRIGHT
-                    } else {
-                        FIREFLY_DIM
-                    };
-                    (glyph, true)
+                    // Fade the core with the pulse too, so a dimmed fly sinks
+                    // into the weave instead of staying a bright dot.
+                    let core = mix_colors(nearest_color, 0xffffff, 0.25 + 0.6 * nearest_opacity);
+                    fg = mix_colors(fg, core, 0.2 + 0.8 * nearest_opacity);
+                    let bright = nearest_opacity > 0.5;
+                    let glyph = if bright { FIREFLY_BRIGHT } else { FIREFLY_DIM };
+                    (glyph, bright)
+                } else if show_fountain {
+                    fg = fb.cur[upper];
+                    bg = fb.cur[upper + fb.pw];
+                    ('▀', false)
                 } else if sparkle {
                     fg = RUNE_SPARK_COLOR;
                     (RUNE_SPARK, true)
@@ -839,15 +896,17 @@ impl Run {
                     TextCell {
                         ch,
                         fg,
-                        bg: DUSK,
+                        bg,
                         bold,
-                        scene_bg: true,
+                        scene_bg: !show_fountain || firefly,
                         hud_corner: None,
                     },
                 );
             }
         }
         draw_orbiting_comets(fb, cx, cy, seconds, self.frame);
+        // The HUD text writes its own UI_PANEL cells over the runes below, so
+        // the weave keeps showing around the labels instead of a solid bar.
     }
 
     fn draw_hud(&self, fb: &mut Screen, elapsed: Duration, phase: Option<usize>, fps: f32) {
@@ -909,7 +968,7 @@ mod tests {
     fn pressing_r_restarts_the_same_benchmark_and_duration() {
         let mut game = Game::new(80, 24);
         game.benchmark_report =
-            Some(Recorder::new((80, 24), 0.0, TEST_DURATION).finish(&PRESETS[1]));
+            Some(Recorder::new((80, 24), 0.0, TEST_DURATION, 0).finish(&PRESETS[1]));
 
         crate::input::handle_event(&mut game, &crate::input::Event::Key("r".to_string()));
 
@@ -1049,6 +1108,7 @@ mod tests {
             run.next_tick
         );
         assert_eq!(run.frame, 1);
+        assert_eq!(run.restarts, 1);
         assert_eq!(run.notice_until, Some(RESIZE_NOTICE));
         assert_eq!(
             (run.battle.viewport_cols, run.battle.viewport_rows),
@@ -1305,7 +1365,7 @@ mod tests {
             &mut sprites,
             60.0,
         ));
-        // Every terminal cell carries a rune, so the browser marks every row dirty.
+        // Every terminal cell is explicitly drawn, including the fountain.
         assert_eq!(fb.tx.len(), cols * rows);
 
         let first = fb.tx.clone();
@@ -1345,6 +1405,10 @@ mod tests {
         let (cols, rows) = (80, 24);
         let mut run = Run::new(&PRESETS[1], TEST_DURATION, cols, rows);
         assert!(run.battle.night, "SymbolWaveBench should render at night");
+        assert!(
+            run.battle.benchmark_fountain_glow,
+            "SymbolWaveBench should light the fountain"
+        );
 
         let mut fb = Screen::new(cols, rows);
         let mut scene = Screen::new_scaled(cols, rows, 2);
@@ -1356,6 +1420,15 @@ mod tests {
             &mut sprites,
             60.0,
         ));
+
+        let (x, y) = run.battle.fountain_position();
+        let (col, row) = ((x / 2) as usize, (y / 4) as usize);
+        let cell = &fb.tx[&(row, col)];
+        assert_eq!(cell.ch, '▀');
+        assert!(!cell.scene_bg);
+        assert_eq!(cell.bg, fb.cur[(row * 2 + 1) * fb.pw + col]);
+        // The upper corner of the old rectangular footprint still draws waves.
+        assert_ne!(fb.tx[&(row - 4, col - 12)].ch, '▀');
 
         let is_firefly =
             |cell: &&crate::gfx::TextCell| cell.ch == FIREFLY_BRIGHT || cell.ch == FIREFLY_DIM;
@@ -1373,6 +1446,67 @@ mod tests {
                 .count()
                 == 0
         );
+    }
+
+    #[test]
+    fn runeweave_benchmark_keeps_the_courtyard_villagers_walking() {
+        let (cols, rows) = (80, 24);
+        let mut run = Run::new(&PRESETS[1], TEST_DURATION, cols, rows);
+        let mut fb = Screen::new(cols, rows);
+        let mut scene = Screen::new_scaled(cols, rows, 2);
+        let mut sprites = crate::sprites::load_all();
+
+        assert!(run.draw_at(
+            Duration::from_millis(1_000),
+            &mut fb,
+            &mut scene,
+            &mut sprites,
+            60.0,
+        ));
+        let before: Vec<_> = run
+            .battle
+            .hub_villagers
+            .people
+            .iter()
+            .map(|person| (person.x, person.y))
+            .collect();
+        assert!(!before.is_empty(), "the courtyard must have villagers");
+
+        // Walk the benchmark clock forward in frame-sized steps. The villagers
+        // start with a short pause, so a single extra frame is not enough.
+        for step in 1..=30 {
+            assert!(run.draw_at(
+                Duration::from_millis(1_000 + step * 100),
+                &mut fb,
+                &mut scene,
+                &mut sprites,
+                60.0,
+            ));
+        }
+        let moved = run
+            .battle
+            .hub_villagers
+            .people
+            .iter()
+            .zip(&before)
+            .filter(|(person, &(x, y))| person.x != x || person.y != y)
+            .count();
+        assert!(moved > 0, "villagers must walk during SymbolWaveBench");
+    }
+
+    #[test]
+    fn firefly_halo_lights_the_scene_beneath_it() {
+        let mut fb = Screen::new(80, 24);
+        fb.cur.fill(0x000000);
+        let flies = [Firefly {
+            x: 10.0,
+            y: 12.0,
+            opacity: 1.0,
+            color: FIREFLY_WARM,
+        }];
+        paint_firefly_glow(&mut fb, &flies);
+        assert_ne!(fb.cur[(12 * 2) * fb.pw + 10], 0);
+        assert_eq!(fb.cur[0], 0, "the glow must stay inside its reach");
     }
 
     #[test]
