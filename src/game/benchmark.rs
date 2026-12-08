@@ -17,7 +17,7 @@ pub(crate) use report::Report;
 
 pub(super) const PROJECT_VERSION: &str = env!("CARGO_PKG_VERSION");
 // Bump when a workload or measurement change affects comparisons with older runs.
-pub(super) const BENCHMARK_REVISION: u32 = 3;
+pub(super) const BENCHMARK_REVISION: u32 = 6;
 
 /// Lengths a player can pick for a benchmark. The first entry is the default.
 pub(super) const BENCHMARK_DURATIONS: [u64; 3] = [20, 40, 60];
@@ -71,7 +71,7 @@ const FIREFLY_WARM: u32 = 0xffd98a;
 const FIREFLY_COOL: u32 = 0xddef9b;
 const FIREFLY_COUNT: usize = 24;
 const DUSK: u32 = 0x070b16;
-const AURORA: [u32; 5] = [0x2b5876, 0x4e4376, 0x8e44ad, 0xd76aa5, 0xf2c14e];
+const AURORA: [u32; 5] = [0x5ddaca, 0x689aeb, 0xa78ae2, 0xe491b8, 0xffcd78];
 /// Rune-field time multiplier. Faster motion makes frame drops obvious.
 const RUNEWEAVE_SPEED: f32 = 1.6;
 /// How long the resize warning stays on the benchmark HUD.
@@ -114,10 +114,85 @@ fn battle_phase_starts(duration: Duration) -> [u64; PHASES.len()] {
     [0, seconds * 15 / 40, seconds * 30 / 40]
 }
 
+/// Sample earlier orbital positions so each tail follows its head through the turns.
+fn draw_orbiting_comets(fb: &mut Screen, cx: f32, cy: f32, seconds: f32, frame: u32) {
+    let radius = (fb.cols as f32 * 0.36).min(fb.rows as f32 * 1.05);
+    // Stagger the radii and reverse alternating orbits to separate the trails.
+    const ORBITS: [(f32, f32, u32); 7] = [
+        (1.00, 0.85, 0x73efe6),
+        (0.67, -0.67, 0xffbc82),
+        (0.84, 0.72, 0xb09aff),
+        (0.48, -0.94, 0xff95b4),
+        (1.08, 0.58, 0x82bcff),
+        (0.76, -0.81, 0xb7e998),
+        (0.57, 0.99, 0xf9d782),
+    ];
+    let mut heads = [None; ORBITS.len()];
+    for (index, (scale, speed, color)) in ORBITS.into_iter().enumerate() {
+        let offset = index as f32 * std::f32::consts::TAU / heads.len() as f32;
+        let radius = radius * scale;
+        let samples = (radius * 3.0).ceil().max(1.0) as usize;
+        for step in (0..=samples).rev() {
+            let age = step as f32 / samples as f32;
+            let t = seconds - age * 1.4;
+            let angle = t * speed + offset;
+            let reach = radius * (0.82 + 0.18 * (angle * 2.0 + offset).sin());
+            let x = cx + reach * angle.cos();
+            let y = (cy + reach * (angle + 0.38 * (t * 0.3).sin()).sin() * 0.34) * 2.0;
+            if x < 0.0 || y < 6.0 {
+                continue;
+            }
+            let (x, y) = (x as usize, y as usize);
+            let Some(cell) = fb.tx.get_mut(&(y / 2, x)) else {
+                continue;
+            };
+            if step == 0 {
+                heads[index] = Some((x, y, color));
+                continue;
+            }
+            cell.ch = if age > 0.76 {
+                '·'
+            } else if y % 2 == 0 {
+                '▀'
+            } else {
+                '▄'
+            };
+            let light = 1.0 - age;
+            let trail = mix_colors(0x293450, color, light * light);
+            cell.fg = shimmer(
+                mix_colors(trail, 0xfff2d9, (1.0 - age * 8.0).max(0.0)),
+                frame,
+            );
+            cell.bold = age < 0.12;
+        }
+    }
+    for (x, y, color) in heads.into_iter().flatten() {
+        // Tint the scene behind the glyphs on its half-cell pixel grid.
+        for py in y.saturating_sub(3).max(6)..=(y + 3).min(fb.ph - 1) {
+            for px in x.saturating_sub(3)..=(x + 3).min(fb.pw - 1) {
+                let dx = px.abs_diff(x);
+                let dy = py.abs_diff(y);
+                let falloff = (1.0 - (dx * dx + dy * dy) as f32 / 10.0).max(0.0);
+                let pixel = &mut fb.cur[py * fb.pw + px];
+                *pixel = mix_colors(*pixel, color, 0.42 * falloff * falloff);
+            }
+        }
+        if let Some(cell) = fb.tx.get_mut(&(y / 2, x)) {
+            cell.ch = '✦';
+            cell.fg = shimmer(mix_colors(color, 0xfff2d9, 0.85), frame);
+            cell.bold = true;
+        }
+    }
+}
+
 fn aurora_color(t: f32) -> u32 {
-    let t = t.rem_euclid(1.0) * (AURORA.len() - 1) as f32;
+    let t = t * AURORA.len() as f32;
     let index = t as usize;
-    mix_colors(AURORA[index], AURORA[index + 1], t - index as f32)
+    mix_colors(
+        AURORA[index % AURORA.len()],
+        AURORA[(index + 1) % AURORA.len()],
+        t - index as f32,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -659,7 +734,7 @@ impl Run {
         std::mem::swap(&mut fb.cur, &mut scene.cur);
         // Deepen the night courtyard so the rune light and fireflies carry it.
         for pixel in &mut fb.cur {
-            *pixel = mix_colors(*pixel, DUSK, 0.45);
+            *pixel = mix_colors(*pixel, DUSK, 0.28);
         }
 
         let fireflies = firefly_swarm(time, fb.cols, fb.rows);
@@ -705,7 +780,10 @@ impl Run {
                 let base = aurora_color(hue);
                 let grain = (h2(col as i32, row as i32) as f32 / 65535.0 - 0.5) * 0.55;
                 let shade = (energy * 5.0 + grain).round().clamp(0.0, 5.0) as usize;
-                let mut fg = mix_colors(0x0b1a2b, base, 0.30 + 0.70 * energy);
+                // Light catches the narrow crest while the trough stays translucent.
+                let crest = ((ring - 0.82) / 0.18).clamp(0.0, 1.0) * falloff;
+                let mut fg = mix_colors(0x102137, base, 0.20 + 0.80 * energy);
+                fg = mix_colors(fg, 0xd7f5ee, crest * energy * 0.62);
                 // The fountain itself burns gold through the weave.
                 let core = (-distance * 0.14).exp() * (0.55 + 0.45 * ring);
                 fg = mix_colors(fg, AURORA[4], (core * 0.65).clamp(0.0, 1.0));
@@ -769,6 +847,7 @@ impl Run {
                 );
             }
         }
+        draw_orbiting_comets(fb, cx, cy, seconds, self.frame);
     }
 
     fn draw_hud(&self, fb: &mut Screen, elapsed: Duration, phase: Option<usize>, fps: f32) {
@@ -825,6 +904,21 @@ mod tests {
     use super::*;
 
     const TEST_DURATION: Duration = Duration::from_secs(40);
+
+    #[test]
+    fn pressing_r_restarts_the_same_benchmark_and_duration() {
+        let mut game = Game::new(80, 24);
+        game.benchmark_report =
+            Some(Recorder::new((80, 24), 0.0, TEST_DURATION).finish(&PRESETS[1]));
+
+        crate::input::handle_event(&mut game, &crate::input::Event::Key("r".to_string()));
+
+        assert!(game.benchmark_report.is_none());
+        let run = game.benchmark.as_ref().unwrap();
+        assert_eq!(run.preset.name, PRESETS[1].name);
+        assert_eq!(run.duration, TEST_DURATION);
+        assert!(run.measurement.is_none());
+    }
 
     #[test]
     fn benchmark_fps_is_bold_in_the_top_right_corner() {

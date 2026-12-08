@@ -249,6 +249,10 @@ fn grid_label((cols, rows): Grid) -> String {
 }
 
 impl Report {
+    pub(crate) fn restart(&self, cols: usize, rows: usize) -> super::Run {
+        super::Run::new(self.preset, self.duration, cols, rows)
+    }
+
     fn grid(&self) -> String {
         let start = grid_label(self.start_grid);
         if self.resizes == 0 {
@@ -599,7 +603,7 @@ impl Report {
                 "{} → {} → {} enemies",
                 self.preset.counts[0], self.preset.counts[1], self.preset.counts[2]
             ),
-            Workload::Runeweave => "night glyph field · fireflies".to_string(),
+            Workload::Runeweave => "Animated glyphs and particles".to_string(),
         };
         put_bold(
             fb,
@@ -927,16 +931,17 @@ impl Report {
     fn draw_footer(&self, fb: &mut Screen, layout: &ReportLayout) {
         use crate::game::ui::draw_panel_shortcuts;
 
+        let compact = layout.inner_w < 50;
         #[cfg(target_arch = "wasm32")]
-        const SAVE: &str = "Download report";
+        let save = if compact { "File" } else { "Download report" };
         #[cfg(not(target_arch = "wasm32"))]
-        const SAVE: &str = "Save report here";
+        let save = if compact { "Save" } else { "Save report here" };
         draw_panel_shortcuts(
             fb,
             layout.footer,
             layout.inner_x..layout.inner_right,
-            &[("[D]", SAVE), ("[Esc]", "Back")],
-            if layout.inner_w < 50 { "  " } else { "   " },
+            &[("[R]", "Restart"), ("[D]", save), ("[Esc]", "Back")],
+            if compact { " " } else { "   " },
         );
     }
 }
@@ -1028,6 +1033,8 @@ mod tests {
             "Normal",
             "Heavy",
             "Peak",
+            "[R]",
+            "Restart",
             "[D]",
             "[Esc]",
         ] {
@@ -1056,7 +1063,7 @@ mod tests {
         let text = rendered(&report, 80, 24).join("\n");
         assert!(text.contains("SymbolWaveBench"), "{text}");
         assert!(text.contains("Symbol wave"), "{text}");
-        assert!(text.contains("night glyph field · fireflies"), "{text}");
+        assert!(text.contains("Animated glyphs and particles"), "{text}");
         let saved = report.text("Platform: test", "");
         assert!(saved.contains("Workload: SymbolWaveBench"), "{saved}");
         assert!(saved.contains("Symbol wave (0–40 s)"), "{saved}");
@@ -1094,7 +1101,15 @@ mod tests {
         let mut report = sample_report(&PRESETS[0], (40, 10));
         let page = rendered(&report, 40, 10);
         let text = page.join("\n");
-        for needle in ["TERMIGATE TD", "BattleBench", "COMPLETED", "[D]", "Back"] {
+        for needle in [
+            "TERMIGATE TD",
+            "BattleBench",
+            "COMPLETED",
+            "[R]",
+            "Restart",
+            "[D]",
+            "Back",
+        ] {
             assert!(text.contains(needle), "missing {needle:?}\n{text}");
         }
         report.export_status = "Saved report file".to_string();

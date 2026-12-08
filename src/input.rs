@@ -217,6 +217,16 @@ fn try_mouse(buf: &[u8], start: usize) -> MouseParse {
 
 /// Dispatch one event. Returns false to quit.
 pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
+    if game.benchmark_report.is_some()
+        && matches!(ev, Event::Key(key) if key.eq_ignore_ascii_case("r"))
+    {
+        if let Some(report) = game.benchmark_report.take() {
+            game.benchmark = Some(Box::new(
+                report.restart(game.viewport_cols, game.viewport_rows),
+            ));
+        }
+        return true;
+    }
     if let Some(report) = &mut game.benchmark_report {
         match ev {
             Event::Key(key) if key == "ctrl+c" => return false,
