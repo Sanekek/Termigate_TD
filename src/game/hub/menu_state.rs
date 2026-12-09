@@ -22,9 +22,6 @@ pub(crate) struct HubUpgradeMenuState {
     pub flash_node: Option<usize>,
     pub flash_until: f32,
     pub failure_flash: Option<(usize, f32, PurchaseError)>,
-    /// Node armed by a first click. Hovering must not arm a purchase, so the
-    /// first deliberate click on a new node only selects it.
-    pub armed: Option<usize>,
 }
 
 impl Game {
@@ -62,7 +59,6 @@ impl Game {
             flash_node: None,
             flash_until: 0.0,
             failure_flash: None,
-            armed: None,
         });
         self.hub_upgrade_menu_ensure_visible();
     }
@@ -109,13 +105,11 @@ impl Game {
         })
     }
 
-    /// Point the selection at `slot`, dropping stale feedback. `armed` is the
-    /// node a following click may purchase, if any.
-    fn hub_menu_select(&mut self, slot: usize, armed: Option<usize>) {
+    /// Point the selection at `slot`, dropping stale feedback.
+    fn hub_menu_select(&mut self, slot: usize) {
         if let Some(menu) = self.hub_upgrade_menu.as_mut() {
             menu.selected = slot;
             menu.feedback = None;
-            menu.armed = armed;
         }
     }
 
@@ -123,7 +117,7 @@ impl Game {
         if !self.hub_menu_has_node(slot) {
             return;
         }
-        self.hub_menu_select(slot, None);
+        self.hub_menu_select(slot);
         self.hub_upgrade_menu_ensure_visible();
     }
 
@@ -136,23 +130,18 @@ impl Game {
         if already_selected || !self.hub_menu_has_node(slot) {
             return;
         }
-        self.hub_menu_select(slot, None);
+        self.hub_menu_select(slot);
         self.hub_upgrade_menu_ensure_visible();
     }
 
-    /// One mouse click. The first click on a node selects it; clicking the
-    /// already-armed node performs the purchase.
+    /// Select and attempt to purchase the clicked node in one click.
     pub fn hub_upgrade_menu_click(&mut self, slot: usize) {
         if !self.hub_menu_has_node(slot) {
             return;
         }
-        let armed = self.hub_upgrade_menu.as_ref().and_then(|menu| menu.armed);
-        if armed == Some(slot) {
-            self.hub_upgrade_menu_confirm();
-        } else {
-            self.hub_menu_select(slot, Some(slot));
-            self.hub_upgrade_menu_ensure_visible();
-        }
+        self.hub_menu_select(slot);
+        self.hub_upgrade_menu_ensure_visible();
+        self.hub_upgrade_menu_confirm();
     }
 
     // Navigation
@@ -200,7 +189,7 @@ impl Game {
             return;
         }
         if let Some(slot) = nearest_visible_node(rows, visible, delta > 0) {
-            self.hub_menu_select(slot, None);
+            self.hub_menu_select(slot);
         }
     }
 
@@ -301,7 +290,6 @@ impl Game {
                     menu.feedback_ok = true;
                     menu.flash_node = Some(menu.selected);
                     menu.flash_until = flash_until;
-                    menu.armed = None;
                 }
                 self.say(&message);
                 self.hub_upgrade_menu_ensure_visible();
@@ -319,7 +307,6 @@ impl Game {
                     }
                     menu.feedback = Some(message.clone());
                     menu.feedback_ok = false;
-                    menu.armed = None;
                 }
                 self.say(&message);
             }

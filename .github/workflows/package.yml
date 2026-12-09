@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Caches are shared across commits; incremental artifacts only add churn.
+  CARGO_INCREMENTAL: "0"
+
 jobs:
   linux:
     strategy:
@@ -24,6 +28,10 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          cache-on-failure: true
       - name: Build and test
         run: |
           export CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s' "--remap-path-prefix=$HOME=/build" "--remap-path-prefix=$GITHUB_WORKSPACE=.")"
@@ -53,12 +61,39 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm32-unknown-unknown
+          cache-on-failure: true
       - run: cargo fmt --all -- --check
       - run: rustup target add wasm32-unknown-unknown
+      - name: Read wasm-bindgen version
+        id: bindgen
+        run: echo "version=$(scripts/bindgen-version.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: bindgen-cache
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
       - name: Install matching wasm-bindgen CLI
-        run: cargo install wasm-bindgen-cli --locked --version "$(scripts/bindgen-version.sh)"
+        if: steps.bindgen-cache.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --locked --version "${{ steps.bindgen.outputs.version }}"
+      - uses: actions/cache@v4
+        id: node-modules
+        with:
+          path: web/node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
       - run: npm ci --prefix web
-      - run: npx playwright install --with-deps chromium
+        if: steps.node-modules.outputs.cache-hit != 'true'
+      - uses: actions/cache@v4
+        id: playwright
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
+      - name: Install Chromium for the browser smoke test
+        run: |
+          npx playwright install-deps chromium
+          npx playwright install chromium
         working-directory: web
       - name: Build and test the browser archive
         run: packaging/web-archive.sh
@@ -96,6 +131,10 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-universal
+          cache-on-failure: true
       - name: Build and test the universal executable
         run: |
           export CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s' "--remap-path-prefix=$HOME=/build" "--remap-path-prefix=$GITHUB_WORKSPACE=.")"

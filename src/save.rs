@@ -17,7 +17,7 @@ use crate::campaign::CampaignState;
 use crate::data::EnemyKind;
 use crate::levels::LEVELS;
 
-const VERSION: u32 = 2;
+const SAVE_VERSION: u32 = 2;
 #[cfg(not(target_arch = "wasm32"))]
 const FILE_NAME: &str = "progress.txt";
 
@@ -227,7 +227,7 @@ pub(crate) fn decode_import(text: &str) -> io::Result<SavedProgress> {
 
 pub(crate) fn encode(progress: &SavedProgress) -> String {
     let mut text = String::new();
-    text.push_str(&format!("version={VERSION}\n"));
+    text.push_str(&format!("version={SAVE_VERSION}\n"));
     let discoveries = progress
         .discoveries
         .iter()
@@ -395,7 +395,7 @@ fn parse(text: &str) -> io::Result<SavedProgress> {
         Some(1) => {
             progress.campaign.currency = (progress.campaign.currency as f32 / 5.0).round() as i32;
         }
-        Some(VERSION) => {}
+        Some(SAVE_VERSION) => {}
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

@@ -2,11 +2,31 @@
 set -euo pipefail
 
 die() { echo "$*" >&2; exit 1; }
-usage() { die "Usage: scripts/release.sh vMAJOR.MINOR[.PATCH] [--publish]"; }
-[[ $# -ge 1 && $# -le 2 ]] || usage
+help() {
+  cat <<'EOF'
+Usage: scripts/release.sh vMAJOR.MINOR[.PATCH] [--publish] [--verify-local] [--skip-aur]
+
+  --publish       Publish the draft after assets and AUR metadata are ready.
+  --verify-local  Run tests, release builds, smoke tests, and the web archive locally.
+  --skip-aur      Leave packaging/aur metadata unchanged.
+EOF
+}
+usage() { echo "Usage: scripts/release.sh vMAJOR.MINOR[.PATCH] [--publish] [--verify-local] [--skip-aur]" >&2; exit 1; }
+[[ ${1:-} == --help || ${1:-} == -h ]] && { help; exit 0; }
+[[ $# -ge 1 ]] || usage
 tag=$1
-publish=${2:-}
-[[ -z $publish || $publish == --publish ]] || usage
+shift
+publish=
+verify_local=
+skip_aur=
+for arg in "$@"; do
+  case "$arg" in
+    --publish) publish=1 ;;
+    --verify-local) verify_local=1 ;;
+    --skip-aur) skip_aur=1 ;;
+    *) usage ;;
+  esac
+done
 [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.([1-9][0-9]*))?$ ]] || usage
 version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[4]:-0}"
 
@@ -25,11 +45,12 @@ current=$(cargo metadata --format-version 1 --locked --no-deps |
 
 if [[ -n $remote_tag ]]; then
   git fetch origin "refs/tags/$tag:refs/tags/$tag"
-  [[ $(git rev-parse "$tag^{commit}") == "$commit" && $current == "$version" ]] ||
-    die "$tag exists on another commit or has a different Cargo version."
+  commit=$(git rev-parse "$tag^{commit}")
+  [[ $current == "$version" ]] || die "$tag has a different Cargo version."
   git merge-base --is-ancestor "$commit" origin/main || die "$tag is outside origin/main."
 elif [[ -n $local_tag ]]; then
-  [[ $local_tag == "$commit" && $current == "$version" ]] || die "Conflicting local tag $tag."
+  commit=$local_tag
+  [[ $current == "$version" ]] || die "Conflicting local tag $tag."
 else
   if [[ $current == "$version" && $(git log -1 --format=%s) == "Release $tag" ]]; then
     # A previous invocation stopped between the version commit and the tag.
@@ -37,30 +58,30 @@ else
       die "The release commit no longer follows origin/main."
   else
     [[ $commit == "$(git rev-parse origin/main)" ]] || die "Synchronize main with origin/main first."
-    command -v wasm-bindgen >/dev/null && [[ $(wasm-bindgen --version) == "wasm-bindgen $(scripts/bindgen-version.sh)" ]] ||
-      die "Install the matching wasm-bindgen CLI as described in RELEASE.md."
-    rustup target list --installed | grep -qx wasm32-unknown-unknown || die "Install the wasm32-unknown-unknown target."
-    npm ci --prefix web
-    if [[ -z ${CHROMIUM_PATH:-} ]]; then (cd web && npx playwright install chromium); fi
     python3 - "$current" "$version" <<'PY'
-from pathlib import Path
-import re, sys
-old, new = sys.argv[1:]
-if tuple(map(int, new.split("."))) <= tuple(map(int, old.split("."))):
-    sys.exit(f"Version {new} must be greater than {old}")
-for filename in ("Cargo.toml", "Cargo.lock"):
-    path = Path(filename)
-    pattern = r'(?m)^(name = "termigate-td"\nversion = ")' + re.escape(old) + r'"'
-    text, count = re.subn(pattern, lambda match: match[1] + new + '"', path.read_text())
-    if count != 1:
-        sys.exit(f"Could not locate the package version in {filename}")
-    path.write_text(text)
+import sys
+old, new = (tuple(map(int, value.split("."))) for value in sys.argv[1:])
+if new <= old:
+    sys.exit(f"Version {sys.argv[2]} must be greater than {sys.argv[1]}")
 PY
+    if [[ -n $verify_local ]]; then
+      echo "Running local tests and package builds; CI verifies the same commit."
+      command -v wasm-bindgen >/dev/null && [[ $(wasm-bindgen --version) == "wasm-bindgen $(scripts/bindgen-version.sh)" ]] ||
+        die "Install the matching wasm-bindgen CLI as described in RELEASE.md."
+      rustup target list --installed | grep -qx wasm32-unknown-unknown || die "Install the wasm32-unknown-unknown target."
+      npm ci --prefix web
+      if [[ -z ${CHROMIUM_PATH:-} ]]; then (cd web && npx playwright install chromium); fi
+    else
+      echo "Skipping local tests and package builds; CI verifies this commit."
+    fi
+    scripts/version.sh bump "$version"
     cargo fmt --all -- --check
-    cargo test --all-targets --locked
-    cargo build --release --locked
-    python3 packaging/smoke.py "${CARGO_TARGET_DIR:-$PWD/target}/release/termigate-td"
-    packaging/web-archive.sh
+    if [[ -n $verify_local ]]; then
+      cargo test --all-targets --locked
+      cargo build --release --locked
+      python3 packaging/smoke.py "${CARGO_TARGET_DIR:-$PWD/target}/release/termigate-td"
+      packaging/web-archive.sh
+    fi
     git add -- Cargo.toml Cargo.lock
     git commit -m "Release $tag" -- Cargo.toml Cargo.lock
     commit=$(git rev-parse HEAD)
@@ -100,6 +121,15 @@ while IFS= read -r name; do
     die "Missing or incomplete release asset: $name"
 done < packaging/release-assets.txt
 jq -r .url <<< "$release"
+
+if [[ -z $skip_aur ]]; then
+  scripts/version.sh sync-aur "$tag"
+  if [[ -n $(git status --porcelain -- packaging/aur/PKGBUILD packaging/aur/.SRCINFO) ]]; then
+    git add -- packaging/aur/PKGBUILD packaging/aur/.SRCINFO
+    git commit -m "Update $tag release metadata" -- packaging/aur/PKGBUILD packaging/aur/.SRCINFO
+    git push origin refs/heads/main
+  fi
+fi
 
 if [[ $(jq -r .isDraft <<< "$release") == true ]]; then
   if [[ -z $publish ]]; then

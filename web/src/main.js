@@ -4,7 +4,7 @@ import '@xterm/xterm/css/xterm.css';
 import './fonts.css';
 import './quit-menu.css';
 import './save-warning.css';
-import init, { BrowserGame, BrowserSaveAction, BrowserBenchmarkState } from '../pkg/termigate_td.js';
+import init, { BrowserGame, BrowserSaveAction, BrowserBenchmarkState, version } from '../pkg/termigate_td.js';
 import { installFramebuffer } from './framebuffer.js';
 
 const host = document.querySelector('#terminal');
@@ -37,6 +37,7 @@ function showError(message) {
 function showQuitMenu() {
   const menu = document.querySelector('#quit-menu');
   const restart = document.querySelector('#restart');
+  document.querySelector('#quit-version').textContent = `Version ${version()}`;
   restart.onclick = () => location.reload();
   menu.hidden = false;
   restart.focus();

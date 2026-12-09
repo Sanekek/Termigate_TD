@@ -16,6 +16,12 @@ pub enum BrowserBenchmarkState {
     Completed,
 }
 
+/// Display version for the browser quit screen.
+#[wasm_bindgen]
+pub fn version() -> String {
+    crate::VERSION_LABEL.to_string()
+}
+
 #[wasm_bindgen]
 pub struct BrowserGame {
     session: Session,

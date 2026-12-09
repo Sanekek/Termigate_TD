@@ -15,7 +15,6 @@ mod report;
 use report::Recorder;
 pub(crate) use report::Report;
 
-pub(super) const PROJECT_VERSION: &str = env!("CARGO_PKG_VERSION");
 // Bump when a workload or measurement change affects comparisons with older runs.
 pub(super) const BENCHMARK_REVISION: u32 = 6;
 
@@ -950,7 +949,7 @@ impl Run {
         let fps = format!("{fps:.0} fps");
         let fps_col = fb.cols.saturating_sub(fps.len() + 2);
         fb.text_bold(0, fps_col, &fps, UI_FG, UI_PANEL);
-        let version = concat!("v", env!("CARGO_PKG_VERSION"));
+        let version = crate::VERSION_LABEL;
         let version_col = fb.cols.saturating_sub(version.len() + 2);
         if version_col >= 32 {
             fb.text(2, version_col, version, UI_FG, UI_PANEL);

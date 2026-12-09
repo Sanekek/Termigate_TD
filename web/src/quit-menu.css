@@ -82,6 +82,13 @@
   font-weight: 700;
 }
 
+.quit-version {
+  margin: 0.75rem 0 0;
+  color: #8f8493;
+  font-size: 0.75rem;
+  text-align: right;
+}
+
 @media (max-height: 22rem) {
   #quit-menu {
     padding-block: 0.5rem;
@@ -94,5 +101,9 @@
   .quit-shortcuts {
     row-gap: 0.25rem;
     margin-top: 0.5rem;
+  }
+
+  .quit-version {
+    margin-top: 0.25rem;
   }
 }

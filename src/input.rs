@@ -2237,47 +2237,44 @@ mod tests {
         assert!(game.hub_upgrade_menu_open());
         assert_eq!(game.campaign.currency, 100);
 
-        let root = game.hub_upgrade_menu_node_rect(0);
-        assert!(click_rect(&mut game, root));
+        let child = game.hub_upgrade_menu_node_rect(1);
+        assert!(click_rect(&mut game, child));
         assert_eq!(game.campaign.currency, 100);
+
+        let root = game.hub_upgrade_menu_node_rect(0);
         assert!(click_rect(&mut game, root));
         assert_eq!(game.campaign.currency, 93);
         assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 1);
 
-        let child = game.hub_upgrade_menu_node_rect(1);
         assert!(click_rect(&mut game, child));
-        assert_eq!(game.campaign.currency, 93);
-        assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 1);
+        assert_eq!(game.campaign.currency, 81);
 
         assert!(click(&mut game, 1, 1));
         assert!(!game.hub_upgrade_menu_open());
     }
 
     #[test]
-    fn hub_upgrade_tree_first_click_selects_and_second_click_buys() {
+    fn hub_upgrade_tree_node_click_buys_immediately() {
         let mut game = Game::new(128, 43);
         game.campaign.currency = 200;
         game.open_kingdom();
         game.open_hub_upgrade_menu(CampaignBuilding::Chapel);
 
-        // Clicking a different node only selects it.
+        // A locked node is still selected, but one click reports that it
+        // cannot be purchased.
         let child = game.hub_upgrade_menu_node_rect(1);
         assert!(click_rect(&mut game, child));
-        assert_eq!(game.campaign.currency, 200);
         assert_eq!(game.hub_upgrade_menu_selected(), Some(1));
-
-        // Buying requires a deliberate second click, and locked nodes still
-        // refuse the purchase.
-        assert!(click_rect(&mut game, child));
         assert_eq!(game.campaign.currency, 200);
         assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 0);
 
         let root = game.hub_upgrade_menu_node_rect(0);
         assert!(click_rect(&mut game, root));
-        assert_eq!(game.campaign.currency, 200);
-        assert!(click_rect(&mut game, root));
         assert_eq!(game.campaign.currency, 193);
         assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 1);
+
+        assert!(click_rect(&mut game, child));
+        assert_eq!(game.campaign.currency, 181);
     }
 
     #[test]
@@ -2300,33 +2297,33 @@ mod tests {
         };
         let root = game.hub_upgrade_menu_node_rect(0);
         assert!(click_rect(&mut game, root));
-        let normal_colors = row_colors(&game, 0);
-        assert_ne!(normal_colors, failure_colors);
-
-        assert!(click_rect(&mut game, root));
         assert_eq!(row_colors(&game, 0), failure_colors);
         assert_eq!(game.campaign.currency, 0);
         assert_eq!(game.campaign.level(CampaignBuilding::Chapel), 0);
+        let normal_colors = {
+            game.update(0.21);
+            row_colors(&game, 0)
+        };
+        assert_ne!(normal_colors, failure_colors);
         game.update(0.19);
-        assert_eq!(row_colors(&game, 0), failure_colors);
-        game.update(0.02);
         assert_eq!(row_colors(&game, 0), normal_colors);
 
         handle_event(&mut game, &Event::Key("enter".into()));
         assert_eq!(row_colors(&game, 0), failure_colors);
         let child = game.hub_upgrade_menu_node_rect(1);
         assert!(click_rect(&mut game, child));
-        let locked_colors = row_colors(&game, 1);
-        assert!(click_rect(&mut game, child));
         assert_eq!(row_colors(&game, 1), failure_colors);
+        let locked_colors = {
+            game.update(0.21);
+            row_colors(&game, 1)
+        };
+        assert_ne!(locked_colors, failure_colors);
         game.update(0.19);
-        assert_eq!(row_colors(&game, 1), failure_colors);
-        game.update(0.02);
         assert_eq!(row_colors(&game, 1), locked_colors);
     }
 
     #[test]
-    fn hub_upgrade_tree_hover_previews_but_does_not_arm_a_purchase() {
+    fn hub_upgrade_tree_hover_previews_without_purchasing_until_clicked() {
         let mut game = Game::new(128, 43);
         game.campaign.currency = 200;
         game.open_kingdom();
@@ -2338,9 +2335,7 @@ mod tests {
         assert!(hover(&mut game, col, row));
         assert_eq!(game.hub_upgrade_menu_selected(), Some(0));
 
-        // The first click after hovering still only selects the node.
-        assert!(click(&mut game, col, row));
-        assert_eq!(game.campaign.currency, 200);
+        // A click after hovering purchases immediately.
         assert!(click(&mut game, col, row));
         assert_eq!(game.campaign.currency, 193);
     }

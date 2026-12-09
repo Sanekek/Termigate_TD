@@ -1,6 +1,6 @@
 use std::io::{BufWriter, IsTerminal, Write};
 use std::time::{Duration, Instant};
-use termigate_td::{Session, ENTER_SCREEN, LEVEL_COUNT};
+use termigate_td::{Session, ENTER_SCREEN, LEVEL_COUNT, VERSION, VERSION_LABEL};
 
 // Terminal raw-mode via libc
 
@@ -261,9 +261,9 @@ pub fn main() {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
-                println!("Termigate TD - terminal tower defense");
+                println!("Termigate TD {VERSION_LABEL} - terminal tower defense");
                 println!(
-                    "Usage: termigate-td [--level N]\n       termigate-td --help\n\n\
+                    "Usage: termigate-td [--level N]\n       termigate-td --version\n       termigate-td --help\n\n\
                      --level N begins campaign level N (1-{}) in its Prepare phase.\n\
                      Without it the game opens in the kingdom hub.\n\
                      \n\
@@ -322,6 +322,10 @@ pub fn main() {
                     "Start with 200 gold, defend the gate, and clear the level's waves to win."
                 );
                 println!("Levels, maps, and waves are hand-editable text files under levels/.");
+                return;
+            }
+            "--version" | "-V" => {
+                println!("termigate-td {VERSION}");
                 return;
             }
             "--level" => {

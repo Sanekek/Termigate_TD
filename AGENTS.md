@@ -11,14 +11,19 @@ Termigate TD is a Rust 2021 terminal tower defense game for Linux, macOS, and th
 
 ## Build, Test, and Development Commands
 
-- `cargo run --release` builds the optimized game and opens the hub in your terminal. Use `cargo run --release -- --level 3` to start directly in that campaign level.
+- `cargo run --profile play` builds with release-like speed and incremental recompilation. Use it for iterative playtesting; `cargo run --profile play -- --level 3` starts directly in that campaign level.
+- `cargo run --release` builds the shipping profile and opens the hub. Use it only when you need to validate the real release binary.
 - `cargo build --release --locked` builds `target/release/termigate-td` using the checked-in lockfile.
 - `cargo fmt --all -- --check` verifies formatting. `cargo test --all-targets --locked` runs the Rust test suite.
 - After a release build, run `python3 packaging/smoke.py "$PWD/target/release/termigate-td"` to check startup and exit in a pseudo-terminal. The script launches the game from a temporary directory.
 
+## Versioning
+
+`Cargo.toml` is the only source of the application version. Rust reads it through `src/version.rs` (`VERSION` and `VERSION_LABEL`), and `scripts/version.sh` derives Cargo metadata and AUR files from it. Never add a literal version string elsewhere; use `crate::VERSION` / `crate::VERSION_LABEL`.
+
 ## GitHub Releases
 
-Use `scripts/release.sh v0.5` to bump the version, check, tag, push, and verify a draft with both Linux archives, universal macOS, and the browser zip. Publishing the draft deploys its web asset to GitHub Pages. See [RELEASE.md](RELEASE.md) for setup, local preview, publication, and retries.
+Use `scripts/release.sh vMAJOR.MINOR[.PATCH]` to bump the version, tag, push, verify the CI-built assets, and sync AUR metadata. CI runs the tests and package builds by default; add `--verify-local` to run them locally first. Publishing the draft deploys its web asset to GitHub Pages. See [RELEASE.md](RELEASE.md) for setup, local preview, publication, and retries.
 
 ## Coding Style & Naming Conventions
 

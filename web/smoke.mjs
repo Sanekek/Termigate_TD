@@ -8,6 +8,10 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+const cargoToml = await readFile(new URL('../Cargo.toml', import.meta.url), 'utf8');
+const appVersion = cargoToml.match(/^name = "termigate-td"\nversion = "([^"]+)"/m)?.[1];
+assert(appVersion, 'could not read the app version from Cargo.toml');
+
 const root = await mkdtemp(join(tmpdir(), 'termigate-web-'));
 const prefix = '/Termigate_TD/';
 const webglArgs = ['--enable-unsafe-swiftshader', '--disable-accelerated-2d-canvas'];
@@ -121,6 +125,9 @@ async function exercise(url, endless) {
       await restart.waitFor();
       assert.equal(await quitMenu.getByRole('button').count(), 1);
       assert(await restart.evaluate(el => el === document.activeElement));
+      const versionLabel = quitMenu.locator('#quit-version');
+      await versionLabel.waitFor();
+      assert.equal((await versionLabel.textContent()).trim(), `Version v${appVersion}`);
     }
     // `test-text` mirrors the rendered frame into xterm's text buffer so the
     // assertions below can read labels. It is a test-only hook.

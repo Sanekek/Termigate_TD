@@ -81,6 +81,8 @@ With Rust and Cargo installed, run this from the repository root in a terminal.
 cargo run --release
 ```
 
+For iterative playtesting, `cargo run --profile play` uses a faster incremental profile; keep `--release` for validating the shipping build.
+
 To build the downloadable archives, run **Package Termigate TD** from the repository's GitHub Actions tab. Each workflow artifact contains the archive for its platform.
 
 ### Edit a battlefield
@@ -90,5 +92,5 @@ Campaign maps and waves are plain text files included when the game builds. The 
 After editing a level, run it directly to try your changes. This command opens Broken Crossroads before its first wave.
 
 ```sh
-cargo run --release -- --level 3
+cargo run --profile play -- --level 3
 ```

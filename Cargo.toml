@@ -18,6 +18,28 @@ lto = true
 codegen-units = 1
 strip = true
 
+# Debug builds stay unoptimized so they compile as fast as before; playtest with
+# `--profile play`. Trimming debug info speeds up compilation and linking.
+[profile.dev]
+opt-level = 0
+debug = 1
+
+# Tests are compile-bound; skip most debug info and optimization.
+[profile.test]
+opt-level = 0
+debug = 1
+
+# Fast local builds with release-like speed: no fat LTO, parallel codegen units,
+# and incremental recompilation. Shipping still uses `release`.
+[profile.play]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+debug = 1
+strip = false
+incremental = true
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2.130"
 js-sys = "0.3"

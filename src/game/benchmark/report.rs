@@ -1,6 +1,7 @@
 //! Collect frame submissions and summarize them after the workload ends.
 
 use super::*;
+use crate::{VERSION, VERSION_LABEL};
 use std::fmt::Write as _;
 
 type Grid = (usize, usize);
@@ -276,7 +277,7 @@ impl Report {
 
     pub(crate) fn filename(&self) -> String {
         format!(
-            "termigate-td-benchmark-v{PROJECT_VERSION}-{}-{}.txt",
+            "termigate-td-benchmark-{VERSION_LABEL}-{}-{}.txt",
             self.preset.name.to_ascii_lowercase(),
             self.started_unix.as_millis()
         )
@@ -284,7 +285,7 @@ impl Report {
 
     pub(crate) fn text(&self, environment: &str, extra_warnings: &str) -> String {
         let mut out = format!(
-            "TERMIGATE TD | BENCHMARK REPORT\n\nProject version: {PROJECT_VERSION}\nBenchmark revision: {BENCHMARK_REVISION}\nReport format: 2\nWorkload: {}\nStatus: Completed\nStarted at (Unix UTC seconds): {:.3}\nMeasurement window: {} s\nDeadline checked at: {:.3} s\n\nRUN CONFIGURATION\nTerminal grid (columns x rows): {}\nRestarts after grid changes: {}\nFrame limit: {}\n{}\n",
+            "TERMIGATE TD | BENCHMARK REPORT\n\nProject version: {VERSION}\nBenchmark revision: {BENCHMARK_REVISION}\nReport format: 2\nWorkload: {}\nStatus: Completed\nStarted at (Unix UTC seconds): {:.3}\nMeasurement window: {} s\nDeadline checked at: {:.3} s\n\nRUN CONFIGURATION\nTerminal grid (columns x rows): {}\nRestarts after grid changes: {}\nFrame limit: {}\n{}\n",
             self.preset.name, self.started_unix.as_secs_f64(), self.duration.as_secs(),
             self.finished_after.as_secs_f64(), self.grid(), self.restarts, self.frame_limit(), environment
         );
@@ -575,7 +576,7 @@ impl Report {
             layout.row + 2,
             layout.inner_x,
             layout.inner_w,
-            &format!("v{PROJECT_VERSION}  ·  revision {BENCHMARK_REVISION}"),
+            &format!("{VERSION_LABEL}  ·  revision {BENCHMARK_REVISION}"),
             UI_LOCKED,
             UI_PANEL,
         );
@@ -818,7 +819,7 @@ impl Report {
                 y,
                 layout.inner_x,
                 layout.inner_right,
-                &format!("v{PROJECT_VERSION} · r{BENCHMARK_REVISION}"),
+                &format!("{VERSION_LABEL} · r{BENCHMARK_REVISION}"),
                 UI_LOCKED,
                 UI_PANEL,
             );
@@ -980,7 +981,7 @@ mod tests {
         assert_eq!(report.phases[1].stats.gaps.samples, 0);
         assert_eq!(report.phases[2].stats.frames, 0);
         let text = report.text("Platform: test", "");
-        assert!(text.contains(&format!("Project version: {PROJECT_VERSION}")));
+        assert!(text.contains(&format!("Project version: {VERSION}")));
         assert!(text.contains("Restarts after grid changes: 1"));
         assert!(text.contains("The benchmark restarted because the terminal grid changed."));
         assert!(text.contains("Submissions outside the measurement window: 1"));

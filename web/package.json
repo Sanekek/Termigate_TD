@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bash build-wasm.sh && vite",
+    "dev": "TERMIGATE_FAST_WASM=1 bash build-wasm.sh && vite",
     "build": "bash build-wasm.sh && vite build",
     "smoke": "node smoke.mjs"
   },
