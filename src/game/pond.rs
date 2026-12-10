@@ -9,7 +9,15 @@ pub(super) const WATER_COLORS: [u32; 7] = [
     0x214b57, 0x285b66, 0x306d77, 0x367e86, 0x3e8790, 0x49949d, 0x60a9ad,
 ];
 pub(super) const SAND_COLORS: [u32; 3] = [0x69563e, 0x8d7452, 0xa99065];
-pub(super) const PAD_COLORS: [u32; 3] = [0x4c7953, 0x89a85f, 0xbecb7e];
+// Swatches 1–3 shade the leaf, 4–5 shade the petals, and 6 is pollen.
+pub(super) const PAD_COLORS: [u32; 6] =
+    [0x304f40, 0x4a7053, 0x708961, 0x915e76, 0xb998a4, 0xb89a60];
+pub(super) const LILY_PADS: [[&[u8; 9]; 4]; 4] = [
+    [b"..33222..", b"232222221", b"22221....", b".112221.."],
+    [b"..33222..", b"....23221", b".22222221", b"...1111.."],
+    [b".332..22.", b"3222.2221", b"222212221", b"..11111.."],
+    [b"..5.5....", b".2456422.", b"322442221", b".111..11."],
+];
 
 const FIRST_SAND: u8 = WATER_COLORS.len() as u8;
 pub(super) const SURFACE_COLORS: [u32; WATER_COLORS.len() + SAND_COLORS.len()] = {

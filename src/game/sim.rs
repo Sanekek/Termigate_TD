@@ -498,7 +498,7 @@ impl Game {
 
     // Wave schedule
 
-    fn wave_skip_reward(&self) -> i32 {
+    pub(super) fn wave_skip_reward(&self) -> i32 {
         let base = self.wave_timer.ceil().max(0.0);
         (base * (1.0 + self.campaign_bonuses.kingdom.wave_skip_gold_pct)).round() as i32
     }
@@ -518,7 +518,7 @@ impl Game {
         }
         if self.wave_spawned_all {
             if self.wave as usize >= self.waves.waves.len() {
-                self.say("Final wave - clear the field to win");
+                self.say("Final wave · Kill the remaining enemies");
                 return;
             }
             let reward = self.wave_skip_reward();
@@ -527,7 +527,12 @@ impl Game {
             } else {
                 0.0
             };
+            if let super::RunStat::WavesSkipped(n) = &mut self.run_stat {
+                *n += u32::from(self.wave_timer > 0.0);
+            }
             self.launch_next_wave(skipped);
+            self.wave_confirmation_until = self.t + 0.7;
+            self.wave_confirmation_gold = reward;
             if reward > 0 {
                 self.gold += reward;
                 self.toast.0.push_str(&format!(" (+{reward} gold)"));
@@ -539,6 +544,8 @@ impl Game {
         // This is also the Prepare phase's Ready action.
         self.first_wave_ready = true;
         self.launch_wave(0.0);
+        self.wave_confirmation_gold = 0;
+        self.wave_confirmation_until = self.t + 0.7;
     }
 
     pub(super) fn upcoming_wave(&self) -> Option<(i32, &crate::waves::Wave)> {
@@ -737,68 +744,6 @@ impl Game {
         self.save_progress();
     }
 
-    pub fn wave_status_text(&self) -> String {
-        if let Some(run) = &self.endless {
-            return if self.level_state == LevelState::Defeat {
-                self.endless_result_text().unwrap_or_default()
-            } else if self.is_preparing() {
-                "PREPARE - build your defense · E to start Endless".into()
-            } else {
-                let theme = self
-                    .waves
-                    .waves
-                    .first()
-                    .map_or("Endless", |wave| wave.name.as_str());
-                if self.wave_spawned_all {
-                    let seconds = self.wave_timer.ceil() as i32;
-                    format!("{theme} · Next in {seconds}s · {} cleared", run.cleared)
-                } else {
-                    format!("Wave {} · {theme} · {} cleared", self.wave, run.cleared)
-                }
-            };
-        }
-        let wave_count = self.waves.waves.len();
-        match self.level_state {
-            LevelState::Victory => "Victory - choose Return to keep, Next briefing, or Replay".into(),
-            LevelState::Defeat => "Defeat - click here or press r to try again".into(),
-            LevelState::Playing if self.is_preparing() => format!(
-                "PREPARE - build your defense. Click here or press e when ready (wave 1/{wave_count})"
-            ),
-            LevelState::Playing if self.wave_active => {
-                let remaining = self.wave_queue.len().saturating_sub(self.wave_queue_idx);
-                format!(
-                    "Wave {}/{} - {} left to arrive, {} on the field",
-                    self.wave,
-                    wave_count,
-                    remaining,
-                    self.enemies.len()
-                )
-            }
-            LevelState::Playing if self.wave_spawned_all => {
-                if self.wave as usize >= wave_count {
-                    return format!(
-                        "Wave {}/{} - clear the field to win ({} left)",
-                        self.wave,
-                        wave_count,
-                        self.enemies.len()
-                    );
-                }
-                let seconds = self.wave_timer.ceil() as i32;
-                format!(
-                    "Wave {}/{} - next wave in {}s - click here or press e to skip (+{} gold)",
-                    self.wave,
-                    wave_count,
-                    seconds,
-                    self.wave_skip_reward()
-                )
-            }
-            LevelState::Playing => format!(
-                "Wave {}/{} ready - click here or press e to summon",
-                self.wave, wave_count
-            ),
-        }
-    }
-
     pub(in crate::game) fn spawn_defender(&mut self, barracks: (i32, i32), slot: usize) -> bool {
         let Some((tx, ty)) = self.world.closest_path_tile(barracks) else {
             return false;
@@ -942,6 +887,9 @@ impl Game {
         self.gold -= d.cost;
         let tower = self.new_tower_for_tile(k, tile);
         self.world.towers.insert(tile, tower);
+        if let super::RunStat::TowersPlaced(n) = &mut self.run_stat {
+            *n += 1;
+        }
         if self.world.courtyard.contains(&tile) {
             self.villagers.refresh_sites(&self.world);
         }

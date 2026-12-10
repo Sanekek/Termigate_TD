@@ -1463,6 +1463,35 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         "..____..",
     ];
 
+    #[rustfmt::skip]
+    let mushroom_fly_agaric = &[
+        ".rrr.",
+        "rŵrri",
+        ".iti.",
+        "..ŵ..",
+    ];
+    #[rustfmt::skip]
+    let mushroom_inkcaps = &[
+        ".ŵs.",
+        ".šsg",
+        "ššgg",
+        "..ŵ.",
+    ];
+    #[rustfmt::skip]
+    let mushroom_chanterelles = &[
+        ".yoo.",
+        "yoobb",
+        "..t..",
+        "..ţ..",
+    ];
+    #[rustfmt::skip]
+    let mushroom_button = &[
+        ".bb.",
+        "tbbn",
+        ".nt.",
+        "..ŵ.",
+    ];
+
     let bush = &[
         "..f..f..", ".ff.ff_.", "fff'f___", "ff,_____", ".-____-.", "..-__-..",
     ];
@@ -1669,6 +1698,10 @@ fn make_sprites() -> HashMap<&'static str, Sprite> {
         make("rock3", single!(rock_standing)),
         make("rock4", single!(rock_pebbles)),
         make("rock5", single!(rock_mossy)),
+        make("mushroom_fly_agaric", single!(mushroom_fly_agaric)),
+        make("mushroom_inkcaps", single!(mushroom_inkcaps)),
+        make("mushroom_chanterelles", single!(mushroom_chanterelles)),
+        make("mushroom_button", single!(mushroom_button)),
         make("bush", single!(bush)),
         make("sheep", sheep_frames),
         make("sheep_graze", two!(sheep_graze_a, sheep_graze_b)),
@@ -2080,6 +2113,10 @@ mod tests {
             "rock3",
             "rock4",
             "rock5",
+            "mushroom_fly_agaric",
+            "mushroom_inkcaps",
+            "mushroom_chanterelles",
+            "mushroom_button",
             "bush",
             "chapel",
             "chapel_tier_2",

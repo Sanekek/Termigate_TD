@@ -2,8 +2,6 @@ use super::Game;
 use crate::data::EnemyKind::{self, *};
 use crate::waves::{Wave, WaveGroup, WaveSet};
 use crate::world::{Rng, World};
-#[cfg(not(target_arch = "wasm32"))]
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) const MAPS: [(&str, &str); 5] = [
     ("Twin Bridges", include_str!("../../levels/endless1.txt")),
@@ -167,13 +165,7 @@ impl Game {
     pub fn begin_endless(&mut self) {
         self.finish_endless();
         let previous_result = self.endless_result_text();
-        #[cfg(target_arch = "wasm32")]
-        let seed = js_sys::Date::now() as u64;
-        #[cfg(not(target_arch = "wasm32"))]
-        let seed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(1, |time| time.as_nanos() as u64);
-        let rng = Rng::new(seed);
+        let rng = Rng::from_clock();
         let map = self.endless_map;
         let (name, source) = MAPS[map];
         let world = World::from_source(source, name).expect("valid Endless map");
@@ -217,7 +209,10 @@ impl Game {
 
     pub(super) fn endless_result_text(&self) -> Option<String> {
         self.endless_result.map(|(waves, peasants)| {
-            format!("Endless · {waves} waves cleared · +{peasants} peasants")
+            format!(
+                "Endless · {waves} waves cleared · +{peasants} peasants · {}",
+                self.run_stat
+            )
         })
     }
 }

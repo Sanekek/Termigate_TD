@@ -156,16 +156,20 @@ impl Game {
             let banner = if let Some(text) = self.endless_result_text() {
                 text
             } else if let Some(result) = self.last_result.as_ref() {
+                let reward = if result.first_clear {
+                    format!("+{} peasants", result.reward)
+                } else {
+                    self.run_stat.to_string()
+                };
                 if result.campaign_complete {
                     format!(
-                        "Victory! Campaign complete  ·  +{} peasants  ·  best {} lives",
-                        result.reward, result.lives
+                        "Victory! Campaign complete  ·  {reward}  ·  best {} lives",
+                        result.lives
                     )
                 } else {
                     format!(
-                        "Last battle: Level {} cleared  ·  +{} peasants  ·  best {} lives{}",
+                        "Last battle: Level {} cleared  ·  {reward}  ·  best {} lives{}",
                         result.level + 1,
-                        result.reward,
                         result.lives,
                         if result.unlocked.is_some() {
                             "  ·  new battlefield unlocked"

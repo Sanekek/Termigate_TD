@@ -139,6 +139,38 @@ pub struct LevelResult {
     pub campaign_complete: bool,
 }
 
+/// Pick the result statistic at run start so only one counter needs tracking.
+#[derive(Clone, Copy)]
+pub(crate) enum RunStat {
+    TowersPlaced(u32),
+    UpgradesBought(u32),
+    ButtonsPressed(u32),
+    WavesSkipped(u32),
+}
+
+impl RunStat {
+    fn pick(endless: bool) -> Self {
+        match Rng::from_clock().next_range(0, if endless { 3 } else { 4 }) {
+            0 => Self::TowersPlaced(0),
+            1 => Self::UpgradesBought(0),
+            2 => Self::ButtonsPressed(0),
+            _ => Self::WavesSkipped(0),
+        }
+    }
+}
+
+impl std::fmt::Display for RunStat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (label, count) = match self {
+            Self::TowersPlaced(n) => ("Towers placed", n),
+            Self::UpgradesBought(n) => ("Upgrades bought", n),
+            Self::ButtonsPressed(n) => ("Buttons pressed", n),
+            Self::WavesSkipped(n) => ("Waves skipped", n),
+        };
+        write!(f, "{label}: {count}")
+    }
+}
+
 /// One scheduled enemy spawn, resolved to a concrete route when the wave
 /// launches so route choice is fixed for the whole group.
 #[derive(Clone, Copy, Debug)]
@@ -232,6 +264,7 @@ pub struct Game {
     pub gold: i32,
     pub lives: i32,
     pub kills: i32,
+    pub(crate) run_stat: RunStat,
     pub wave: i32,
     pub level_index: usize,
     pub waves: WaveSet,
@@ -255,6 +288,8 @@ pub struct Game {
     entrance_debris: Vec<entrance::Breakup>,
     pub wave_elapsed: f32,
     pub wave_timer: f32,
+    wave_confirmation_until: f32,
+    wave_confirmation_gold: i32,
     pub wave_queue: Vec<WaveSpawn>,
     pub wave_queue_idx: usize,
     pub toast: (String, f32),
@@ -386,6 +421,7 @@ impl Game {
             gold: 200,
             lives: BASE_LIVES,
             kills: 0,
+            run_stat: RunStat::TowersPlaced(0),
             wave: 1,
             level_index: 0,
             waves,
@@ -402,6 +438,8 @@ impl Game {
             entrance_debris: Vec::new(),
             wave_elapsed: 0.0,
             wave_timer: prep,
+            wave_confirmation_until: 0.0,
+            wave_confirmation_gold: 0,
             wave_queue: Vec::new(),
             wave_queue_idx: 0,
             toast: (String::new(), 0.0),
@@ -592,6 +630,7 @@ impl Game {
         self.waves = waves;
         self.gold = 200;
         self.kills = 0;
+        self.run_stat = RunStat::pick(self.endless.is_some());
         self.wave = 1;
         self.result_focus = 0;
         self.level_state = LevelState::Playing;
@@ -604,6 +643,8 @@ impl Game {
         self.entrance_debris.clear();
         self.wave_elapsed = 0.0;
         self.wave_timer = self.waves.prep;
+        self.wave_confirmation_until = 0.0;
+        self.wave_confirmation_gold = 0;
         self.wave_queue.clear();
         self.wave_queue_idx = 0;
         self.enemies.clear();

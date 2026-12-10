@@ -265,6 +265,19 @@ pub fn handle_event(game: &mut Game, ev: &Event) -> bool {
         }
         return true;
     }
+    if let crate::game::RunStat::ButtonsPressed(n) = &mut game.run_stat {
+        let pressed = match ev {
+            Event::Key(_) => true,
+            Event::Mouse { btn, press, .. } => *press && btn & (32 | 64) == 0 && btn & 3 != 3,
+        };
+        if pressed
+            && game.run_started
+            && game.scene == Scene::Battle
+            && game.level_state == crate::game::LevelState::Playing
+        {
+            *n = n.saturating_add(1);
+        }
+    }
     match ev {
         Event::Key(key) => handle_key(game, key),
         Event::Mouse {
@@ -342,14 +355,12 @@ fn handle_key(game: &mut Game, key: &str) -> bool {
     if game.scene == Scene::Battle && game.level_state != crate::game::LevelState::Playing {
         use crate::game::ResultAction;
         match key {
-            "up" | "backtab" => game.move_result_focus(-1),
-            "down" | "tab" => game.move_result_focus(1),
+            "up" => game.move_result_focus(-1),
+            "down" => game.move_result_focus(1),
             "enter" | "space" => game.result_action(game.result_actions()[game.result_focus].0),
-            "m" | "M" => game.result_action(ResultAction::WarMap),
             "n" | "N" if game.level_state == crate::game::LevelState::Victory => {
                 game.result_action(ResultAction::WarMap)
             }
-            "r" | "R" => game.result_action(ResultAction::Replay),
             _ => {}
         }
         return true;
@@ -767,13 +778,7 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
         }
         if game.wave_button_rect().contains(cell_col, cell_row) {
             game.close_tower_menu();
-            if game.level_state == crate::game::LevelState::Playing {
-                game.start_next_wave();
-            } else if game.level_state == crate::game::LevelState::Victory {
-                game.open_kingdom();
-            } else {
-                game.restart_level();
-            }
+            game.start_next_wave();
             return true;
         }
     }

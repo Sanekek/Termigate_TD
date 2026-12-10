@@ -395,6 +395,9 @@ impl Game {
         self.gold -= cost;
         if let Some(tower) = self.world.towers.get_mut(&tile) {
             tower.level += 1;
+            if let super::RunStat::UpgradesBought(n) = &mut self.run_stat {
+                *n += 1;
+            }
             let reinforce = tower.reinforce_time();
             for cd in &mut tower.reinforce_cds {
                 *cd = (*cd).min(reinforce);

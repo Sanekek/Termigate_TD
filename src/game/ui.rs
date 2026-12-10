@@ -7,7 +7,7 @@ use crate::data::*;
 use crate::gfx::*;
 use crate::levels::LEVELS;
 
-use super::{CellRect, Game};
+use super::{CellRect, Game, LevelState};
 
 pub(super) const HUD_TITLE: &str = " TERMIGATE_TD ";
 const MENU_ICON: &str = "[menu]";
@@ -37,6 +37,16 @@ pub(super) fn fit_panel_text(text: &str, width: usize) -> String {
     fitted
 }
 
+fn shortcut_width(shortcuts: &[(&str, &str)], gap: usize) -> usize {
+    shortcuts
+        .iter()
+        .map(|(cap, label)| {
+            cap.chars().count() + label.chars().count() + usize::from(!label.is_empty())
+        })
+        .sum::<usize>()
+        + gap * shortcuts.len().saturating_sub(1)
+}
+
 pub(super) fn draw_panel_shortcuts(
     fb: &mut Screen,
     row: usize,
@@ -45,14 +55,7 @@ pub(super) fn draw_panel_shortcuts(
     separator: &str,
 ) -> usize {
     let gap = separator.chars().count();
-    let padded_width = shortcuts
-        .iter()
-        .map(|(cap, label)| {
-            cap.chars().count() + label.chars().count() + usize::from(!label.is_empty())
-        })
-        .sum::<usize>()
-        + gap * shortcuts.len().saturating_sub(1);
-    let padded = padded_width <= cols.len();
+    let padded = shortcut_width(shortcuts, gap) <= cols.len();
     let mut end = cols.start;
     for (index, &(cap, label)) in shortcuts.iter().enumerate() {
         let col = end + gap * usize::from(index > 0);
@@ -205,29 +208,115 @@ impl Game {
         rects
     }
 
-    fn wave_bar_text(&self) -> String {
-        let status = self.wave_status_text();
-        if self.is_preparing() && status.chars().count() + 1 > self.viewport_cols {
-            "PREPARE · Click or press E to start".into()
-        } else {
-            status
+    fn wave_prompt(&self) -> Option<(String, String)> {
+        if self.level_state != LevelState::Playing || self.wave_active {
+            return None;
+        }
+        let count = self.waves.waves.len();
+        if self.endless.is_some() {
+            return self
+                .is_preparing()
+                .then(|| ("Start Endless".into(), String::new()));
+        }
+        if self.wave_spawned_all {
+            if self.wave as usize >= count {
+                return None;
+            }
+            let seconds = self.wave_timer.ceil() as i32;
+            return Some((
+                format!("Send wave {} early · {seconds}s", self.wave + 1),
+                format!("  +{} gold", self.wave_skip_reward()),
+            ));
+        }
+        Some((format!("Start wave {}/{count}", self.wave), String::new()))
+    }
+
+    fn wave_prompt_rect(&self, label: &str, reward: &str) -> CellRect {
+        CellRect {
+            x0: 1,
+            y0: 1,
+            x1: (5 + label.chars().count() + reward.len()).min(self.viewport_cols),
+            y1: 2,
         }
     }
 
     pub fn wave_button_rect(&self) -> CellRect {
-        let clickable = self.endless.is_none()
-            || self.level_state != super::LevelState::Playing
-            || self.is_preparing();
-        let x1 = if clickable {
-            (1 + self.wave_bar_text().chars().count()).min(self.viewport_cols)
-        } else {
-            1
-        };
-        CellRect {
-            x0: 1,
-            y0: 1,
-            x1,
-            y1: 2,
+        self.wave_prompt().map_or(
+            CellRect {
+                x0: 1,
+                y0: 1,
+                x1: 1,
+                y1: 2,
+            },
+            |(label, reward)| self.wave_prompt_rect(&label, &reward),
+        )
+    }
+
+    pub(super) fn draw_wave_bar(&self, fb: &mut Screen) {
+        if let Some((label, reward)) = self.wave_prompt() {
+            let rect = self.wave_prompt_rect(&label, &reward);
+            let hovered = self.pointer_cell.is_some_and(|(x, y)| rect.contains(x, y))
+                && !self.menu_open()
+                && !self.tutorial_active();
+            let bg = if hovered { UI_SELECT } else { UI_BG };
+            if hovered {
+                fb.text_bold(1, 1, " E ", UI_BG, UI_CYAN);
+            } else {
+                draw_keycap(fb, 1, 1, " E ");
+            }
+            fb.text(1, 4, " ", UI_FG, bg);
+            fb.text(1, 5, &label, UI_FG, bg);
+            fb.text_bold(1, 5 + label.chars().count(), &reward, UI_GOLD, bg);
+            return;
+        }
+        if self.level_state == LevelState::Playing && self.t < self.wave_confirmation_until {
+            fb.text_bold(1, 1, " ✓ ", UI_BG, UI_GREEN);
+            let label = format!(" Wave {} started", self.wave);
+            fb.text(1, 4, &label, UI_GREEN, UI_PANEL);
+            if self.wave_confirmation_gold > 0 {
+                let reward = format!("  +{} gold", self.wave_confirmation_gold);
+                fb.text_bold(1, 4 + label.len(), &reward, UI_GOLD, UI_PANEL);
+            }
+            return;
+        }
+        fb.text(1, 1, &self.wave_status_text(), UI_CYAN, UI_BG);
+    }
+
+    pub(super) fn wave_status_text(&self) -> String {
+        if let Some(run) = &self.endless {
+            if self.level_state == LevelState::Defeat {
+                return self.endless_result_text().unwrap_or_default();
+            }
+            let theme = self
+                .waves
+                .waves
+                .first()
+                .map_or("Endless", |wave| wave.name.as_str());
+            return if self.wave_spawned_all {
+                let seconds = self.wave_timer.ceil() as i32;
+                format!("{theme} · Next in {seconds}s · {} cleared", run.cleared)
+            } else {
+                format!("Wave {} · {theme} · {} cleared", self.wave, run.cleared)
+            };
+        }
+        let count = self.waves.waves.len();
+        let enemies = self.enemies.len();
+        match self.level_state {
+            LevelState::Victory => {
+                "Victory - choose Return to keep, Next briefing, or Replay".into()
+            }
+            LevelState::Defeat => "Defeat · Choose an action".into(),
+            LevelState::Playing if self.wave_active => {
+                let remaining = self.wave_queue.len().saturating_sub(self.wave_queue_idx);
+                format!(
+                    "Wave {}/{count} · {remaining} left to arrive · {enemies} on the field",
+                    self.wave
+                )
+            }
+            LevelState::Playing => format!(
+                "Wave {}/{count} · Kill the remaining enemies ({enemies} left)",
+                self.wave
+            ),
         }
     }
 
@@ -405,7 +494,7 @@ impl Game {
         let r_bot = fb.rows - 2;
         fb.hud_group(Some(HudCorner::TopLeft), |fb| {
             self.draw_battle_stats(fb);
-            fb.text(1, 1, &self.wave_bar_text(), UI_CYAN, UI_BG);
+            self.draw_wave_bar(fb);
             let boss = self.enemies.iter().find(|e| e.alive && e.kind.is_boss());
             if let Some(boss) = boss {
                 let filled = ((boss.hp.max(0.0) / boss.maxhp.max(1.0)) * 20.0).round() as usize;
@@ -480,6 +569,13 @@ impl Game {
                 push_styled(&mut cells, "Not enough gold! Need ", UI_RED);
                 push_styled_bold(&mut cells, short, UI_GOLD);
                 push_styled(&mut cells, " more.", UI_RED);
+            } else if let Some((wave, reward)) =
+                self.toast.0.split_once(" (+").filter(|(wave, reward)| {
+                    wave.starts_with("Wave ") && reward.ends_with(" gold)")
+                })
+            {
+                push_styled(&mut cells, wave, UI_FG);
+                push_styled_bold(&mut cells, &format!(" (+{reward}"), UI_GOLD);
             } else {
                 push_styled(&mut cells, &self.toast.0, UI_RED);
             }
@@ -637,10 +733,32 @@ impl Game {
         }
     }
 
+    fn result_has_stat(&self) -> bool {
+        match self.level_state {
+            LevelState::Victory => self.last_result.as_ref().is_some_and(|r| !r.first_clear),
+            LevelState::Defeat => self.endless_result.is_some(),
+            LevelState::Playing => false,
+        }
+    }
+
+    fn result_summary_rows(&self) -> usize {
+        // A replay normally fits its stat on the spare milestone row.
+        let has_milestone = self
+            .last_result
+            .as_ref()
+            .is_some_and(|r| r.campaign_complete);
+        4 + usize::from(self.result_has_stat() && (self.endless.is_some() || has_milestone))
+    }
+
+    fn result_header_rows(&self) -> usize {
+        let spacer = self.level_state == LevelState::Victory && self.viewport_rows >= 15;
+        self.result_summary_rows() + usize::from(spacer)
+    }
+
     fn result_panel_rect(&self) -> CellRect {
-        let width = self.viewport_cols.saturating_sub(4).min(62).max(20);
+        let width = self.viewport_cols.saturating_sub(4).clamp(20, 48);
         let actions = self.result_actions().len();
-        let height = (7 + actions)
+        let height = (self.result_header_rows() + 3 + actions)
             .min(self.viewport_rows.saturating_sub(2))
             .max(4);
         let x0 = self.viewport_cols.saturating_sub(width) / 2;
@@ -669,7 +787,7 @@ impl Game {
             .into_iter()
             .enumerate()
             .map(|(index, (action, _))| {
-                let y = panel.y0 + 4 + index;
+                let y = panel.y0 + self.result_header_rows() + index;
                 (
                     action,
                     CellRect {
@@ -686,7 +804,10 @@ impl Game {
     /// Page containing the focused action between the summary and footer.
     fn result_visible_actions(&self) -> Vec<(ResultAction, String)> {
         let panel = self.result_panel_rect();
-        let capacity = panel.y1.saturating_sub(2).saturating_sub(panel.y0 + 4);
+        let capacity = panel
+            .y1
+            .saturating_sub(2)
+            .saturating_sub(panel.y0 + self.result_header_rows());
         let actions = self.result_actions();
         let start = if capacity >= actions.len() {
             0
@@ -771,6 +892,8 @@ impl Game {
             super::LevelState::Playing => return,
         };
 
+        let defeat = self.level_state == LevelState::Defeat;
+        let edge = mix_colors(UI_PANEL, color, 0.35);
         for pixel in &mut fb.cur {
             *pixel = (*pixel >> 1) & 0x7f7f7f;
         }
@@ -790,7 +913,7 @@ impl Game {
             (panel.y0 * 2) as i32,
             panel.x1 as i32,
             (panel.y1 * 2) as i32,
-            color,
+            edge,
             clip,
         );
         // The panel is modal: hide battlefield text underneath it.
@@ -806,20 +929,15 @@ impl Game {
                     .saturating_sub(text.chars().count())
                     / 2
         };
-        fb.text(
-            panel.y0,
-            centered(&Self::fit_result(title, inner)),
-            &Self::fit_result(title, inner),
-            color,
-            UI_PANEL,
-        );
+        let heading = Self::fit_result(&format!(" {title} "), inner);
+        fb.text_bold(panel.y0, centered(&heading), &heading, color, UI_PANEL);
 
         let name = LEVELS
             .get(self.level_index)
             .map_or("Unknown", |def| def.name);
         let subtitle = match self.level_state {
             super::LevelState::Victory => {
-                format!("Level {} - {name} cleared", self.level_index + 1)
+                format!("Level {} · {name}", self.level_index + 1)
             }
             _ if self.endless.is_some() => super::endless::MAPS[self.endless.as_ref().unwrap().map]
                 .0
@@ -838,34 +956,57 @@ impl Game {
         let detail = match (self.level_state, self.last_result.as_ref()) {
             (super::LevelState::Victory, Some(result)) => {
                 let milestone = if result.campaign_complete {
-                    "Campaign complete"
-                } else if result.unlocked.is_some() {
-                    "New battlefield unlocked"
+                    "Campaign complete".to_string()
+                } else if let Some(next) = result.unlocked {
+                    format!("Unlocked · {}", LEVELS[next].name)
                 } else {
-                    ""
+                    String::new()
                 };
+                let milestone = Self::fit_result(&milestone, inner);
                 fb.text(
                     panel.y0 + 3,
-                    left,
-                    &Self::fit_result(milestone, inner),
+                    centered(&milestone),
+                    &milestone,
                     UI_GOLD,
                     UI_PANEL,
                 );
-                format!(
-                    "{} lives remaining · +{} peasants",
-                    result.lives, result.reward
-                )
+
+                let lives = format!("{} lives remaining", result.lives);
+                let reward = if result.first_clear {
+                    format!("  +{} peasants", result.reward)
+                } else {
+                    String::new()
+                };
+                let start = left + inner.saturating_sub(lives.len() + reward.len()) / 2;
+                fb.text(panel.y0 + 2, start, &lives, UI_GREEN, UI_PANEL);
+                fb.text_bold(
+                    panel.y0 + 2,
+                    start + lives.len(),
+                    &reward,
+                    UI_GOLD,
+                    UI_PANEL,
+                );
+                String::new()
             }
             (super::LevelState::Defeat, _) => match (self.endless.as_ref(), self.endless_result) {
                 (Some(_), Some((waves, payout))) => {
-                    fb.text(
+                    let payout = format!(
+                        "+{payout} {}",
+                        if payout == 1 { "peasant" } else { "peasants" }
+                    );
+                    let slain = format!("Enemies slain  {}", self.kills);
+                    let slain = if payout.len() + 1 + slain.len() > inner {
+                        format!("Slain {}", self.kills)
+                    } else {
+                        slain
+                    };
+                    let payout = Self::fit_result(&payout, inner.saturating_sub(slain.len() + 1));
+                    fb.text(panel.y0 + 3, left, &payout, UI_CYAN, UI_PANEL);
+                    fb.text_bold(
                         panel.y0 + 3,
-                        left,
-                        &format!(
-                            "+{payout} {}",
-                            if payout == 1 { "peasant" } else { "peasants" }
-                        ),
-                        UI_CYAN,
+                        left + inner.saturating_sub(slain.len()),
+                        &slain,
+                        UI_FG,
                         UI_PANEL,
                     );
                     match waves {
@@ -874,7 +1015,21 @@ impl Game {
                         _ => format!("{waves} waves cleared"),
                     }
                 }
-                _ => format!("Reached wave {}", self.wave),
+                _ => {
+                    let wave = format!("Wave {}/{}", self.wave, self.waves.waves.len());
+                    let slain = format!("Enemies slain  {}", self.kills);
+                    let slain = if wave.len() + 3 + slain.len() > inner {
+                        format!("Slain {}", self.kills)
+                    } else {
+                        slain
+                    };
+                    let start = left + inner.saturating_sub(wave.len() + 3 + slain.len()) / 2;
+                    let row = panel.y0 + 2;
+                    fb.text_bold(row, start, &wave, UI_CYAN, UI_PANEL);
+                    fb.text(row, start + wave.len() + 1, "│", edge, UI_PANEL);
+                    fb.text_bold(row, start + wave.len() + 3, &slain, UI_FG, UI_PANEL);
+                    String::new()
+                }
             },
             _ => String::new(),
         };
@@ -887,6 +1042,16 @@ impl Game {
                 UI_PANEL,
             );
         }
+        if self.result_has_stat() {
+            let stat = Self::fit_result(&self.run_stat.to_string(), inner);
+            fb.text(
+                panel.y0 + self.result_summary_rows() - 1,
+                if defeat { left } else { centered(&stat) },
+                &stat,
+                UI_FG,
+                UI_PANEL,
+            );
+        }
         for ((action, rect), (_, label)) in self
             .result_action_rects()
             .into_iter()
@@ -895,35 +1060,29 @@ impl Game {
             let row = rect.y0;
             let width = inner.saturating_sub(2);
             let focused = self.result_actions()[self.result_focus].0 == action;
-            let marker = if focused { "> " } else { "  " };
-            let label = match action {
-                ResultAction::Replay => format!("{label} [R]"),
-                ResultAction::WarMap => format!("{label} [M]"),
-                _ => label,
-            };
-            let text = format!("{marker}{:<width$}", Self::fit_result(&label, width));
-            let (fg, bg) = if focused {
-                (UI_BG, color)
+            let label = Self::fit_result(&label, width);
+            let text = format!("  {label:<width$}");
+            if focused {
+                let bg = mix_colors(UI_PANEL, color, 0.18);
+                fb.text_bold(row, left, &text, UI_FG, bg);
+                fb.text_bold(row, left, "▌", color, bg);
             } else {
-                (UI_FG, 0x281e30)
-            };
-            fb.text(row, left, &text, fg, bg);
+                fb.text(row, left, &text, UI_DIM, UI_PANEL);
+            }
         }
 
-        let hint = if self.result_visible_actions().len() < self.result_actions().len() {
-            "‹ Previous      Next ›"
+        let row = panel.y1.saturating_sub(2);
+        if row <= panel.y0 {
+            return;
+        }
+        if self.result_visible_actions().len() < self.result_actions().len() {
+            let hint = Self::fit_result("‹ Previous      Next ›", inner);
+            fb.text(row, centered(&hint), &hint, UI_DIM, UI_PANEL);
         } else {
-            "↑/↓ or Tab to select · Enter to choose"
-        };
-        let hint_row = panel.y1.saturating_sub(2);
-        if hint_row > panel.y0 {
-            fb.text(
-                hint_row,
-                centered(&Self::fit_result(hint, inner)),
-                &Self::fit_result(hint, inner),
-                UI_DIM,
-                UI_PANEL,
-            );
+            let shortcuts = [(" ↑/↓ ", "Navigate"), (" Enter ", "Select")];
+            let width = shortcut_width(&shortcuts, 2);
+            let start = left + inner.saturating_sub(width) / 2;
+            draw_panel_shortcuts(fb, row, start..left + inner, &shortcuts, "  ");
         }
     }
 }

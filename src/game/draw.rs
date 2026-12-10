@@ -11,8 +11,8 @@ use super::entities::*;
 use super::fx::*;
 use super::hub::{MoteLayer, Wanderer};
 use super::pond::{
-    color_value, BreezeRipples, LapFrame, PAD_COLORS, POND_PADDING, POND_PIXEL, RIPPLE_PERIOD,
-    RIPPLE_TICKS, SURFACE_COLORS, WATER_COLORS, WATER_HZ,
+    color_value, BreezeRipples, LapFrame, LILY_PADS, PAD_COLORS, POND_PADDING, POND_PIXEL,
+    RIPPLE_PERIOD, RIPPLE_TICKS, SURFACE_COLORS, WATER_COLORS, WATER_HZ,
 };
 use super::{Game, Scene};
 
@@ -1327,26 +1327,31 @@ impl Game {
                 _ => 0,
             }
         };
-        let t = tick as f32 / 12.0;
-        let [pad, pad_tip, blossom] = PAD_COLORS.map(pond_color);
+        // One gentle loop in ten seconds, staggered by each pad's seed.
+        const PAD_DRIFT: [(i32, i32); 8] = [
+            (0, 0),
+            (1, 0),
+            (1, 0),
+            (1, -1),
+            (0, -1),
+            (-1, -1),
+            (-1, 0),
+            (-1, 0),
+        ];
+        let pad_palette = PAD_COLORS.map(pond_color);
         for &(map_x, map_y, seed) in &art.pads {
-            let x = self.ox + map_x;
-            let y = self.oy + map_y;
-            for (dx, dy) in [
-                (-2, 0),
-                (-1, -1),
-                (0, -1),
-                (1, -1),
-                (2, 0),
-                (1, 1),
-                (0, 1),
-                (-1, 1),
-            ] {
-                put(fb, x + dx, y + dy, pad, clip);
-            }
-            put(fb, x + 1, y, pad_tip, clip);
-            if (t * 0.35 + seed as f32).sin() > 0.35 {
-                put(fb, x + 3, y - 1, blossom, clip);
+            let texture = &LILY_PADS[seed as usize % LILY_PADS.len()];
+            let phase = water_tick.wrapping_add(seed) / 10;
+            let (drift_x, drift_y) = PAD_DRIFT[phase as usize % PAD_DRIFT.len()];
+            let left = self.ox + map_x + drift_x - texture[0].len() as i32 / 2;
+            let top = self.oy + map_y + drift_y - texture.len() as i32 / 2;
+            for (dy, row) in texture.iter().enumerate() {
+                for (dx, &swatch) in row.iter().enumerate() {
+                    if swatch != b'.' {
+                        let color = pad_palette[(swatch - b'1') as usize];
+                        put(fb, left + dx as i32, top + dy as i32, color, clip);
+                    }
+                }
             }
         }
 

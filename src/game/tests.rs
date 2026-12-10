@@ -1585,10 +1585,31 @@ fn keyboard_and_wave_bar_skips_pay_one_gold_per_spare_second() {
         assert!((game.wave_timer - 12.5).abs() < 1e-3);
         let gold = game.gold;
 
+        let mut screen = Screen::new(128, 43);
+        let button = game.wave_button_rect();
+        game.draw_wave_bar(&mut screen);
+        let idle = screen.tx[&(1, 2)].clone();
+        assert_eq!(idle.ch, 'E');
+        assert!(idle.bold);
+        game.pointer_cell = Some((button.x1 - 1, 1));
+        game.draw_wave_bar(&mut screen);
+        assert_ne!(screen.tx[&(1, 2)].bg, idle.bg);
+        assert_eq!(screen.tx[&(1, button.x1 - 1)].fg, UI_GOLD);
         handle_event(&mut game, &event);
         assert_eq!(game.wave, 2);
         assert!(game.wave_active);
         assert_eq!(game.gold, gold + 13);
+        game.draw_wave_bar(&mut screen);
+        assert_eq!(screen.tx[&(1, 2)].ch, '✓');
+        let reward_col = 4 + " Wave 2 started  ".len();
+        for (offset, ch) in "+13 gold".chars().enumerate() {
+            let cell = &screen.tx[&(1, reward_col + offset)];
+            assert_eq!((cell.ch, cell.fg), (ch, UI_GOLD));
+        }
+        assert!(!game.wave_button_rect().contains(1, 1));
+        game.t += 1.0;
+        game.draw_wave_bar(&mut screen);
+        assert_eq!(screen.tx[&(1, 1)].ch, 'W');
     }
 }
 
@@ -1620,12 +1641,16 @@ fn reliquary_increases_the_displayed_and_paid_wave_skip_reward() {
         game.update_waves(game.wave_queue.last().unwrap().at);
         game.update_waves(7.5);
 
-        let status = game.wave_status_text();
-        assert!(status.contains("next wave in 13s"), "{status}");
-        assert!(
-            status.contains(&format!("+{expected_reward} gold")),
-            "{status}"
-        );
+        let mut screen = Screen::new(128, 43);
+        game.draw_wave_bar(&mut screen);
+        let rect = game.wave_button_rect();
+        let status: String = (rect.x0..rect.x1).map(|x| screen.tx[&(1, x)].ch).collect();
+        assert!(status.contains("Send wave 2 early · 13s"), "{status}");
+        let reward = format!("+{expected_reward} gold");
+        assert!(status.ends_with(&reward), "{status}");
+        for x in rect.x1 - reward.len()..rect.x1 {
+            assert_eq!(screen.tx[&(1, x)].fg, UI_GOLD);
+        }
 
         game.start_next_wave();
         assert_eq!(game.wave, 2);
@@ -1746,6 +1771,20 @@ fn replay_victory_updates_best_lives_without_paying_peasants() {
     game.campaign.record_best_lives(0, 1);
     game.campaign.currency = 15;
     game.begin_run(0);
+    game.run_stat = super::RunStat::ButtonsPressed(0);
+    use crate::input::{handle_event, Event};
+    handle_event(&mut game, &Event::Key("right".into()));
+    for (btn, press) in [(35, true), (64, true), (0, false), (0, true)] {
+        handle_event(
+            &mut game,
+            &Event::Mouse {
+                btn,
+                press,
+                col: 1,
+                row: 1,
+            },
+        );
+    }
     game.wave = game.waves.waves.len() as i32;
     game.start_next_wave();
     game.update_waves(120.0);
@@ -1755,6 +1794,20 @@ fn replay_victory_updates_best_lives_without_paying_peasants() {
     assert_eq!(game.campaign.currency, 15);
     assert_eq!(i32::from(game.campaign.best_lives(0)), game.lives);
     assert_eq!(game.last_result.as_ref().unwrap().reward, 0);
+    let mut screen = Screen::new(80, 24);
+    game.draw_level_banner(&mut screen);
+    assert!(screen_contains_text(&screen, "Buttons pressed: 2"));
+    assert!(!screen_contains_text(&screen, "+0 peasants"));
+
+    handle_event(&mut game, &Event::Key("enter".into()));
+    assert_eq!(game.scene, Scene::Hub);
+    let mut hub = Screen::new(80, 24);
+    game.draw_kingdom_ui(&mut hub);
+    assert!(screen_contains_text(
+        &hub,
+        "Last battle: Level 1 cleared  ·  Buttons pressed: 2"
+    ));
+    assert!(!screen_contains_text(&hub, "+0 peasants"));
 }
 
 #[test]
@@ -5473,9 +5526,13 @@ fn defeat_and_endless_reports_show_the_run_outcome() {
         let mut screen = Screen::new(cols, rows);
         game.begin_run(0);
         game.level_state = LevelState::Defeat;
+        game.kills = 37;
         game.draw_level_banner(&mut screen);
+        assert!(screen_contains_text(&screen, "Enemies slain  37"));
         assert!(screen_contains_text(&screen, "Defenses breached"));
         game.begin_endless();
+        assert!(!matches!(game.run_stat, super::RunStat::WavesSkipped(_)));
+        let stat = game.run_stat.to_string();
         game.level_state = LevelState::Defeat;
         for (waves, summary) in [
             (0, "Expedition ended on wave 1"),
@@ -5485,7 +5542,9 @@ fn defeat_and_endless_reports_show_the_run_outcome() {
             game.endless_result = Some((waves, waves));
             game.draw_level_banner(&mut screen);
             assert!(screen_contains_text(&screen, "Endless expedition complete"));
+            assert!(screen_contains_text(&screen, &stat));
             assert!(screen_contains_text(&screen, summary));
+            assert!(screen_contains_text(&screen, "Enemies slain  0"));
         }
     }
 }

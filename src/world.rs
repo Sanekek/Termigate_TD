@@ -788,6 +788,16 @@ impl Rng {
     pub fn new(seed: u64) -> Self {
         Self(seed)
     }
+    pub(crate) fn from_clock() -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let seed = js_sys::Date::now() as u64;
+        #[cfg(not(target_arch = "wasm32"))]
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |time| time.as_nanos() as u64);
+        Self::new(seed)
+    }
+
     pub fn next_u32(&mut self) -> u32 {
         self.0 = self
             .0

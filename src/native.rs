@@ -311,8 +311,7 @@ pub fn main() {
                 println!("then press Enter on a built tower to open its menu.");
                 println!("E starts the first wave or calls the next Campaign wave.");
                 println!("n switches day/night, p pauses, and Tab cycles through views.");
-                println!("On results, Up/Down or Tab select, Enter confirms, M opens the War Map,");
-                println!("and R replays the level.");
+                println!("On results, Up/Down navigate and Enter selects the highlighted action.");
                 println!("Q opens the quit confirmation. Ctrl+C exits immediately.");
                 println!(
                     "Benchmark (battle or courtyard menu) measures rendering with BattleBench or"
