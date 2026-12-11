@@ -317,6 +317,7 @@ pub struct Game {
     pub(crate) benchmark_report: Option<benchmark::Report>,
     pub(crate) menu: Option<menu::MenuState>,
     menu_before_quit: Option<menu::MenuState>,
+    last_saved_at: Option<u64>,
     pub(crate) save_menu: save_menu::SaveMenu,
     pub(crate) tower_menu: Option<tower_menu::TowerMenuState>,
     pub(crate) hub_upgrade_menu: Option<hub::HubUpgradeMenuState>,
@@ -463,6 +464,7 @@ impl Game {
             benchmark_report: None,
             menu: None,
             menu_before_quit: None,
+            last_saved_at: None,
             save_menu: Default::default(),
             tower_menu: None,
             hub_upgrade_menu: None,
@@ -547,6 +549,7 @@ impl Game {
             return;
         }
         // Settings are player preferences, so they survive a level restart.
+        let last_saved_at = self.last_saved_at;
         let tutorial_seen = self.tutorial_seen;
         let night = self.night;
         let show_enemy_hp = self.show_enemy_hp;
@@ -560,6 +563,7 @@ impl Game {
         let rows = self.viewport_rows;
         let discoveries = std::mem::take(&mut self.discoveries);
         *self = Game::new(cols, rows);
+        self.last_saved_at = last_saved_at;
         self.discoveries = discoveries;
         self.tutorial_seen = tutorial_seen;
         self.night = night;
@@ -804,7 +808,7 @@ impl Game {
     /// Persist campaign progress and player preferences. Failures never stop
     /// the game; the browser build records them so the web frontend can warn
     /// that progress is only held in memory.
-    pub fn save_progress(&self) {
+    pub fn save_progress(&mut self) {
         // Unit tests exercise `save` directly and must never touch the real
         // player save. Set TERMIGATE_TD_SAVE to opt a test into persistence.
         #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -813,11 +817,15 @@ impl Game {
                 return;
             }
         }
-        crate::save::save(&self.saved_progress());
+        let mut progress = self.saved_progress();
+        if crate::save::persist(&mut progress).is_ok() {
+            self.last_saved_at = progress.saved_at;
+        }
     }
 
     pub(crate) fn saved_progress(&self) -> crate::save::SavedProgress {
         crate::save::SavedProgress {
+            saved_at: self.last_saved_at,
             tutorial_seen: self.tutorial_seen,
             discoveries: self.discoveries.clone(),
             campaign: self.campaign.clone(),
@@ -839,6 +847,7 @@ impl Game {
     }
 
     pub(crate) fn apply_progress(&mut self, progress: crate::save::SavedProgress) {
+        self.last_saved_at = progress.saved_at;
         self.tutorial_seen = progress.tutorial_seen;
         self.discoveries = progress.discoveries;
         self.campaign = progress.campaign;

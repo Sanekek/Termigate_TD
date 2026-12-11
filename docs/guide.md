@@ -54,7 +54,7 @@ To play Endless, open the War Map and press **Tab** to switch modes, or click **
 | Switch between day and night | **n** |
 | Open the menu or back out | **Esc** |
 | Return to the courtyard from battle | **Esc**, then choose **Kingdom Hub** |
-| Quit with confirmation | **Q**, then **Y** to quit or **Esc** to cancel |
+| Quit with confirmation | **Q**, then **↓** and **Enter** to quit or **Esc** to cancel |
 | Quit immediately | **Ctrl+C** |
 
 ## Saves and settings

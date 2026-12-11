@@ -3,6 +3,7 @@
 use super::benchmark::{Run, BENCHMARK_DURATIONS, DEFAULT_BENCHMARK_DURATION, PRESETS};
 use crate::data::*;
 use crate::gfx::*;
+use crate::levels::LEVELS;
 
 use super::{ui::draw_panel_shortcuts, CellRect, Game, SaveAction, Scene};
 
@@ -57,6 +58,20 @@ pub enum MenuPage {
     #[cfg(not(target_arch = "wasm32"))]
     SavePath,
     ConfirmQuit,
+}
+
+impl MenuPage {
+    fn framed_title(self) -> bool {
+        matches!(self, Self::Main | Self::Hub | Self::ConfirmQuit)
+    }
+
+    fn header_rows(self) -> usize {
+        if self == Self::ConfirmQuit {
+            2
+        } else {
+            3
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -245,15 +260,36 @@ impl Game {
         }
     }
 
+    // Hide the group breaks before they would push any actions off screen.
+    fn menu_group_gaps(&self, index: usize, rows: usize) -> usize {
+        let first_break = match self.menu_page() {
+            MenuPage::Hub => 2,
+            MenuPage::Main => 4,
+            _ => return 0,
+        };
+        let count = self.menu_item_count();
+        if rows < count + 10 {
+            return 0;
+        }
+        usize::from(index >= first_break) + usize::from(index >= count - 1)
+    }
+
     /// Panel geometry in terminal cells.
     pub fn menu_panel_rect(&self, cols: usize, rows: usize) -> CellRect {
         if let Some(layout) = benchmark_layout(self.menu_page(), cols, rows) {
             return layout.panel;
         }
-        let width = cols.saturating_sub(4).min(46).max(20);
-        let height = (self.menu_item_count().max(1) + 6)
-            .min(rows.saturating_sub(2))
-            .max(3);
+        let max_width = if self.menu_page().framed_title() {
+            48
+        } else {
+            46
+        };
+        let width = cols.saturating_sub(4).clamp(20, max_width);
+        let count = self.menu_item_count();
+        let height =
+            (count.max(1) + self.menu_page().header_rows() + 3 + self.menu_group_gaps(count, rows))
+                .min(rows.saturating_sub(2))
+                .max(3);
         let x0 = cols.saturating_sub(width) / 2;
         let y0 = rows.saturating_sub(height) / 2;
         CellRect {
@@ -279,7 +315,10 @@ impl Game {
         let panel = self.menu_panel_rect(cols, rows);
         let visible = self.menu_visible_items(panel);
         let first = self.menu_first_item(visible);
-        let y = panel.y0 + 3 + index.saturating_sub(first);
+        let y = panel.y0
+            + self.menu_page().header_rows()
+            + index.saturating_sub(first)
+            + self.menu_group_gaps(index, rows);
         let shown = (first..first + visible).contains(&index);
         CellRect {
             x0: panel.x0.saturating_add(2),
@@ -291,7 +330,7 @@ impl Game {
 
     fn menu_visible_items(&self, panel: CellRect) -> usize {
         (panel.y1 - panel.y0)
-            .saturating_sub(5)
+            .saturating_sub(self.menu_page().header_rows() + 2)
             .min(self.menu_item_count())
     }
 
@@ -580,11 +619,6 @@ impl Game {
                 true
             }
             "enter" | "space" => self.activate_menu_item(self.menu_selected()),
-            "y" | "Y" if self.menu_page() == MenuPage::ConfirmQuit => false,
-            "n" | "N" if self.menu_page() == MenuPage::ConfirmQuit => {
-                self.dismiss_menu();
-                true
-            }
             "esc" => {
                 self.dismiss_menu();
                 true
@@ -640,6 +674,12 @@ impl Game {
             UI_PANEL,
             clip,
         );
+        let page = self.menu_page();
+        let accent = if page == MenuPage::ConfirmQuit {
+            UI_RED
+        } else {
+            UI_GOLD
+        };
         rect_outline(
             fb,
             panel.x0 as i32,
@@ -648,6 +688,8 @@ impl Game {
             (panel.y1 * 2) as i32,
             if matches!(self.menu_page(), MenuPage::Benchmark { .. }) {
                 UI_SELECT
+            } else if page.framed_title() {
+                mix_colors(UI_PANEL, accent, 0.45)
             } else {
                 UI_GOLD
             },
@@ -681,15 +723,14 @@ impl Game {
             MenuPage::ConfirmQuit => "Quit the game?",
         };
         let subtitles: &[&str] = match self.menu_page() {
-            MenuPage::Main => &["the battle is paused"],
-            MenuPage::Hub => &["the kingdom awaits"],
+            MenuPage::Main | MenuPage::Hub => &[],
             MenuPage::Benchmark { preset, .. } => &[PRESETS[preset].best_for],
             MenuPage::Settings => &["changes apply immediately"],
             MenuPage::Saves => &[self.save_menu.message],
             MenuPage::ConfirmImport => &["Replaces save and ends active run"],
             #[cfg(not(target_arch = "wasm32"))]
             MenuPage::SavePath => &["Enter a file path"],
-            MenuPage::ConfirmQuit => &["Y quit  •  N cancel"],
+            MenuPage::ConfirmQuit => &[],
         };
         let centered = |text: &str| {
             panel.x0
@@ -699,7 +740,42 @@ impl Game {
                     .saturating_sub(text.chars().count())
                     / 2
         };
-        fb.text(panel.y0 + 1, centered(title), title, UI_GOLD, UI_PANEL);
+        if page.framed_title() {
+            let width = (panel.x1 - panel.x0).saturating_sub(2);
+            let heading = fit(&format!(" {title} "), width);
+            fb.text_bold(panel.y0, centered(&heading), &heading, accent, UI_PANEL);
+            let status = match page {
+                MenuPage::Hub => {
+                    let cleared = (0..LEVELS.len())
+                        .filter(|&index| self.campaign.level_cleared(index))
+                        .count();
+                    format!("Campaign · {cleared}/{} levels cleared", LEVELS.len())
+                }
+                MenuPage::Main => format!("Battle paused · Wave {}", self.wave),
+                MenuPage::ConfirmQuit => match self.last_saved_at {
+                    Some(saved) => {
+                        let age = crate::save::now_seconds().saturating_sub(saved);
+                        match age {
+                            0 => "Last saved just now".to_string(),
+                            1..=59 => format!("Last saved {age}s ago"),
+                            60..=3599 => format!("Last saved {}m {}s ago", age / 60, age % 60),
+                            3600..=86399 => {
+                                format!("Last saved {}h {}m ago", age / 3600, age / 60 % 60)
+                            }
+                            _ => format!("Last saved {}d {}h ago", age / 86400, age / 3600 % 24),
+                        }
+                    }
+                    None => "No save time recorded".to_string(),
+                },
+                _ => String::new(),
+            };
+            if !status.is_empty() {
+                let status = fit(&status, width);
+                fb.text(panel.y0 + 1, centered(&status), &status, UI_DIM, UI_PANEL);
+            }
+        } else {
+            fb.text(panel.y0 + 1, centered(title), title, UI_GOLD, UI_PANEL);
+        }
         for (index, subtitle) in subtitles.iter().enumerate() {
             let subtitle = fit(subtitle, (panel.x1 - panel.x0).saturating_sub(2));
             fb.text(
@@ -729,8 +805,12 @@ impl Game {
                 continue;
             }
             let inner = rect.x1 - rect.x0;
+            let quit = page.framed_title() && index + 1 == labels.len();
             let (fg, bg) = if index == selected {
-                (UI_BG, UI_GOLD)
+                (UI_BG, if quit { UI_RED } else { UI_GOLD })
+            } else if page.framed_title() {
+                let fg = if quit { UI_RED } else { UI_FG };
+                (fg, UI_SELECT)
             } else if matches!(self.menu_page(), MenuPage::Benchmark { .. })
                 && index < PRESETS.len()
             {
@@ -754,7 +834,7 @@ impl Game {
         }
 
         let hint_row = panel.y1.saturating_sub(2);
-        if hint_row >= panel.y0 + 3 + self.menu_visible_items(panel) {
+        if hint_row >= panel.y0 + page.header_rows() + self.menu_visible_items(panel) {
             let (enter_label, esc_label) = match self.menu_page() {
                 MenuPage::Main | MenuPage::Hub => ("select", "close"),
                 MenuPage::Settings => ("change", "close"),

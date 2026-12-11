@@ -227,10 +227,10 @@ impl Session {
     }
 
     fn commit_import(&mut self) {
-        let Some(progress) = self.game.save_menu.candidate.take() else {
+        let Some(mut progress) = self.game.save_menu.candidate.take() else {
             return;
         };
-        if save::persist(&progress).is_err() {
+        if save::persist(&mut progress).is_err() {
             self.game.dismiss_menu();
             self.set_save_message("Could not replace the current save");
             return;

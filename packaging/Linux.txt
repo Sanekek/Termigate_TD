@@ -1,3 +1,3 @@
-Extract the archive and double-click termigate-td. Press Q, then Y to quit, or press Ctrl+C to exit immediately.
+Extract the archive and double-click termigate-td. Press Q, then Down and Enter to quit, or press Ctrl+C to exit immediately.
 If your file manager does not launch executables, open a terminal in the
 extracted folder and run ./termigate-td. Use a truecolor terminal for best results.

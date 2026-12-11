@@ -1085,7 +1085,13 @@ mod tests {
         assert!(!game.wave_queue.is_empty());
         assert!(handle_event(&mut game, &Event::Key("q".into())));
         assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
-        assert!(!handle_event(&mut game, &Event::Key("y".into())));
+        for key in ["y", "Y", "n", "N"] {
+            assert!(handle_event(&mut game, &Event::Key(key.into())));
+            assert_eq!(game.menu_page(), MenuPage::ConfirmQuit);
+            assert_eq!(game.menu_selected(), 0);
+        }
+        handle_event(&mut game, &Event::Key("down".into()));
+        assert!(!handle_event(&mut game, &Event::Key("enter".into())));
     }
 
     #[test]

@@ -119,7 +119,8 @@ async function exercise(url, endless) {
     async function quit() {
       await press('q');
       await wait('Quit the game?');
-      await press('y');
+      await press('ArrowDown');
+      await press('Enter');
       const quitMenu = page.locator('#quit-menu');
       const restart = quitMenu.getByRole('button', { name: 'Play', exact: true });
       await restart.waitFor();
@@ -206,7 +207,7 @@ async function exercise(url, endless) {
       await wait('Twin Bridges');
     }
     await press('Enter');
-    await wait('PREPARE');
+    await wait(endless ? 'Start Endless' : 'Start wave');
     await page.mouse.move(380, 300);
     await page.mouse.down({ button: 'right' });
     await page.mouse.move(470, 340, { steps: 4 });

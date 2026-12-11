@@ -32,7 +32,7 @@ def play(command, args, directory, quit_key):
                             os.write(master, quit_key)
                             sent_shortcut = True
                         if quit_key == b"q" and not confirmed and b"Quit the game?" in output:
-                            os.write(master, b"y")
+                            os.write(master, b"\x1b[B\r")
                             confirmed = True
                         if b"\x1b[?1049l" in output:
                             assert sent_shortcut and (confirmed or quit_key == b"\x03")
@@ -92,7 +92,7 @@ def play_saves(command, directory):
         with subprocess.Popen(command + ["--level", "3"], stdin=slave, stdout=slave,
                               stderr=slave, cwd=directory, env=env) as game:
             try:
-                wait_for("PREPARE")
+                wait_for("Start wave")
                 send("\x1b")
                 wait_for("GAME MENU")
                 send("wa\r")

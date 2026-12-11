@@ -23,6 +23,7 @@ const FILE_NAME: &str = "progress.txt";
 
 #[derive(Clone, Debug)]
 pub struct SavedProgress {
+    pub saved_at: Option<u64>,
     pub discoveries: Vec<EnemyKind>,
     pub tutorial_seen: bool,
     pub campaign: CampaignState,
@@ -35,6 +36,7 @@ pub struct SavedProgress {
 impl Default for SavedProgress {
     fn default() -> Self {
         Self {
+            saved_at: None,
             discoveries: Vec::new(),
             tutorial_seen: false,
             campaign: CampaignState::default(),
@@ -67,7 +69,17 @@ fn save_path() -> Option<PathBuf> {
 pub fn load() -> Option<SavedProgress> {
     let path = save_path()?;
     match load_from(&path) {
-        Ok(progress) => Some(progress),
+        Ok(mut progress) => {
+            // Older native saves predate the embedded timestamp.
+            if progress.saved_at.is_none() {
+                progress.saved_at = fs::metadata(&path)
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs());
+            }
+            Some(progress)
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(_) => {
             // Keep the damaged file for inspection, then start clean.
@@ -78,15 +90,24 @@ pub fn load() -> Option<SavedProgress> {
     }
 }
 
-/// Persist progress at the default path. Failures are non-fatal: a read-only
-/// home directory must never crash the game.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn save(progress: &SavedProgress) {
-    let _ = persist(progress);
+pub(crate) fn now_seconds() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    use std::time::SystemTime;
+    #[cfg(target_arch = "wasm32")]
+    use web_time::SystemTime;
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+pub(crate) fn persist(progress: &mut SavedProgress) -> io::Result<()> {
+    progress.saved_at = Some(now_seconds());
+    write_progress(progress)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn persist(progress: &SavedProgress) -> io::Result<()> {
+fn write_progress(progress: &SavedProgress) -> io::Result<()> {
     let path = save_path().ok_or_else(|| io::Error::other("save storage is unavailable"))?;
     save_to(&path, progress)
 }
@@ -189,14 +210,7 @@ pub fn save_failed() -> bool {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub fn save(progress: &SavedProgress) {
-    // Failures are recorded in `persist` so the web frontend can surface them;
-    // the game itself keeps running with in-memory progress.
-    let _ = persist(progress);
-}
-
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn persist(progress: &SavedProgress) -> io::Result<()> {
+fn write_progress(progress: &SavedProgress) -> io::Result<()> {
     let unavailable = || io::Error::other("could not write to browser storage");
     let result = storage().ok_or_else(unavailable).and_then(|store| {
         store
@@ -228,6 +242,9 @@ pub(crate) fn decode_import(text: &str) -> io::Result<SavedProgress> {
 pub(crate) fn encode(progress: &SavedProgress) -> String {
     let mut text = String::new();
     text.push_str(&format!("version={SAVE_VERSION}\n"));
+    if let Some(saved_at) = progress.saved_at {
+        text.push_str(&format!("saved_at={saved_at}\n"));
+    }
     let discoveries = progress
         .discoveries
         .iter()
@@ -324,6 +341,7 @@ fn parse(text: &str) -> io::Result<SavedProgress> {
         let value = value.trim();
         match key.trim() {
             "version" => version = value.parse::<u32>().ok(),
+            "saved_at" => progress.saved_at = value.parse().ok(),
             "bestiary" => {
                 for kind in value.split(',').filter_map(EnemyKind::from_id) {
                     if !progress.discoveries.contains(&kind) {
@@ -492,6 +510,7 @@ mod tests {
             auto: false,
             invert_scroll: true,
             fps_limit: 144,
+            saved_at: Some(1700000000),
             ..Default::default()
         };
         progress.discoveries = vec![EnemyKind::Wolf, EnemyKind::Rat];
@@ -526,6 +545,7 @@ mod tests {
         assert!(!loaded.auto);
         assert!(loaded.invert_scroll);
         assert_eq!(loaded.fps_limit, 144);
+        assert_eq!(loaded.saved_at, progress.saved_at);
     }
 
     #[test]
