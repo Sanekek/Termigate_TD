@@ -1465,9 +1465,9 @@ impl Game {
                 lights.push(Light {
                     x: x0 + 8,
                     y: yb - 9,
-                    r: 22,
+                    r: 16,
                     gid: 2,
-                    it: 7,
+                    it: 4,
                 });
             }
             TowerKind::Archer => {
@@ -1475,14 +1475,22 @@ impl Game {
                     put(fb, x0 + 8, y0 + 8, 0xfff5de, clip);
                 }
                 lights.push(Light {
-                    x: x0 + 7,
-                    y: y0 + 11,
-                    r: 7,
+                    x: x0 + 8,
+                    y: yb - 13,
+                    r: 13,
                     gid: 0,
-                    it: 5,
+                    it: 6,
                 });
             }
-            _ => {}
+            TowerKind::Catapult => {
+                lights.push(Light {
+                    x: x0 + 8,
+                    y: yb - 5,
+                    r: 11,
+                    gid: 0,
+                    it: 2,
+                });
+            }
         }
     }
 
