@@ -1710,16 +1710,10 @@ fn workshop_supply_contracts_discount_both_tower_upgrades_and_their_refunds() {
         game.try_build(tile);
         assert_eq!(game.gold, level_two_cost + level_three_cost);
         game.open_tower_menu(tile);
-        assert_eq!(
-            game.tower_menu_labels()[0],
-            format!("Upgrade  {level_two_cost}g")
-        );
+        assert_eq!(game.tower_menu_row(0).1, format!("{level_two_cost}g"));
         game.upgrade_tower(tile);
         assert_eq!(game.gold, level_three_cost);
-        assert_eq!(
-            game.tower_menu_labels()[0],
-            format!("Upgrade  {level_three_cost}g")
-        );
+        assert_eq!(game.tower_menu_row(0).1, format!("{level_three_cost}g"));
         game.upgrade_tower(tile);
         assert_eq!(game.world.towers[&tile].level, 3);
         assert_eq!(game.gold, 0);

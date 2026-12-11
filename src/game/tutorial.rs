@@ -634,11 +634,17 @@ mod tests {
                     4 => assert_eq!(demo.gold, 130),
                     5 => assert!(!demo.projs.is_empty() && !demo.enemies.is_empty()),
                     6 => {
-                        assert_eq!(demo.tower_menu_labels()[0], "Upgrade  55g");
+                        assert_eq!(demo.tower_menu_row(0).1, "55g");
                         let panel = demo.tower_menu_panel_rect();
                         let (image, _) = &run.frames[page];
+                        let detail_row = demo
+                            .tower_menu_item_rect(demo.tower_menu_item_count() - 1)
+                            .y1;
                         assert!(
-                            image.tx.contains_key(&(panel.y1 - 1, panel.x0 + 2)),
+                            image
+                                .tx
+                                .get(&(detail_row, panel.x0 + 2))
+                                .is_some_and(|cell| cell.ch == '+'),
                             "tutorial tower-menu detail row is missing at {cols}x{rows}"
                         );
                     }

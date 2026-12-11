@@ -623,14 +623,6 @@ fn handle_mouse(game: &mut Game, btn: u32, col: u32, row: u32, press: bool) -> b
                 return true;
             }
         } else if left_click {
-            if game.tower_menu_back_rect().contains(cell_col, cell_row) {
-                game.tower_menu_back();
-                return true;
-            }
-            if game.tower_menu_confirm_rect().contains(cell_col, cell_row) {
-                game.tower_menu_confirm();
-                return true;
-            }
             if let Some(index) = game.tower_menu_item_at(cell_col, cell_row) {
                 return game.activate_tower_menu_item(index);
             }
@@ -2629,7 +2621,10 @@ mod tests {
 
         assert_eq!(row_background(&game, &mut screen), 0x505050);
         game.tower_menu_set_selected(1);
-        assert_eq!(row_background(&game, &mut screen), 0x505050);
+        assert_eq!(
+            row_background(&game, &mut screen),
+            crate::gfx::mix_colors(0x505050, crate::data::UI_PANEL, 0.12)
+        );
 
         assert!(click_menu_item(&mut game, 0));
         assert_eq!(row_background(&game, &mut screen), UI_RED);
@@ -2640,12 +2635,18 @@ mod tests {
         game.update(0.19);
         assert_eq!(row_background(&game, &mut screen), UI_RED);
         game.update(0.02);
-        assert_eq!(row_background(&game, &mut screen), 0x505050);
+        assert_eq!(
+            row_background(&game, &mut screen),
+            crate::gfx::mix_colors(0x505050, crate::data::UI_PANEL, 0.12)
+        );
 
         assert!(click_menu_item(&mut game, 0));
         assert_eq!(row_background(&game, &mut screen), UI_RED);
         game.gold = cost;
-        assert_eq!(row_background(&game, &mut screen), 0x243b2b);
+        assert_eq!(
+            row_background(&game, &mut screen),
+            crate::gfx::mix_colors(0x243b2b, crate::data::UI_PANEL, 0.12)
+        );
         game.tower_menu_set_selected(0);
         assert_eq!(row_background(&game, &mut screen), 0x3a6044);
         assert!(click_menu_item(&mut game, 0));
@@ -2796,34 +2797,14 @@ mod tests {
     }
 
     #[test]
-    fn tower_menu_arrow_buttons_back_and_confirm() {
-        let kind = crate::data::TowerKind::Archer;
-        let (mut game, tile) = game_with_open_tower_menu(kind);
-        let gold = game.gold;
-
-        // The right arrow behaves like Enter: it activates the highlighted row.
-        let confirm = game.tower_menu_confirm_rect();
-        assert!(click_rect(&mut game, confirm));
-        assert_eq!(game.world.towers[&tile].level, 2);
-        assert_eq!(game.gold, gold - kind.upgrade().cost);
-        assert!(game.tower_menu_open());
-
-        // Open the Target page, then the left arrow backs out to Actions.
-        handle_event(&mut game, &Event::Key("down".into()));
-        handle_event(&mut game, &Event::Key("enter".into()));
-        assert_eq!(game.tower_menu_page(), TowerMenuPage::Target);
-        let back = game.tower_menu_back_rect();
-        assert!(click_rect(&mut game, back));
-        assert_eq!(game.tower_menu_page(), TowerMenuPage::Actions);
-        assert!(game.tower_menu_open());
-
-        // On Actions, the left arrow closes the popup without touching the
-        // inspected tower.
-        let back = game.tower_menu_back_rect();
-        assert!(click_rect(&mut game, back));
-        assert!(!game.tower_menu_open());
-        assert_eq!(game.observed_tower, Some(tile));
-        assert!(game.world.towers.contains_key(&tile));
+    fn tower_menu_header_clicks_leave_the_tower_and_selection_alone() {
+        let (mut game, tile) = game_with_open_tower_menu(crate::data::TowerKind::Archer);
+        let panel = game.tower_menu_panel_rect();
+        for col in [panel.x0 + 2, panel.x1 - 3] {
+            assert!(click(&mut game, col, panel.y0));
+            assert!(game.tower_menu_open());
+            assert_eq!(game.world.towers[&tile].level, 1);
+        }
     }
 
     #[test]
@@ -2850,13 +2831,6 @@ mod tests {
     fn barracks_menu_has_no_target_priority_page() {
         let (mut game, tile) = game_with_open_tower_menu(crate::data::TowerKind::Barracks);
         assert_eq!(game.tower_menu_item_count(), 2);
-        let labels = game.tower_menu_labels();
-        assert_eq!(labels.len(), 2);
-        assert!(
-            labels.iter().all(|label| !label.starts_with("Target")),
-            "barracks must not offer target priority: {labels:?}"
-        );
-
         // The second row is Sell, not Target.
         handle_event(&mut game, &Event::Key("down".into()));
         handle_event(&mut game, &Event::Key("enter".into()));
@@ -2884,11 +2858,6 @@ mod tests {
         let panel = game.tower_menu_panel_rect();
         assert!(panel.x0 >= 1 && panel.x1 <= game.viewport_cols);
         assert!(panel.y0 >= 2 && panel.y1 <= game.viewport_rows - 2);
-        for rect in [game.tower_menu_back_rect(), game.tower_menu_confirm_rect()] {
-            assert!(rect.x0 >= panel.x0 && rect.x1 <= panel.x1);
-            assert!(rect.y0 >= panel.y0 && rect.y1 <= panel.y1);
-            assert!(rect.x1 > rect.x0);
-        }
         for index in 0..game.tower_menu_item_count() {
             let rect = game.tower_menu_item_rect(index);
             assert!(rect.y0 >= panel.y0 && rect.y1 <= panel.y1);

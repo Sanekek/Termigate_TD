@@ -101,42 +101,27 @@ impl Game {
         }
     }
 
-    pub fn tower_menu_labels(&self) -> Vec<String> {
+    pub(super) fn tower_menu_row(&self, index: usize) -> (&'static str, String) {
         let Some(menu) = self.tower_menu else {
-            return Vec::new();
+            return ("", String::new());
         };
-        match menu.page {
-            TowerMenuPage::Actions => {
-                let Some(tower) = self.world.towers.get(&menu.tile) else {
-                    return Vec::new();
-                };
-                let mut labels = Vec::with_capacity(3);
+        let tower = &self.world.towers[&menu.tile];
+        match (menu.page, index) {
+            (TowerMenuPage::Actions, 0) => (
+                "Upgrade",
                 if tower.is_max_level() {
-                    labels.push("Upgrade  (max)".to_string());
+                    "Max level".to_string()
                 } else {
-                    labels.push(format!("Upgrade  {}g", tower.upgrade_cost()));
-                }
-                if tower.kind != TowerKind::Barracks {
-                    labels.push(format!("Target: {}  >", tower.target_mode.label()));
-                }
-                labels.push("Sell...".to_string());
-                labels
+                    format!("{}g", tower.upgrade_cost())
+                },
+            ),
+            (TowerMenuPage::Actions, 1) if tower.kind != TowerKind::Barracks => {
+                ("Target priority", tower.target_mode.label().to_string())
             }
-            TowerMenuPage::Target => TargetMode::ALL
-                .iter()
-                .map(|mode| mode.label().to_string())
-                .collect(),
-            TowerMenuPage::ConfirmSell => {
-                let refund = self
-                    .world
-                    .towers
-                    .get(&menu.tile)
-                    .map_or(0, |tower| tower.sell_refund());
-                vec![
-                    format!("Yes, sell for {}g", refund),
-                    "No, keep tower".to_string(),
-                ]
-            }
+            (TowerMenuPage::Actions, _) => ("Sell tower…", String::new()),
+            (TowerMenuPage::Target, i) => (TargetMode::ALL[i].label(), String::new()),
+            (TowerMenuPage::ConfirmSell, 0) => ("Sell tower", format!("+{}g", tower.sell_refund())),
+            (TowerMenuPage::ConfirmSell, _) => ("Keep tower", String::new()),
         }
     }
 
@@ -169,8 +154,8 @@ impl Game {
 
         let cols = self.viewport_cols;
         let rows = self.viewport_rows;
-        let width = 32.min(cols.saturating_sub(2)).max(16);
-        let height = self.tower_menu_height();
+        let width = 36.min(cols.saturating_sub(2)).max(16);
+        let height = (self.tower_menu_height() + 1).min(rows.saturating_sub(4));
         let (tower_col, tower_row) = self.tower_screen_cell(menu.tile);
 
         // Prefer the right side of the tower; flip left when there is no room.
@@ -212,26 +197,6 @@ impl Game {
             y0: y,
             x1: panel.x1.saturating_sub(2),
             y1: (y + 1).min(panel.y1),
-        }
-    }
-
-    pub fn tower_menu_back_rect(&self) -> CellRect {
-        let panel = self.tower_menu_panel_rect();
-        CellRect {
-            x0: panel.x0.saturating_add(1),
-            y0: panel.y0,
-            x1: (panel.x0 + 4).min(panel.x1),
-            y1: (panel.y0 + 1).min(panel.y1),
-        }
-    }
-
-    pub fn tower_menu_confirm_rect(&self) -> CellRect {
-        let panel = self.tower_menu_panel_rect();
-        CellRect {
-            x0: panel.x1.saturating_sub(4).max(panel.x0),
-            y0: panel.y0,
-            x1: panel.x1.saturating_sub(1).max(panel.x0),
-            y1: (panel.y0 + 1).min(panel.y1),
         }
     }
 
@@ -499,7 +464,7 @@ impl Game {
             top_px,
             panel.x1 as i32,
             (panel.y1 * 2) as i32,
-            UI_GOLD,
+            mix_colors(UI_PANEL, UI_GOLD, 0.45),
             clip,
         );
 
@@ -515,35 +480,36 @@ impl Game {
 
         // Text only appears on rows the wipe has fully uncovered.
         let text_rows = panel.y0 + revealed / 2;
-        let mut row_text = |row: usize, col: usize, text: &str, fg: u32, bg: u32| {
-            if row < text_rows {
-                fb.text(row, col, text, fg, bg);
+        let inner = panel.x1.saturating_sub(panel.x0 + 4);
+        if panel.y0 < text_rows {
+            let title = match menu.page {
+                TowerMenuPage::Actions => tower.kind.data().name,
+                TowerMenuPage::Target => "Target priority",
+                TowerMenuPage::ConfirmSell => "Sell this tower?",
+            };
+            let level = format!(" Lv {} ", tower.level);
+            let title = fit(&format!(" {title} "), inner.saturating_sub(level.len()));
+            fb.text_bold(panel.y0, panel.x0 + 1, &title, UI_GOLD, UI_PANEL);
+            if inner >= level.len() {
+                fb.text(
+                    panel.y0,
+                    panel.x1 - level.len() - 1,
+                    &level,
+                    UI_FG,
+                    UI_PANEL,
+                );
             }
-        };
-        let inner = panel.x1.saturating_sub(panel.x0).saturating_sub(4);
-        let back = self.tower_menu_back_rect();
-        let confirm = self.tower_menu_confirm_rect();
-        row_text(panel.y0, back.x0, "[◀]", UI_FG, UI_PANEL);
-        row_text(panel.y0, confirm.x0, "[▶]", UI_GOLD, UI_PANEL);
-
-        let title = format!("{}  Lv {}", tower.kind.data().name, tower.level);
-        let title_start = back.x1.saturating_add(1);
-        let title_end = confirm.x0.saturating_sub(1);
-        let title_width = title_end.saturating_sub(title_start);
-        let title = fit(&title, title_width);
-        let title_col = title_start + title_width.saturating_sub(title.chars().count()) / 2;
-        row_text(panel.y0, title_col, &title, UI_GOLD, UI_PANEL);
-
-        let labels = self.tower_menu_labels();
+        }
         let selected = menu.sel;
-        for (index, label) in labels.iter().enumerate() {
+        for index in 0..self.tower_menu_item_count() {
             let rect = self.tower_menu_item_rect(index);
-            if rect.y1 <= rect.y0 || rect.x1 <= rect.x0 {
+            if rect.y0 >= text_rows || rect.y1 <= rect.y0 || rect.x1 <= rect.x0 {
                 continue;
             }
             let is_current_target = menu.page == TowerMenuPage::Target
                 && TargetMode::ALL.get(index) == Some(&tower.target_mode);
             let is_upgrade = menu.page == TowerMenuPage::Actions && index == 0;
+            let item_selected = index == selected;
             let can_upgrade = is_upgrade && !tower.is_max_level();
             let unaffordable = can_upgrade && self.gold < tower.upgrade_cost();
             let flash = menu
@@ -555,12 +521,18 @@ impl Game {
                 _ if unaffordable => (UI_FG, UPGRADE_UNAFFORDABLE_BG),
                 _ if can_upgrade && index == selected => (UI_FG, UPGRADE_AFFORDABLE_SELECTED_BG),
                 _ if can_upgrade => (UI_FG, UPGRADE_AFFORDABLE_BG),
-                _ if index == selected => (UI_BG, UI_GOLD),
-                _ if is_upgrade => (UI_DIM, UI_PANEL),
-                _ if is_current_target => (UI_GOLD, UI_PANEL),
-                _ => (UI_FG, UI_PANEL),
+                _ if is_upgrade => (UI_DIM, UI_SELECT),
+                _ if is_current_target => (UI_GOLD, UI_SELECT),
+                _ => (UI_FG, UI_SELECT),
             };
-            let marker = if index == selected {
+            let bg = if item_selected && !can_upgrade {
+                mix_colors(bg, UI_FG, 0.08)
+            } else if !item_selected && bg != UI_RED && bg != UI_GREEN {
+                mix_colors(bg, UI_PANEL, 0.12)
+            } else {
+                bg
+            };
+            let marker = if item_selected {
                 '▶'
             } else if is_current_target {
                 '•'
@@ -568,19 +540,49 @@ impl Game {
                 ' '
             };
             let width = rect.x1.saturating_sub(rect.x0);
+            let (label, value) = self.tower_menu_row(index);
+            let value = fit(&value, width.saturating_sub(3));
+            let label_width =
+                width.saturating_sub(2 + value.chars().count() + usize::from(!value.is_empty()));
             let text = format!(
-                "{} {:<width$}",
-                marker,
-                fit(label, width.saturating_sub(2)),
-                width = width.saturating_sub(2)
+                "{marker} {:<pad$}",
+                fit(label, label_width),
+                pad = width.saturating_sub(2)
             );
-            row_text(rect.y0, rect.x0, &text, fg, bg);
+            fb.text(rect.y0, rect.x0, &text, fg, bg);
+            if item_selected && !can_upgrade {
+                let sells_tower = match menu.page {
+                    TowerMenuPage::Actions => index + 1 == self.tower_menu_item_count(),
+                    TowerMenuPage::ConfirmSell => index == 0,
+                    TowerMenuPage::Target => false,
+                };
+                let color = if sells_tower { UI_RED } else { UI_GOLD };
+                fb.text(rect.y0, rect.x0, "▶", color, bg);
+            }
+            if !value.is_empty() {
+                let value_fg = if (can_upgrade || menu.page == TowerMenuPage::ConfirmSell)
+                    && flash.is_none()
+                {
+                    UI_GOLD
+                } else {
+                    fg
+                };
+                fb.text_bold(
+                    rect.y0,
+                    rect.x1 - 1 - value.chars().count(),
+                    &value,
+                    value_fg,
+                    bg,
+                );
+            }
         }
 
         if menu.page != TowerMenuPage::Target {
             let detail = self.tower_menu_detail(selected);
-            let row = panel.y1.saturating_sub(1);
-            row_text(row, panel.x0 + 2, &fit(&detail, inner), UI_DIM, UI_PANEL);
+            let row = panel.y0 + 1 + self.tower_menu_item_count();
+            if row < text_rows {
+                fb.text(row, panel.x0 + 2, &fit(&detail, inner), UI_DIM, UI_PANEL);
+            }
         }
     }
 
@@ -605,7 +607,7 @@ impl Game {
                         let short = tower.upgrade_cost() - self.gold;
                         format!("Not enough gold! Need {short} more.")
                     } else {
-                        upgrade_summary(tower.kind, tower.level).to_string()
+                        upgrade_summary(tower.kind, tower.level + 1).to_string()
                     }
                 } else if tower.kind != TowerKind::Barracks && selected == 1 {
                     "Choose enemy priority".to_string()
@@ -615,7 +617,7 @@ impl Game {
                     String::new()
                 }
             }
-            TowerMenuPage::ConfirmSell => "This cannot be undone.  Esc cancels.".to_string(),
+            TowerMenuPage::ConfirmSell => "Esc to keep this tower".to_string(),
             TowerMenuPage::Target => String::new(),
         }
     }

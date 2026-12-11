@@ -285,8 +285,7 @@ pub fn main() {
                 println!("The tower menu upgrades towers through Lv 3, sets target priority");
                 println!("(First/Last/Strongest/Weakest/Closest; not for Barracks), and sells");
                 println!("for 50% of the gold invested after confirmation. Use the mouse, or");
-                println!("arrows + Enter;");
-                println!("[◀] backs out (Esc) and [▶] confirms (Enter).");
+                println!("arrow keys and Enter.");
                 println!("Esc backs out or closes. The battle keeps running while it is open.");
                 println!("Click Menu (bottom-left) or press Esc for Continue/Restart/");
                 println!("Kingdom Hub/Settings/Tutorial/Quit.");
