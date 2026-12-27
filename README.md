@@ -4,6 +4,8 @@
 
 Build towers, hold the gate, and upgrade your defenses between battles. Play through six campaign levels or see how long you can last on five Endless maps, using a mouse or keyboard.
 
+Its benchmark also helped [speed up the Ladybird browser](#used-to-speed-up-ladybird).
+
 [Play in your browser](https://sanekek.github.io/Termigate_TD/) · [Download and play](#download-and-play) · [Gameplay video](#gameplay-video) · [Screenshots](#screenshots) · [Player guide](docs/guide.md)
 
 ## Download and play
@@ -41,6 +43,17 @@ Read the [player guide](docs/guide.md) for help opening the game, a walkthrough 
 ![Barrow Road at night](docs/screenshots/barrow-road.png)
 
 ![Bestiary](docs/screenshots/bestiary.png)
+
+## Used to speed up Ladybird
+
+Termigate TD's built-in benchmark helped make canvas text rendering faster in the [Ladybird](https://ladybird.org) browser. Andreas Kling ran SymbolWaveBench and found that setting canvas fonts took up 83% of the main thread. He then fixed it in [LadybirdBrowser/ladybird#17615](https://github.com/LadybirdBrowser/ladybird/pull/17615).
+
+| SymbolWaveBench in Ladybird | Before | After | Speedup |
+| --- | --- | --- | --- |
+| Andreas Kling (120 Hz display) | 22 FPS | 116 FPS | 5.3× |
+| My laptop | 7.8 FPS | 50.5 FPS | 6.5× |
+
+[Run the benchmark in your browser](https://sanekek.github.io/Termigate_TD/?mode=benchmark) or read [how it works](docs/guide.md#rendering-benchmark).
 
 ## License
 
