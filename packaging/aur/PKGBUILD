@@ -1,7 +1,7 @@
 # Maintainer: Sanekek
 
 pkgname=termigate-td
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc='Terminal tower defense game'
 arch=('x86_64')
@@ -9,9 +9,9 @@ url='https://github.com/Sanekek/Termigate_TD'
 license=('MIT')
 depends=('glibc' 'libgcc')
 makedepends=('cargo')
-_tag=v0.5
+_tag=v0.6
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('bed9a974898f1254a951fc295225503682344a86b140e278689f9346908e42b7')
+sha256sums=('9a8089e1fc6caab732113e085bcea040009256fd58e2e79cfd5a53e639e34ef7')
 
 prepare() {
     cd "Termigate_TD-${_tag#v}"
