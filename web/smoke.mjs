@@ -231,7 +231,7 @@ async function exercise(url, endless) {
           const start = performance.now();
           const observer = new MutationObserver(() => {
             // Twin Fords spawns its second wolf and first boar at 3 seconds.
-            if (!tree.textContent.includes('1 left to arrive, 3 on the field')) return;
+            if (!tree.textContent.includes('1 left to arrive · 3 on the field')) return;
             window.waveElapsed = performance.now() - start;
             observer.disconnect();
           });
@@ -282,7 +282,12 @@ async function exercise(url, endless) {
       await clickLabel('Replace save');
       await wait('Save imported');
       await wait(/TERMIGATE_TD.*Peasants/);
-      assert.equal(await page.evaluate(key => localStorage.getItem(key), key), imported);
+      // Importing stamps a new save time and must keep every other field.
+      const stored = await page.evaluate(key => localStorage.getItem(key), key);
+      const savedAt = text => Number(text.match(/^saved_at=(\d+)$/m)?.[1]);
+      const withoutTime = text => text.replace(/^saved_at=\d+\n/m, '');
+      assert.equal(withoutTime(stored), withoutTime(imported));
+      assert(savedAt(stored) >= savedAt(imported), 'importing must refresh the save time');
       await press('Escape');
       await wait('KINGDOM MENU');
       await clickLabel('Settings');
